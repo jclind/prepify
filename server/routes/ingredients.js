@@ -21,10 +21,11 @@ const router = Router()
 // investigation, where `1 cup strawberries` enriched to $25.34. Tune here.
 const PRICE_OUTLIER_CENTS = 1500
 
-// The parser's proxy call has no timeout of its own. A hung lookup would hold
-// the request until the platform or the site's edge gives up (the Netlify edge
-// forward allows about 26s), so give up at 15s and let the client's retry
-// button take over.
+// Since 2.4.0 the parser gives each proxy lookup 10s of its own (`timeoutMs`),
+// so a hung proxy now fails there first. A slow miss can still go on to name
+// fallbacks that each get another 10s, and the site's edge gives up at about
+// 26s (the Netlify edge forward), so cap the whole call at 15s and let the
+// client's retry button take over.
 const PARSE_TIMEOUT_MS = 15000
 
 function withTimeout(promise, ms) {
