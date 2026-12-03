@@ -2835,3 +2835,13 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   alone: `1 avocado (for topping)` loses "for topping" from `comment`, so the print view drops that note.
   Frontend suite 896 passed, 2 skipped; server suite 1048 passed; the installed 2.4.0 parsed the lines above as
   described. PRs into `development` get no deploy preview, so nobody checked it in a browser. Not yet in prod.
+- **2026-12-02** — Released **1.2.3** to prod ([#379](https://github.com/jclind/prepify/pull/379), `release` at
+  `9de2c9a`; #372, #373, #374 and #377 plus the #378 bump), which ships the three Phase 2 client fixes (2a, 2b,
+  2c) and `@jclind/ingredient-parser` 2.4.0. `/version` reports 1.2.3 at `9de2c9a`, and Netlify and Railway both
+  published that commit. Before merging, a local run of `development` at `6bd28ff` on dev infra passed a
+  signed-in smoke run with a throwaway account: the six parser lines on Add Recipe, Load more on 14 saved
+  recipes (double click, a forced failed page, offline and reconnect), the save toast and its failure path, a
+  second collection that left the first one's membership alone, and three 4-serving recipes in a row. Jesse ran
+  the same flows at desktop width, then the post-deploy list on prod, and all passed. Filed, not fixed: offline,
+  Load more shows six skeleton cards that pulse until the browser reconnects; a failed save shows two toasts;
+  the white "Saved" toast is hard to see over a recipe photo.
