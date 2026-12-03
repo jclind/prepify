@@ -1,6 +1,6 @@
 {
   "name": "prepify",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "private": true,
   "engines": {
     "node": ">=24.0.0"
@@ -14,8 +14,8 @@
     "@types/node": "^25.6.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@vitest/coverage-v8": "^4.1.5",
-    "axios": "^1.15.2",
+    "@vitest/coverage-v8": "^4.1.12",
+    "axios": "^1.21.1",
     "firebase": "^12.13.0",
     "hamburger-react": "^2.4.1",
     "react": "^19.2.6",
@@ -72,6 +72,6 @@
     "rollup-plugin-visualizer": "^7.0.1",
     "start-server-and-test": "^2.1.5",
     "vite": "^8.0.11",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.12"
   }
 }
