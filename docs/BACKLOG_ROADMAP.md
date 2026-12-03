@@ -2801,3 +2801,37 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Edamam keys no longer spend the shared global allowance. A valid call is still charged before the upstream
   call, so a failed upstream call still counts. `makePaidQuotaLimiter` is gone. 5 of 8 new tests fail on the
   old code; server suite 1048/1048; Codex review found nothing. Phase 1 is complete on `development`.
+- **2026-11-07** — Released **1.2.2** to prod ([#370](https://github.com/jclind/prepify/pull/370), `release` at
+  `3fbe16a`; #363 to #368 plus the #369 bump), which ships all of Phase 1 of the review fix plan. `/version`
+  reports 1.2.2 at `3fbe16a` and Netlify published the same commit. Before merging, a local 1.2.2 server on dev
+  infra passed the full suites and a signed-in smoke run with a throwaway account (foreign photo URL 400, no
+  username 400, empty parse and nutrition 400, non-admin moderation 403, no quota counter left by any of them).
+  On prod: site and recipes page 200, autocomplete returns titles and 400s a 51-character query, trending
+  honors `limit=3`, and the changed write routes 401 without a token. The signed-in and admin checks in the
+  PR are left for Jesse.
+- **2026-11-08** — Merged [#372](https://github.com/jclind/prepify/pull/372) (2a; CR-1), the first Phase 2 PR
+  of the review fix plan. The recipe page computes its scaled ingredient list with `useMemo` from the current
+  recipe and servings instead of keeping a copy in state that only rebuilt when servings changed, so moving
+  between two recipes with equal servings no longer shows the first recipe's ingredients. The new test fails
+  on the old code; frontend suite 880 passed, 2 skipped; Codex review found nothing. Not yet in prod.
+- **2026-11-10** — Merged [#373](https://github.com/jclind/prepify/pull/373) (2b; CR-2, CR-25). The save
+  popover's create button waits for the recipe's memberships to load, the rule toggling already had, so a
+  create during the load or after a failed load no longer files the recipe into only the new collection and
+  drops the rest. The first-save "Saved" toast waits for the save; a failed save shows an error instead. 4 of 5
+  new tests fail on the old code; frontend suite 885 passed, 2 skipped; Codex review found nothing. Not yet in
+  prod. Left over, not in any plan PR: unsaving from the popover's "All saved" row also fails silently.
+- **2026-11-12** — Merged [#374](https://github.com/jclind/prepify/pull/374) (2c; CR-3, fixes #371). "Load more"
+  on the Account tabs and recipe reviews advances one page per click, retries a failed or null page instead of
+  skipping it, and keeps loaded cards on screen while the next page loads, so the grid no longer jumps (#371).
+  Offline, the button says it's waiting and the page loads on reconnect; a background or paused refresh of a
+  loaded page no longer blocks it (Codex finding, fixed in the PR). Every new test failed on the code before
+  it; frontend suite 896 passed, 2 skipped; Codex's second review found nothing. Not yet in prod. Queued after
+  Phase 2, approved by Jesse: an inline loading shell in `index.html` so a slow first load isn't a white page.
+- **2026-12-02** — Merged [#377](https://github.com/jclind/prepify/pull/377) (`229baac`): `@jclind/ingredient-parser`
+  2.3.0 to 2.4.0 in both trees. For a new or edited ingredient line, `1,000 g water` is 1000 grams, `1-1/2 cups`
+  is 1.5, `1 large can coconut milk` is one can, and a price from a volume moves where the density moved (almond
+  milk now weighs as milk). Each proxy lookup gives up after 10 seconds, and the comment above
+  `PARSE_TIMEOUT_MS` now says why the 15 second cap stays. Saved recipes keep what they stored. Known and left
+  alone: `1 avocado (for topping)` loses "for topping" from `comment`, so the print view drops that note.
+  Frontend suite 896 passed, 2 skipped; server suite 1048 passed; the installed 2.4.0 parsed the lines above as
+  described. PRs into `development` get no deploy preview, so nobody checked it in a browser. Not yet in prod.
