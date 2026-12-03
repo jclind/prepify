@@ -2827,3 +2827,11 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   loaded page no longer blocks it (Codex finding, fixed in the PR). Every new test failed on the code before
   it; frontend suite 896 passed, 2 skipped; Codex's second review found nothing. Not yet in prod. Queued after
   Phase 2, approved by Jesse: an inline loading shell in `index.html` so a slow first load isn't a white page.
+- **2026-12-02** — Merged [#377](https://github.com/jclind/prepify/pull/377) (`229baac`): `@jclind/ingredient-parser`
+  2.3.0 to 2.4.0 in both trees. For a new or edited ingredient line, `1,000 g water` is 1000 grams, `1-1/2 cups`
+  is 1.5, `1 large can coconut milk` is one can, and a price from a volume moves where the density moved (almond
+  milk now weighs as milk). Each proxy lookup gives up after 10 seconds, and the comment above
+  `PARSE_TIMEOUT_MS` now says why the 15 second cap stays. Saved recipes keep what they stored. Known and left
+  alone: `1 avocado (for topping)` loses "for topping" from `comment`, so the print view drops that note.
+  Frontend suite 896 passed, 2 skipped; server suite 1048 passed; the installed 2.4.0 parsed the lines above as
+  described. PRs into `development` get no deploy preview, so nobody checked it in a browser. Not yet in prod.
