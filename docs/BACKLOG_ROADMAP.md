@@ -2845,3 +2845,15 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   the same flows at desktop width, then the post-deploy list on prod, and all passed. Filed, not fixed: offline,
   Load more shows six skeleton cards that pulse until the browser reconnects; a failed save shows two toasts;
   the white "Saved" toast is hard to see over a recipe photo.
+- **2026-12-04** — Released **1.2.4** to prod ([#381](https://github.com/jclind/prepify/pull/381), `release` at
+  `ba74f05`; [#376](https://github.com/jclind/prepify/pull/376) plus its 1.2.4 bump). Dependency fixes only, root
+  tree: `npm audit fix` limited to releases two weeks old, axios 1.16.0 to 1.21.1, firebase 12.13.0 to 12.19.0,
+  react-router-dom 7.18.0 to 7.18.5, the vitest pair to 4.1.12. Audit went from 30 to 10 (production only, 12 to
+  5, no critical). `/version` reports 1.2.4 at `ba74f05`, and Netlify and Railway both published that commit.
+  Before merging, CI passed, and Codex drove the #381 deploy preview (the first preview prepify has had) through
+  30 page checks at desktop and phone width, all passing. Jesse ran the signed-in steps on the preview. Found
+  there: the dev Firebase project only authorizes localhost and its own Firebase domains, so Google sign-in on a
+  deploy preview fails with `auth/unauthorized-domain` until that preview's host is added in the console, and the
+  sign-in catch in `AuthContext.tsx` shows "Something went wrong" without logging the code. Still open: the
+  `server/` audit fix ([#380](https://github.com/jclind/prepify/pull/380), 17 to 8 production vulns) waits to ship
+  alone as 1.2.5, and `websocket-driver` and `cross-spawn` clear with a rerun after 2026-12-12.
