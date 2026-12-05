@@ -116,3 +116,41 @@ it('says it is offline instead of looking idle, then loads on reconnect', async 
     onlineManager.setOnline(true)
   }
 })
+
+it('hides load-more skeletons offline after the delay, then shows them while reconnecting', async () => {
+  let releasePage1: () => void = () => {}
+  mockGetCreated.mockImplementation((page: number) =>
+    page === 0
+      ? Promise.resolve({ recipes: [1, 2, 3, 4, 5, 6].map(recipe), totalCount: 8 })
+      : new Promise(res =>
+          (releasePage1 = () => res({ recipes: [7, 8].map(recipe), totalCount: 8 }))
+        )
+  )
+  const user = userEvent.setup()
+  renderTab()
+  await screen.findByText('Recipe 6')
+
+  act(() => onlineManager.setOnline(false))
+  try {
+    await user.click(screen.getByRole('button', { name: /Load more recipes/ }))
+    expect(await screen.findByRole('button', { name: /You’re offline/ })).toBeDisabled()
+
+    // Let showSkeleton turn true while isLoadingMore and loadMoreOffline are true.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 300))
+    })
+    expect(screen.queryAllByTestId('skeleton')).toHaveLength(0)
+    expect(screen.getAllByTestId('recipe')).toHaveLength(6)
+    expect(mockGetCreated).not.toHaveBeenCalledWith(1, 6, 'new')
+
+    act(() => onlineManager.setOnline(true))
+    expect(await screen.findAllByTestId('skeleton')).toHaveLength(3)
+    expect(screen.getAllByTestId('recipe')).toHaveLength(6)
+
+    releasePage1()
+    await screen.findByText('Recipe 8')
+    expect(screen.queryAllByTestId('skeleton')).toHaveLength(0)
+  } finally {
+    onlineManager.setOnline(true)
+  }
+})
