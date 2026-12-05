@@ -23,6 +23,32 @@
     font-size: s.$text-lg;
     margin-left: -0.1rem;
   }
+
+  // Both labels size the same cell, even while hidden, so Save/Saved/loading
+  // share one box. Visibility is set on each span by the control's state.
+  &__label {
+    display: inline-grid;
+
+    > span {
+      grid-area: 1 / 1;
+    }
+  }
+}
+
+// Beat the card chip and the recipe page's nested .sr-actions styles,
+// including hover, regardless of which surface stylesheet loads last.
+.save-control .save-control__trigger.is-loading,
+.save-control .save-control__trigger.save-recipe-btn.is-loading {
+  &,
+  &:hover {
+    background: transparent;
+    border-color: s.$gray-400;
+    color: s.$secondary-text;
+    box-shadow: none;
+    filter: none;
+    transform: none;
+    cursor: default;
+  }
 }
 
 // Toast shown on first save, nudging toward collections.

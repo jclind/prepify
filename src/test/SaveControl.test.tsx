@@ -9,7 +9,7 @@
 
 import React from 'react'
 import { vi, Mock } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -28,9 +28,10 @@ vi.mock('src/api/collections', () => ({
   __esModule: true,
   default: { list: vi.fn().mockResolvedValue([]) },
 }))
+let mockUid: string | null = 'test-uid'
 vi.mock('src/api/auth', () => ({
   __esModule: true,
-  default: { getUID: () => 'test-uid' },
+  default: { getUID: () => mockUid },
 }))
 vi.mock('react-hot-toast', () => ({
   __esModule: true,
@@ -39,22 +40,90 @@ vi.mock('react-hot-toast', () => ({
 
 const mockedSavedIds = RecipeAPI.getSavedRecipeIds as unknown as Mock
 const mockedSave = RecipeAPI.saveRecipe as unknown as Mock
+const mockedUnsave = RecipeAPI.unsaveRecipe as unknown as Mock
 const mockedToast = toast as unknown as Mock
 const mockedToastError = toast.error as unknown as Mock
 
-const renderControl = () =>
+const renderControl = (variant: 'button' | 'icon' = 'icon') =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <SaveControl recipeId='r1' title='Tacos' />
+      <SaveControl recipeId='r1' title='Tacos' variant={variant} />
     </QueryClientProvider>
   )
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockUid = 'test-uid'
   mockedSavedIds.mockResolvedValue([])
 })
+
+it.each(['button', 'icon'] as const)(
+  '%s stays neutral and ignores clicks until saved ids resolve',
+  async variant => {
+    let resolveIds!: (ids: string[]) => void
+    mockedSavedIds.mockReturnValue(new Promise<string[]>(resolve => (resolveIds = resolve)))
+    const user = userEvent.setup()
+    renderControl(variant)
+
+    const button = screen.getByRole('button')
+    expect(button).toHaveClass('is-loading')
+    expect(button).not.toHaveClass('is-saved')
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    if (variant === 'icon') {
+      expect(button).toHaveAccessibleName('Checking saved state for Tacos')
+    } else {
+      expect(screen.getByText('Save', { ignore: false })).not.toBeVisible()
+      expect(screen.getByText('Saved', { ignore: false })).not.toBeVisible()
+    }
+
+    await user.click(button)
+    expect(mockedSave).not.toHaveBeenCalled()
+    expect(mockedUnsave).not.toHaveBeenCalled()
+    expect(mockedToast).not.toHaveBeenCalled()
+    expect(mockedToastError).not.toHaveBeenCalled()
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await act(async () => resolveIds(['r1']))
+    await waitFor(() => expect(button).toHaveClass('is-saved'))
+    expect(button).not.toHaveClass('is-loading')
+    expect(button).not.toHaveAttribute('aria-busy')
+    expect(button).not.toHaveAttribute('aria-disabled')
+    if (variant === 'icon') {
+      expect(button).toHaveAccessibleName('Tacos saved — edit collections')
+    } else {
+      expect(screen.getByText('Save', { ignore: false })).not.toBeVisible()
+      expect(screen.getByText('Saved')).toBeVisible()
+      expect(button).toHaveAccessibleName('Saved')
+    }
+  }
+)
+
+it.each(['button', 'icon'] as const)(
+  '%s is immediately usable when signed out',
+  async variant => {
+    mockUid = null
+    const user = userEvent.setup()
+    renderControl(variant)
+
+    const button = screen.getByRole('button', {
+      name: variant === 'icon' ? 'Save Tacos' : 'Save',
+    })
+    expect(button).not.toHaveClass('is-loading', 'is-saved')
+    expect(button).not.toHaveAttribute('aria-busy')
+    expect(button).not.toHaveAttribute('aria-disabled')
+    if (variant === 'button') expect(screen.getByText('Save')).toBeVisible()
+    expect(mockedSavedIds).not.toHaveBeenCalled()
+
+    await user.click(button)
+    expect(mockedToast).toHaveBeenCalledWith('Please login to save recipes.', { duration: 6000 })
+    expect(mockedSave).not.toHaveBeenCalled()
+    expect(button).not.toHaveClass('is-loading')
+  }
+)
 
 it('shows the "Saved" toast only after the save succeeds', async () => {
   let finishSave: () => void = () => {}

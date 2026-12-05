@@ -60,7 +60,7 @@ const UserRecipes: FC = () => {
                 {recipes.map(recipe => (
                   <UserRecipeThumbnail key={recipe._id} recipe={recipe} />
                 ))}
-                {isLoadingMore && showSkeleton && (
+                {isLoadingMore && showSkeleton && !loadMoreOffline && (
                   <>
                     <UserRecipeThumbnail recipe={null} loading={true} />
                     <UserRecipeThumbnail recipe={null} loading={true} />

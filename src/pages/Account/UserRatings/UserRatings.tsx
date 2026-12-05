@@ -154,7 +154,7 @@ const Ratings: FC = () => {
                 {reviews.map(review => (
                   <SingleReview key={review._id} review={review} loading={false} />
                 ))}
-                {isLoadingMore && showSkeleton && (
+                {isLoadingMore && showSkeleton && !loadMoreOffline && (
                   <>
                     <SingleReview loading={true} />
                     <SingleReview loading={true} />

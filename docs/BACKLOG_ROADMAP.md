@@ -2857,3 +2857,13 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   sign-in catch in `AuthContext.tsx` shows "Something went wrong" without logging the code. Still open: the
   `server/` audit fix ([#380](https://github.com/jclind/prepify/pull/380), 17 to 8 production vulns) waits to ship
   alone as 1.2.5, and `websocket-driver` and `cross-spawn` clear with a rerun after 2026-12-12.
+- **2026-12-04** — Released **1.2.5** to prod ([#383](https://github.com/jclind/prepify/pull/383), `release` at
+  `5e49915`; [#380](https://github.com/jclind/prepify/pull/380) plus the [#382](https://github.com/jclind/prepify/pull/382)
+  bump). Server dependency fixes only: `npm audit fix` in `server/` limited to releases two weeks old, lockfile
+  only, production vulnerabilities 17 to 8 (critical 3 to 1, and none of the cleared ones was reachable as
+  configured). express 4.22.3, body-parser 1.20.9, proxy-addr 2.0.8, qs 6.16.2 and other transitives.
+  `/version` reports 1.2.5 at `5e49915`, `/health` is ok, and Netlify and Railway both published that commit.
+  Before merging: #380 rebased in a local merge onto `development` passed 1048 server tests; Railway's dev
+  service ran the release build, and Codex drove the #383 preview against it, 30 of 30 page checks with API
+  response shapes matching prod; Jesse ran the signed-in steps on the preview with email login. Left for the
+  2026-12-12 rerun: `cross-spawn` and `websocket-driver` in both trees.

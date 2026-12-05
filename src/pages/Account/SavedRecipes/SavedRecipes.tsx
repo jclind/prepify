@@ -391,6 +391,7 @@ const SavedRecipes: FC = () => {
                 ))}
                 {isLoadingMore &&
                   showSkeleton &&
+                  !loadMoreOffline &&
                   Array.from({ length: PER_PAGE }).map((_, i) => (
                     <RecipeCard key={`sk-${i}`} recipe={null} loading={true} />
                   ))}
