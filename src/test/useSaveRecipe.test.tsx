@@ -65,6 +65,46 @@ beforeEach(() => {
   mockedUnsave.mockResolvedValue({ data: { unsaved: true } })
 })
 
+it('is loading until the signed-in saved-id query resolves', async () => {
+  let resolveIds!: (ids: string[]) => void
+  mockedSavedIds.mockReturnValue(new Promise<string[]>(resolve => (resolveIds = resolve)))
+  const { result } = renderHook(() => useSaveRecipe('r1'), {
+    wrapper: makeWrapper(newClient()),
+  })
+
+  expect(result.current.isLoading).toBe(true)
+  await act(async () => resolveIds(['r1']))
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+  expect(result.current.isSaved).toBe(true)
+})
+
+it('stops loading when the saved-id query fails', async () => {
+  let rejectIds!: (error: Error) => void
+  mockedSavedIds.mockReturnValue(new Promise<string[]>((_resolve, reject) => (rejectIds = reject)))
+  const client = newClient()
+  const { result } = renderHook(() => useSaveRecipe('r1'), {
+    wrapper: makeWrapper(client),
+  })
+
+  expect(result.current.isLoading).toBe(true)
+  await act(async () => rejectIds(new Error('network')))
+  await waitFor(() => expect(result.current.isLoading).toBe(false))
+  expect(client.getQueryState(['savedRecipeIds', 'test-uid'])?.status).toBe('error')
+  expect(result.current.isSaved).toBe(false)
+})
+
+it('is never loading when signed out, even though the disabled query is pending', () => {
+  mockUid = null
+  const client = newClient()
+  const { result } = renderHook(() => useSaveRecipe('r1'), {
+    wrapper: makeWrapper(client),
+  })
+
+  expect(client.getQueryState(['savedRecipeIds', null])?.status).toBe('pending')
+  expect(result.current.isLoading).toBe(false)
+  expect(mockedSavedIds).not.toHaveBeenCalled()
+})
+
 it('reflects server saved-ids: isSaved is true for an already-saved recipe', async () => {
   mockedSavedIds.mockResolvedValue(['r1'])
   const { result } = renderHook(() => useSaveRecipe('r1'), {
