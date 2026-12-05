@@ -51,6 +51,40 @@
   }
 }
 
+// Recipe page: the Save pill has no border (`.save-control__trigger` sets
+// `border: none`), so the outline above never showed. Draw it as an inset ring,
+// which adds no size, and put a gray bar where the label goes, like the page's
+// other skeletons. The caret keeps its space but stays hidden until the state
+// resolves, so the button doesn't change width.
+.save-control .save-control__trigger.save-recipe-btn.is-loading {
+  &,
+  &:hover {
+    background: s.$white;
+    box-shadow: inset 0 0 0 1.5px s.$gray-300;
+    color: s.$gray-500;
+  }
+
+  .save-control__label {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 0.7em;
+      transform: translateY(-50%);
+      border-radius: s.$radius-pill;
+      background: s.$gray-200;
+    }
+  }
+
+  .save-control__caret {
+    visibility: hidden;
+  }
+}
+
 // Toast shown on first save, nudging toward collections.
 .save-toast {
   display: inline-flex;
