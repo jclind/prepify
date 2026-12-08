@@ -42,11 +42,30 @@ describe('recipeImageVariantUrl', () => {
     )
   })
 
-  it('handles a filename with no extension', () => {
+  it('adds only the size suffix to an extensionless name (no .webp)', () => {
     const url =
       'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fphoto?alt=media'
     expect(recipeImageVariantUrl(url, 400)).toBe(
-      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fphoto_400x400.webp?alt=media'
+      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fphoto_400x400?alt=media'
+    )
+  })
+
+  it('matches the resizer for an I2 upload at recipeImages/{uid}/{uuid}', () => {
+    const url =
+      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fuid1%2F9f3c1d2e-aaaa-4bbb-8ccc-0123456789ab?alt=media&token=t'
+    const variant = recipeImageVariantUrl(url, 800)!
+    expect(decodeURIComponent(variant.match(/\/o\/([^?]+)/)![1])).toBe(
+      'recipeImages/uid1/9f3c1d2e-aaaa-4bbb-8ccc-0123456789ab_800x800'
+    )
+  })
+
+  it('keeps an unknown extension and swaps a known one case-insensitively', () => {
+    const base = 'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2F'
+    expect(recipeImageVariantUrl(`${base}a.heic?alt=media`, 400)).toBe(
+      `${base}a.heic_400x400?alt=media`
+    )
+    expect(recipeImageVariantUrl(`${base}a.JPG?alt=media`, 400)).toBe(
+      `${base}a_400x400.webp?alt=media`
     )
   })
 
