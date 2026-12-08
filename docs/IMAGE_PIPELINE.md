@@ -101,7 +101,18 @@ gcloud storage buckets describe gs://<default bucket> --format='value(location)'
   `US` (multi-region) or `US-CENTRAL1`. If the bucket is elsewhere, change `region`
   in `functions/src/index.ts` to the bucket's region before deploying.
 
-### 1. Deploy the function
+### 1. Deploy the storage rules, then the function
+
+```bash
+firebase deploy --only storage --project prepify-dev-58579
+```
+
+`storage.rules` now accepts a new recipe image only under a bare uuid name. Without
+that, a signed-in user could upload `{uuid}_400x400` first and have it served as the
+variant of a moderated image, or have the function overwrite an approved upload.
+Deploy the rules before the function, and never flip `VITE_IMAGE_VARIANTS_ENABLED`
+in a project whose rules predate this.
+
 
 ```bash
 firebase deploy --only functions:generateRecipeImageVariants --project prepify-dev-58579
