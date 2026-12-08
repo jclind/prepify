@@ -10,6 +10,7 @@
  * resize, conversion, and metadata rules are unchanged.
  */
 
+import { randomUUID } from 'crypto'
 import * as path from 'path'
 import sharp from 'sharp'
 
@@ -127,9 +128,20 @@ export function resizedMetadata(
     contentLanguage: original.contentLanguage,
     contentType: supportedImageContentTypeMap[config.imageType],
     cacheControl: config.cacheControlHeader || original.cacheControl,
-    // REGENERATE_TOKEN is unset, so a copied download token stays as is.
-    metadata: { ...(original.metadata ?? {}), resizedImage: 'true' },
+    metadata: resizedCustomMetadata(original.metadata),
   }
+}
+
+// Copies the original's custom metadata and flags the copy as resized.
+// REGENERATE_TOKEN is unset in the .env and defaults to true, so a copied
+// download token is swapped for a new one: the variant never shares the
+// original's token.
+function resizedCustomMetadata(original: Record<string, string> = {}) {
+  const metadata: Record<string, string> = { ...original, resizedImage: 'true' }
+  if (metadata.firebaseStorageDownloadTokens) {
+    metadata.firebaseStorageDownloadTokens = randomUUID()
+  }
+  return metadata
 }
 
 /**

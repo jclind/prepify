@@ -34,7 +34,10 @@ test('resizedMetadata sets webp, cache header, and the resized flag', () => {
   const m = resizedMetadata('x_400x400', img('recipeImages/u1/x', { metadata: { firebaseStorageDownloadTokens: 't' } }))
   assert.equal(m.contentType, 'image/webp')
   assert.equal(m.cacheControl, 'public, max-age=604800, immutable')
-  assert.deepEqual(m.metadata, { firebaseStorageDownloadTokens: 't', resizedImage: 'true' })
+  assert.equal(m.metadata.resizedImage, 'true')
+  // A copied download token is replaced, as with the extension's REGENERATE_TOKEN default.
+  assert.match(m.metadata.firebaseStorageDownloadTokens, /^[0-9a-f-]{36}$/)
+  assert.equal(resizedMetadata('y', img('recipeImages/u1/y')).metadata.firebaseStorageDownloadTokens, undefined)
 })
 
 test('resizeBuffer fits inside the box and never enlarges', async () => {
