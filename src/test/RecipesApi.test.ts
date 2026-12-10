@@ -651,6 +651,9 @@ describe('RecipeAPI.getRecipeNutrition — ingr payload rules', () => {
       row('15 oz can beans'),
       row('1 can corn'),
       savedBefore25,
+      row('1 5- to 6-pound chicken (see note)'),
+      row('1 pound beef, 4-ounce'),
+      row('8 2-ounce pieces veal'),
     ])
 
     expect(nutritionPost.mock.calls[0][1].ingr).toEqual([
@@ -658,6 +661,9 @@ describe('RecipeAPI.getRecipeNutrition — ingr payload rules', () => {
       '15 ounce beans',
       '1 can corn',
       '15 ounce can beans',
+      '1 5- to 6-pound  chicken',
+      '1 pound beef',
+      '8 2-ounce piece veal',
     ])
   })
 })

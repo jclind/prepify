@@ -1,4 +1,4 @@
-import { CONTAINER_UNITS, parse, parseIngredientString } from '@jclind/ingredient-parser'
+import { CONTAINER_UNITS, parse, parseIngredientString, UNITS } from '@jclind/ingredient-parser'
 import axios, { type AxiosResponse } from 'axios'
 import {
   deleteObject,
@@ -86,6 +86,10 @@ type RecipeFacets = {
   diets: string[]
   mealTypes: string[]
 }
+
+// A size that opens an ingredient's note, like "5-pound" or "10- to 12-inch".
+const NOTED_SIZE_RE =
+  /^\d[\d\s./]*(?:-? ?(?:to|or) [\d\s./]+|-[\d\s./]+)?-(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|inch(?:es)?|cm)\b/i
 
 class RecipeAPIClass {
   async getAllRecipes({
@@ -474,7 +478,7 @@ class RecipeAPIClass {
     const ingr: string[] = []
     ingrArr.forEach(ing => {
       if ('parsedIngredient' in ing) {
-        const { quantity, unit, ingredient, originalIngredientString } =
+        const { quantity, unit, ingredient, comment, originalIngredientString } =
           ing.parsedIngredient
         // "2 15-oz cans beans" is saved as 2 cans. Send the label's weight, since
         // a can alone could be any size.
@@ -482,10 +486,13 @@ class RecipeAPIClass {
           unit && CONTAINER_UNITS.has(unit)
             ? parse(originalIngredientString ?? '').containerSize
             : null
+        // Likewise "1 5-pound chicken" is saved as 1 chicken, noted "5-pound".
+        const measured = UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))
+        const noted = measured ? null : comment?.match(NOTED_SIZE_RE)?.[0]
         if (quantity && size) {
           ingr.push(`${quantity * size.value} ${size.unit.name} ${ingredient}`)
         } else if (quantity) {
-          ingr.push(`${quantity} ${unit || ''} ${ingredient}`)
+          ingr.push(`${quantity} ${noted ? `${noted} ` : ''}${unit || ''} ${ingredient}`)
         }
       }
     })
