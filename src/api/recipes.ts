@@ -1,4 +1,4 @@
-import { parseIngredientString } from '@jclind/ingredient-parser'
+import { CONTAINER_UNITS, parse, parseIngredientString } from '@jclind/ingredient-parser'
 import axios, { type AxiosResponse } from 'axios'
 import {
   deleteObject,
@@ -474,8 +474,17 @@ class RecipeAPIClass {
     const ingr: string[] = []
     ingrArr.forEach(ing => {
       if ('parsedIngredient' in ing) {
-        const { quantity, unit, ingredient } = ing.parsedIngredient
-        if (quantity) {
+        const { quantity, unit, ingredient, originalIngredientString } =
+          ing.parsedIngredient
+        // "2 15-oz cans beans" is saved as 2 cans. Send the label's weight, since
+        // a can alone could be any size.
+        const size =
+          unit && CONTAINER_UNITS.has(unit)
+            ? parse(originalIngredientString ?? '').containerSize
+            : null
+        if (quantity && size) {
+          ingr.push(`${quantity * size.value} ${size.unit.name} ${ingredient}`)
+        } else if (quantity) {
           ingr.push(`${quantity} ${unit || ''} ${ingredient}`)
         }
       }

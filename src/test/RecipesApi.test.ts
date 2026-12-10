@@ -38,7 +38,7 @@ vi.mock('src/api/http-common', () => ({
 // Import after mocks are in place.
 import RecipeAPI from 'src/api/recipes'
 import AuthAPI from 'src/api/auth'
-import type { ParsedIngredient } from '@jclind/ingredient-parser'
+import { parseIngredientString, type ParsedIngredient } from '@jclind/ingredient-parser'
 import { deleteObject, ref, uploadBytes } from 'firebase/storage'
 import type {
   IngredientsType,
@@ -628,6 +628,37 @@ describe('RecipeAPI.getRecipeNutrition — ingr payload rules', () => {
       title: 'recipe 1',
       ingr: ['2 cups Flour', '3  Eggs'],
     })
+  })
+
+  it('sends the weight on the label for a can, but not for a row saved as ounces', async () => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    nutritionPost.mockResolvedValue({ data: {} })
+    const row = (line: string) => ({
+      id: line,
+      parsedIngredient: parseIngredientString(line),
+      ingredientData: null,
+    })
+    const savedBefore25 = row('15 oz can beans')
+    Object.assign(savedBefore25.parsedIngredient, {
+      quantity: 15,
+      unit: 'ounce',
+      ingredient: 'can beans',
+    })
+
+    await RecipeAPI.getRecipeNutrition([
+      row('2 14.5-oz cans tomatoes'),
+      row('15 oz can beans'),
+      row('1 can corn'),
+      savedBefore25,
+    ])
+
+    expect(nutritionPost.mock.calls[0][1].ingr).toEqual([
+      '29 ounce tomatoes',
+      '15 ounce beans',
+      '1 can corn',
+      '15 ounce can beans',
+    ])
   })
 })
 
