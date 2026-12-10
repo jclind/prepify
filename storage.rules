@@ -36,9 +36,15 @@ service firebase.storage {
       // `create`, so the method name alone doesn't. (Review fix 1f; delete-then-
       // recreate at the same path is still possible, see the 2026-11-06 fix
       // plan, D6.)
+      // The name must be a bare lowercase uuid, the only shape the client writes
+      // (uuidv4() in api/recipes.ts). The resizer writes `{uuid}_400x400` and
+      // friends beside it through the Admin SDK. If a client could create a name
+      // like that, it could plant an unmoderated picture where a moderated
+      // image's variant goes, or have the resizer overwrite an approved upload.
       allow create: if request.auth != null
                     && resource == null
                     && request.auth.uid == uid
+                    && imageId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
                     && request.resource.size < 5 * 1024 * 1024
                     && request.resource.contentType.matches('image/.*');
       // Owner-scoped delete (X3). The client cleans up its own just-uploaded

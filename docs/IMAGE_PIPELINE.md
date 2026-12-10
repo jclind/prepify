@@ -8,11 +8,11 @@
 
 How Prepify serves right-sized recipe images, and the **owner-run** steps to turn it
 on and to roll out the uid-scoped Storage keying. Companion to the code:
-`src/util/recipeImageVariants.ts` (URL derivation), `extensions/storage-resize-images.env`
-(the extension config), the `srcset` wiring in `RecipeCard.tsx` + `SingleRecipe.tsx`,
+`src/util/recipeImageVariants.ts` (URL derivation), `functions/` (the resize
+function), the `srcset` wiring in `RecipeCard.tsx` + `SingleRecipe.tsx`,
 and — for I2 — `src/api/recipes.ts` (`uploadRecipeImage`) + `storage.rules`.
 
-Two owner-run rollouts live here: **I1** (install the resize extension + backfill +
+Two owner-run rollouts live here: **I1** (deploy the resize function + backfill +
 flip the `srcset` flag — "Runbook — enabling it") and **I2** (deploy the uid-scoped
 rules + migrate existing objects — "Runbook — I2 uid re-key rollout"). They're
 independent but touch the same objects, so the I2 migration section notes where they
@@ -21,19 +21,36 @@ interlock (re-run the I1 backfill after moving originals).
 ## What it does
 
 Recipe photos upload full-resolution to Firebase Storage, keyed by owner uid at
-`recipeImages/{uid}/{uuid}` (BACKLOG I2). The Firebase **Resize Images** extension
-(`storage-resize-images`) generates three WebP width variants next to each original
-on upload — in the **same `{uid}/` directory**, so they inherit the owner prefix:
+`recipeImages/{uid}/{uuid}` (BACKLOG I2). The `generateRecipeImageVariants` Cloud
+Function in `functions/` generates three WebP width variants next to each original
+on upload, in the same `{uid}/` directory, so they inherit the owner prefix:
 
 ```
-recipeImages/{uid}/{uuid}            (original, kept)
-recipeImages/{uid}/{uuid}_400x400.webp   (variants, generated)
-recipeImages/{uid}/{uuid}_800x800.webp
-recipeImages/{uid}/{uuid}_1600x1600.webp
+recipeImages/{uid}/{uuid}                 (original, kept)
+recipeImages/{uid}/{uuid}_400x400         (variants, generated, content type image/webp)
+recipeImages/{uid}/{uuid}_800x800
+recipeImages/{uid}/{uuid}_1600x1600
 ```
 
-(The extension's `INCLUDE_PATH_LIST=/recipeImages` is a leading-segment match, so it
-covers this nested path exactly as it did the old flat `recipeImages/{name}` key.)
+The variant names have no `.webp` suffix because the original has no file
+extension. That is the Resize Images extension's naming rule (firebase/extensions
+issue 476), and the function keeps it. An original with an image extension gets
+it swapped: legacy `recipeImages/photo.jpg` yields `recipeImages/photo_400x400.webp`.
+`recipeImageVariantUrl()` follows the same rule.
+
+**History.** Until 2026-12 this was the Firebase **Resize Images** extension
+(`firebase/storage-resize-images@0.3.5`, config in `extensions/storage-resize-images.env`).
+Firebase shuts Extensions down on 2027-03-31: installed extensions keep running but
+can't be updated, reconfigured, or uninstalled after that. Firebase's guidance for an
+extension with no released function kit is to fork its source into your own
+functions, so `functions/src/resize.ts` is a port of the extension's resize code,
+cut down to the options Prepify's `.env` sets. Sources:
+https://firebase.google.com/docs/extensions/faq-and-troubleshooting and
+https://firebase.google.com/docs/extensions/users/migrate-self-created.
+
+The function only resizes objects under `recipeImages/` (any depth). Profile photos
+are left alone. Variants carry `resizedImage: true` in their custom metadata, so
+their own upload events are skipped and nothing loops.
 
 The browse-grid card and the single-recipe hero then render a `srcset` over those
 variants, so a phone downloads a ~40 KB WebP instead of the ~190 KB original — the
@@ -56,66 +73,100 @@ object has its own token we couldn't derive anyway). Verified: token-less
    behaviour change. This is why the frontend merged ahead of the install.
 2. **Per-image error fallback.** Even with the flag on, the original stays the
    `<img src>`; if a variant 404s (a legacy/un-backfilled image, or the brief
-   window after an upload before the extension runs) the component drops `srcset`
+   window after an upload before the function runs) the component drops `srcset`
    and shows the original. No broken images, ever.
 
-So the merged code is inert until you (a) install the extension, (b) backfill, and
+So the merged code is inert until you (a) deploy the resize function, (b) backfill, and
 (c) flip the flag.
 
 ---
 
 ## Runbook — enabling it (owner)
 
-> Requires the **Blaze** (pay-as-you-go) plan — the extension runs Cloud
-> Functions. Real cost at Prepify's catalog size is a few cents/month; the
-> exposure is theoretical runaway billing, so keep a budget alert on.
+> Requires the **Blaze** (pay-as-you-go) plan, since it runs a Cloud Function. Real
+> cost at Prepify's catalog size is a few cents a month. Keep a budget alert on.
 
-Do this **once per Firebase project** — dev (`prepify-dev-58579`) first, then prod.
+Do this once per Firebase project, dev (`prepify-dev-58579`) first, then prod
+(`prepify-9b974`).
 
-### 1. Install the extension
-
-The committed manifest (`firebase.json` + `extensions/storage-resize-images.env`)
-pins the config, so a plain deploy applies it:
+### 0. Check where things stand
 
 ```bash
-firebase use prepify-dev-58579          # then repeat the whole flow for prod
-firebase deploy --only extensions        # reads firebase.json + the .env manifest
+firebase ext:list --project prepify-dev-58579
+gcloud storage buckets describe gs://<default bucket> --format='value(location)'
 ```
 
-If the CLI reports a newer version than `@0.3.5`, take it and update the pin in
-`firebase.json`. (Alternatively `firebase ext:install firebase/storage-resize-images`
-walks the params interactively — the committed `.env` lists the exact answers.)
+- `ext:list` tells you whether the old extension is installed in that project.
+- The function runs in `us-central1`. A 2nd gen Storage trigger needs a bucket in
+  `US` (multi-region) or `US-CENTRAL1`. If the bucket is elsewhere, change `region`
+  in `functions/src/index.ts` to the bucket's region before deploying.
 
-### 2. ⚠ VERIFY the variant naming matches the helper
-
-This is the one assumption the frontend can't self-check. After the extension is
-live, upload a test recipe image (or re-upload one), then list the bucket:
+### 1. Deploy the storage rules, then the function
 
 ```bash
-gsutil ls 'gs://<bucket>/recipeImages/**' | grep _400x400
+firebase deploy --only storage --project prepify-dev-58579
 ```
 
-Since I2, originals upload **without a file extension** — the object is
-`recipeImages/{uid}/{uuid}` (a bare uuid, no `.jpg`). So confirm the generated
-name is **`{uuid}_400x400.webp`**, e.g. an original
-`recipeImages/ab12…/9f3c1d2e-…` yields `9f3c1d2e-…_400x400.webp`. The helper
-splits the stem on the last `.`, so with no extension in the source name the
-whole uuid is the stem — exactly what it expects. (If your extension version
-instead names variants off the *content type* and injects an extension, e.g.
-`9f3c1d2e-….jpeg_400x400.webp`, that's a one-line fix in
-`recipeImageVariantUrl()`; the `RECIPE_IMAGE_VARIANT_WIDTHS` array and everything
-else stay the same.)
+`storage.rules` now accepts a new recipe image only under a bare uuid name. Without
+that, a signed-in user could upload `{uuid}_400x400` first and have it served as the
+variant of a moderated image, or have the function overwrite an approved upload.
+Deploy the rules before the function, and never flip `VITE_IMAGE_VARIANTS_ENABLED`
+in a project whose rules predate this.
 
-### 3. Backfill existing images
 
-New uploads are resized automatically. For images already in the bucket, run the
-extension's backfill (the install flow offers "process existing images?", or use
-the extension's `backfill` task). Note the **mixed-bucket** caveat: each install
-only processes its own project's default bucket, so images whose stored URL points
-at a *different* bucket won't have variants until that project is also set up — the
-error fallback (safety net #2) covers them in the meantime.
+```bash
+firebase deploy --only functions:generateRecipeImageVariants --project prepify-dev-58579
+```
 
-### 4. Flip the flag on
+The first 2nd gen deploy in a project may ask to enable APIs (Eventarc, Cloud Run,
+Cloud Build) and grant the Storage service agent the Pub/Sub Publisher role. Say yes.
+
+If the extension is still installed, both now run on each upload. They don't fight:
+the extension writes the same names, and each skips the other's output by the
+`resizedImage` flag. It costs double for the few minutes until step 3.
+
+### 2. Check a real upload
+
+Create a recipe with a photo on that environment, then:
+
+```bash
+gcloud storage ls 'gs://<bucket>/recipeImages/<your uid>/**'
+firebase functions:log --only generateRecipeImageVariants --project prepify-dev-58579
+```
+
+You should see `{uuid}_400x400`, `{uuid}_800x800`, `{uuid}_1600x1600` and a
+`Resized recipeImages/...` log line. `gcloud storage objects describe` on one of them
+should show `contentType: image/webp` and `cacheControl: public, max-age=604800, immutable`.
+
+### 3. Remove the extension (only if step 0 showed it installed)
+
+```bash
+firebase ext:uninstall storage-resize-images --project prepify-dev-58579
+```
+
+Do this before 2027-03-31. After that date Firebase removes the uninstall path.
+Then, once both projects are done, delete the `extensions` block from `firebase.json`
+and the `extensions/` folder in a follow-up PR. Until then, never run a bare
+`firebase deploy` or `firebase deploy --only extensions`: either one reinstalls the
+extension.
+
+### 4. Backfill existing images
+
+The extension's backfill task is gone. Use the script, which skips any image that
+already has all three variants:
+
+```bash
+cd functions && npm ci && npm run build
+gcloud auth application-default login
+GCLOUD_PROJECT=prepify-dev-58579 STORAGE_BUCKET=<bucket> node scripts/backfill.mjs          # dry run
+GCLOUD_PROJECT=prepify-dev-58579 STORAGE_BUCKET=<bucket> node scripts/backfill.mjs --write
+```
+
+Mixed-bucket caveat: each run covers one bucket. Images whose stored URL points at a
+different bucket get variants only when you run it against that bucket too. The
+error fallback (safety net #2) covers them meanwhile.
+
+### 5. Flip the flag on
 
 Set the frontend build env and redeploy the client (Netlify):
 
@@ -123,14 +174,25 @@ Set the frontend build env and redeploy the client (Netlify):
 VITE_IMAGE_VARIANTS_ENABLED=true
 ```
 
-Then spot-check in the browser devtools **Network** tab: card/hero requests should
-now be `*_800x800.webp` (or the DPR-appropriate width), not the extensionless
-original object.
+Then check devtools **Network**: card and hero requests should be `*_800x800` (or the
+DPR-appropriate width), not the original object.
 
 ### Rollback
 
-Set `VITE_IMAGE_VARIANTS_ENABLED=false` and redeploy the client — instantly back to
-serving originals. The extension + variants can stay in place (harmless, unused).
+Set `VITE_IMAGE_VARIANTS_ENABLED=false` and redeploy the client. The function and the
+variants can stay in place. To stop generating variants, `firebase functions:delete
+generateRecipeImageVariants --project <id>`.
+
+### Testing locally
+
+No real project is involved. Needs Java and the Firebase CLI.
+
+```bash
+cd functions && npm ci
+npm test                         # naming, filters, metadata, resize unit tests
+npm run test:emulator            # Storage + Functions emulators: upload, check 3 variants
+npm run test:emulator:backfill   # Storage emulator: seed originals, run the backfill
+```
 
 ---
 
@@ -216,11 +278,10 @@ regression, the orphan just isn't removed).
 > commit `b5dabc5`; `storage.rules:35-43`.
 
 **Known limitation — resize variants aren't cleaned up.** `deleteRecipeImage` removes
-only the original object (by its download URL). If the I1 "Resize Images" extension has
-already generated its `{uuid}_{w}x{w}.webp` variants beside the original by the time the
+only the original object (by its download URL). If the I1 resize function has
+already generated its `{uuid}_{w}x{w}` variants beside the original by the time the
 create/edit fails, those variants are left orphaned. In practice this is near-impossible
-today: variant emission is gated off (`VITE_IMAGE_VARIANTS_ENABLED` unset) and the
-extension isn't installed until the I1 cutover, and even once live the failure window
+today: variant emission is gated off (`VITE_IMAGE_VARIANTS_ENABLED` unset), and even once live the failure window
 between upload and the async variant generation is short. If variant orphans ever show
 up, extend `deleteRecipeImage` to also delete the derived keys (see
 `RECIPE_IMAGE_VARIANT_WIDTHS` in `src/util/recipeImageVariants.ts`).

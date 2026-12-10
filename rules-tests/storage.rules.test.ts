@@ -21,6 +21,8 @@ import { deleteObject, ref, uploadBytes } from 'firebase/storage'
 const OWNER = 'owner-uid'
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
 const IMAGE = { contentType: 'image/png' }
+// The client names every recipe image with uuidv4().
+const ID = '3f2a9c1e-8b4d-4e6f-9a7b-1c2d3e4f5a6b'
 
 let env: RulesTestEnvironment
 
@@ -45,27 +47,33 @@ const seed = (path: string) =>
 
 describe('recipeImages/{uid}/{imageId}', () => {
   it('lets the owner create a new image', async () => {
-    await assertSucceeds(uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/new`), PNG, IMAGE))
+    await assertSucceeds(uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/${ID}`), PNG, IMAGE))
+  })
+
+  it('denies a name that is not a bare uuid, such as a resizer variant', async () => {
+    for (const name of [`${ID}_400x400`, `${ID}_800x800.webp`, 'photo.jpg', ID.toUpperCase()]) {
+      await assertFails(uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/${name}`), PNG, IMAGE))
+    }
   })
 
   it('denies the owner overwriting an existing image', async () => {
-    await seed(`recipeImages/${OWNER}/approved`)
-    await assertFails(uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/approved`), PNG, IMAGE))
+    await seed(`recipeImages/${OWNER}/${ID}`)
+    await assertFails(uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/${ID}`), PNG, IMAGE))
   })
 
   it('still lets the owner delete their image', async () => {
-    await seed(`recipeImages/${OWNER}/approved`)
-    await assertSucceeds(deleteObject(ref(ownerStorage(), `recipeImages/${OWNER}/approved`)))
+    await seed(`recipeImages/${OWNER}/${ID}`)
+    await assertSucceeds(deleteObject(ref(ownerStorage(), `recipeImages/${OWNER}/${ID}`)))
   })
 
   it('denies another user creating under the owner prefix', async () => {
     const other = env.authenticatedContext('other-uid').storage()
-    await assertFails(uploadBytes(ref(other, `recipeImages/${OWNER}/x`), PNG, IMAGE))
+    await assertFails(uploadBytes(ref(other, `recipeImages/${OWNER}/${ID}`), PNG, IMAGE))
   })
 
   it('denies a non-image upload', async () => {
     await assertFails(
-      uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/x`), PNG, { contentType: 'text/html' })
+      uploadBytes(ref(ownerStorage(), `recipeImages/${OWNER}/${ID}`), PNG, { contentType: 'text/html' })
     )
   })
 })
