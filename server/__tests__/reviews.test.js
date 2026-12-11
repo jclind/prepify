@@ -1409,6 +1409,80 @@ describe('GET /getSingleUserReviews', () => {
     expect(res.body.reviews).toHaveLength(1)
     expect(res.body.totalCount).toBe(3)
   })
+
+  // D2 (AC-11): a private profile hides its review history. The list comes
+  // back exactly like an unknown handle's, so it doesn't reveal the account
+  // exists. The owner and admins still see it. Names on individual reviews
+  // elsewhere are untouched.
+  describe('private profile (D2)', () => {
+    const EMPTY = { reviews: [], totalCount: 0 }
+
+    beforeEach(async () => {
+      await getDB().collection('userProfiles').insertOne({ _id: TEST_UID, isPublic: false })
+      await seedRating({
+        userId: TEST_UID,
+        username: TEST_USERNAME,
+        recipeId: RECIPE_ID,
+        rating: 5,
+        reviewText: 'Private review',
+        reviewCreatedAt: '1000',
+      })
+    })
+
+    afterEach(() => getDB().collection('userProfiles').deleteMany({}))
+
+    it('returns an empty list to an anonymous caller', async () => {
+      const res = await request(app).get(`/api/getSingleUserReviews?username=${TEST_USERNAME}`)
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual(EMPTY)
+    })
+
+    it('returns an empty list with recipe data requested too', async () => {
+      const res = await request(app).get(
+        `/api/getSingleUserReviews?username=${TEST_USERNAME}&returnRecipeData=true`
+      )
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual(EMPTY)
+    })
+
+    it('returns an empty list to another signed-in user', async () => {
+      asUser(OTHER_UID)
+      const res = await request(app)
+        .get(`/api/getSingleUserReviews?username=${TEST_USERNAME}`)
+        .set(AUTH_HEADER)
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual(EMPTY)
+    })
+
+    it('still shows the owner their own list', async () => {
+      const res = await request(app)
+        .get(`/api/getSingleUserReviews?username=${TEST_USERNAME}&returnRecipeData=true`)
+        .set(AUTH_HEADER)
+      expect(res.status).toBe(200)
+      expect(res.body.totalCount).toBe(1)
+      expect(res.body.reviews[0].reviewText).toBe('Private review')
+    })
+
+    it('still shows an admin the list', async () => {
+      getAuth.mockImplementation(() => ({
+        verifyIdToken: jest.fn().mockResolvedValue({ uid: 'admin-uid', admin: true }),
+      }))
+      const res = await request(app)
+        .get(`/api/getSingleUserReviews?username=${TEST_USERNAME}`)
+        .set(AUTH_HEADER)
+      expect(res.status).toBe(200)
+      expect(res.body.totalCount).toBe(1)
+    })
+
+    it('shows the list again once the profile is public', async () => {
+      await getDB()
+        .collection('userProfiles')
+        .updateOne({ _id: TEST_UID }, { $set: { isPublic: true } })
+      const res = await request(app).get(`/api/getSingleUserReviews?username=${TEST_USERNAME}`)
+      expect(res.status).toBe(200)
+      expect(res.body.totalCount).toBe(1)
+    })
+  })
 })
 
 // ─── D1: ratings are keyed by the stable userId, not the mutable username ──────

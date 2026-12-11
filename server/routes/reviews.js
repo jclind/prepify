@@ -364,8 +364,10 @@ router.get('/getReviews', optionalAuth, asyncHandler(async (req, res) => {
   res.json({ reviews, totalCount })
 }))
 
-// GET /getSingleUserReviews
-router.get('/getSingleUserReviews', asyncHandler(async (req, res) => {
+// GET /getSingleUserReviews — anonymous-friendly. `optionalAuth` sets req.uid
+// and req.isAdmin when a valid token is sent, so a private profile's owner and
+// admins can still read the list.
+router.get('/getSingleUserReviews', optionalAuth, asyncHandler(async (req, res) => {
   const db = getDB()
   const { username, page = 0, reviewsPerPage = 5, filter, returnRecipeData } = req.query
   if (!username) return res.status(400).json({ error: 'username is required' })
@@ -378,6 +380,17 @@ router.get('/getSingleUserReviews', asyncHandler(async (req, res) => {
     .collection('usernames')
     .findOne({ username_lower: String(username).toLowerCase() })
   if (!ownerDoc) return res.json({ reviews: [], totalCount: 0 })
+
+  // D2 (AC-11): a private profile hides its review history from everyone but
+  // its owner and admins, the same rule util/authorIdentity applies to names
+  // and photos. It answers like an unknown handle, so the response doesn't
+  // reveal the account exists (/getPublicProfile 404s the same way).
+  if (ownerDoc._id !== req.uid && !req.isAdmin) {
+    const ownerProfile = await db
+      .collection('userProfiles')
+      .findOne({ _id: ownerDoc._id }, { projection: { isPublic: 1 } })
+    if (ownerProfile?.isPublic === false) return res.json({ reviews: [], totalCount: 0 })
+  }
 
   // Floor at 1 — see getReviews: a negative reviewsPerPage defeats the page
   // floor below by making `limit` negative, so `skip` goes negative again.
