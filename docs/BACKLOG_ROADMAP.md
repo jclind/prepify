@@ -2952,3 +2952,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   the recipe page saves a serving size only when the reader changes it, with the recipe's base servings
   (`src/util/servingsMemory.ts`); a changed base or stepping back to the base forgets it, and old entries with no
   base are ignored. Checked in headless Chrome against the dev API. Not yet in prod.
+- **2026-12-11** — Merged D9 of the review fix plan, [#429](https://github.com/jclind/prepify/pull/429) (`95f4848`),
+  which closes CR-28: a 0-minute prep time loads back as 0 when editing a recipe or resuming a draft
+  (`prepMinToHrMin`, and `TimeInput` shows a zero time as `0`), so saving again no longer fails "Prep time is
+  required". Cook time is unchanged. The first CI run failed on an unhandled rejection from the new test's unmocked
+  `editRecipe`; fixed in the PR. Phase 3 of the plan (D1 to D9) is now merged. Not yet in prod.
