@@ -280,15 +280,6 @@ a {
   padding-top: s.$page-top-padding;
   margin-top: s.$page-top-margin;
 }
-.auth-loading-container {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 2rem;
-  height: 90vh;
-  width: 100%;
-}
 
 .error,
 .warning,
