@@ -229,6 +229,7 @@ $soft-radius: 16px;
     // its line-box collapsed so its height equals the skeleton's (43px), not 62px.
     .action-btn-skeleton {
       display: inline-flex;
+      height: 39px;
       line-height: 0;
       .react-loading-skeleton { display: block; }
     }
@@ -693,6 +694,7 @@ $soft-radius: 16px;
       .action-btn-skeleton {
         flex: 1 1 0;
         min-width: 0;
+        height: 43px;
         .react-loading-skeleton { width: 100% !important; }
       }
       .save-recipe-btn, .add-rating-btn, .print-recipe-btn {

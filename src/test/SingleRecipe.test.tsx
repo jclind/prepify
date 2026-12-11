@@ -133,6 +133,15 @@ describe('SingleRecipe page', () => {
     expect(screen.queryByTestId('ratings-section')).toBeNull()
   })
 
+  // Each stands where a fact about the recipe will be, so it can't be mistaken for one.
+  it('shows no made-up facts while loading', async () => {
+    mockGetRecipe.mockReturnValue(new Promise(() => {}))
+    renderSingleRecipe()
+    await screen.findByTestId('header-loading')
+    expect(screen.queryByText(/—/)).toBeNull()
+    expect(screen.queryByText('No ratings')).toBeNull()
+  })
+
   it('sends "All recipes" back to the filters you came from', () => {
     mockGetRecipe.mockReturnValue(new Promise(() => {}))
     renderSingleRecipe(undefined, { recipesSearch: '?cuisine=Italian' })

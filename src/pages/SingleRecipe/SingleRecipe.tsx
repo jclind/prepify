@@ -529,7 +529,7 @@ const SingleRecipe: FC = () => {
                     inline
                     containerClassName='action-btn-skeleton'
                     width={w}
-                    height={43}
+                    height='100%'
                     borderRadius={12}
                   />
                 ))
@@ -621,7 +621,8 @@ const SingleRecipe: FC = () => {
                 }`}
               >
                 {loading
-                  ? Array.from({ length: 6 }).map((_, i) => (
+                  ? // About as many as most recipes have, so Instructions doesn't jump.
+                    Array.from({ length: 12 }).map((_, i) => (
                       // Mirror the real `.ing` row (checkbox · thumb · text) so the
                       // grid columns and row height match and nothing shifts on load.
                       <li key={i} aria-hidden='true'>
@@ -670,7 +671,7 @@ const SingleRecipe: FC = () => {
                 }`}
               >
                 {loading
-                  ? Array.from({ length: 4 }).map((_, i) => (
+                  ? Array.from({ length: 5 }).map((_, i) => (
                       <li className='step' key={i}>
                         <span className='num'>{i + 1}</span>
                         <Skeleton baseColor={skeletonColor} count={2} />

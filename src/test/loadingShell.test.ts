@@ -73,6 +73,12 @@ describe('the loading shell in index.html', () => {
     expect(shown).toEqual([document.querySelector(only)])
   })
 
+  // Without it, the page slides left when it loads and gets a scrollbar.
+  it('leaves room for the scrollbar, except on the sign-in pages', () => {
+    const css = openAt('/').querySelector('head style')!.parentElement!.textContent!
+    expect(css).toContain('#shell:not(.bare) { scrollbar-gutter: stable; }')
+  })
+
   it('repeats the cards and fields', () => {
     const doc = openAt('/recipes')
     expect(doc.querySelectorAll('.for-list .shell-img')).toHaveLength(8)
