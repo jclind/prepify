@@ -478,6 +478,22 @@ describe('AuthContext: the username step (CR-P7)', () => {
     )
   })
 
+  it('waits until the login page has sent them on', async () => {
+    getUsername.mockResolvedValue(null)
+    renderAt('/login')
+    const link = await screen.findByText('about')
+    await act(async () => {})
+    expect(getUsername).not.toHaveBeenCalled()
+
+    fireEvent.click(link)
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/about' }) },
+      })
+    )
+  })
+
   it('checks once for a user who has one', async () => {
     renderAt('/recipes')
     await waitFor(() => expect(getUsername).toHaveBeenCalledTimes(1))

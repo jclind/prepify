@@ -126,7 +126,12 @@ const Signup: FC = () => {
           </button>
           <p className='switch-prompt'>
             Already have an account?{' '}
-            <Link to='/login' state={location.state} className='prompt-btn'>
+            <Link
+              to='/login'
+              replace
+              state={location.state}
+              className='prompt-btn'
+            >
               Log in
             </Link>
           </p>

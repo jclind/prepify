@@ -106,7 +106,12 @@ const Login: FC = () => {
           </button>
           <p className='switch-prompt'>
             New to Prepify?{' '}
-            <Link to='/signup' state={location.state} className='prompt-btn'>
+            <Link
+              to='/signup'
+              replace
+              state={location.state}
+              className='prompt-btn'
+            >
               Sign up
             </Link>
           </p>

@@ -60,7 +60,7 @@ describe('signing in from a private page', () => {
   })
 
   it('comes back after switching to the sign-up page too', async () => {
-    const { signIn } = openPrivatePage()
+    const { router, signIn } = openPrivatePage()
     fireEvent.click(await screen.findByRole('link', { name: 'Sign up' }))
     expect(
       await screen.findByRole('heading', { name: 'Create your account' })
@@ -68,6 +68,10 @@ describe('signing in from a private page', () => {
 
     await signIn()
     expect(await screen.findByText('DRAFTS')).toBeInTheDocument()
+
+    // And Back goes home, not through the login page.
+    await router.navigate(-1)
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
   })
 
   it('leaves Back working: it goes home instead of bouncing to login again', async () => {

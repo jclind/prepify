@@ -377,7 +377,9 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   const usernameSettledForRef = useRef<typeof user>(null)
   useEffect(() => {
     if (loading || !user || !user.uid) return
-    if (pathname === '/create-username') return
+    // The login and signup pages are about to send the user on, and checking from
+    // there would forget where to.
+    if (['/create-username', '/login', '/signup'].includes(pathname)) return
     if (usernameSettledForRef.current === user) return
 
     let cancelled = false
