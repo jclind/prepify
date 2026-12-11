@@ -11,7 +11,7 @@ const { loadInteractions, buildSeenProfile } = require('../util/tasteContext')
 const { RECIPE_VISIBLE, RECIPE_OWNER_VISIBLE } = require('../util/moderation')
 const { fuzzyRankTitles, toTextSearch } = require('../util/recipeTitleMatch')
 const { recordAudit } = require('../util/auditLog')
-const { resolveAuthorIdentities } = require('../util/authorIdentity')
+const { resolveAuthorIdentities, withTimeout, IDENTITY_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
 const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
@@ -458,12 +458,41 @@ router.get('/recipes/random', optionalAuth, asyncHandler(async (req, res) => {
 // and respects a private profile (see util/authorIdentity); a slow or failed
 // lookup gives null, the client falls back to DefaultAvatar, and it never fails
 // the request.
-async function withAuthorPhoto(db, recipe, req) {
-  const identities = await resolveAuthorIdentities(db, [recipe.userId], {
-    viewerUid: req.uid ?? null,
-    isAdmin: Boolean(req.isAdmin),
-  })
-  return { ...recipe, authorPhotoURL: identities.get(recipe.userId)?.photoURL ?? null }
+//
+// The byline handle works the same way (D7 of the 2026-11-06 review fix plan):
+// authorUsername is saved at creation and goes stale on a rename, so the
+// author's current handle replaces it here. A handle is already public on every
+// recipe, so a private profile doesn't hide it. A missing record (legacy data;
+// deleting an account deletes its recipes too), a failed lookup, or a slow one
+// keeps the saved handle.
+async function withAuthorIdentity(db, recipe, req) {
+  const [identities, currentHandle] = await Promise.all([
+    resolveAuthorIdentities(db, [recipe.userId], {
+      viewerUid: req.uid ?? null,
+      isAdmin: Boolean(req.isAdmin),
+    }),
+    currentAuthorHandle(db, recipe.userId),
+  ])
+  return {
+    ...recipe,
+    authorUsername: currentHandle ?? recipe.authorUsername,
+    authorPhotoURL: identities.get(recipe.userId)?.photoURL ?? null,
+  }
+}
+
+async function currentAuthorHandle(db, uid) {
+  if (!uid) return null
+  try {
+    const doc = await withTimeout(
+      db.collection('usernames').findOne({ _id: uid }, { projection: { username: 1 } }),
+      IDENTITY_LOOKUP_TIMEOUT_MS,
+      'author handle lookup'
+    )
+    return doc?.username ?? null
+  } catch (err) {
+    console.warn('currentAuthorHandle: lookup failed, keeping the saved handle:', err?.message || err)
+    return null
+  }
 }
 
 // GET /getRecipe — fetch single recipe and increment view count.
@@ -489,7 +518,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
       )
       recipe.automodClassifier = report?.classifier || null
     }
-    return res.json(await withAuthorPhoto(db, recipe, req))
+    return res.json(await withAuthorIdentity(db, recipe, req))
   }
 
   // Public: a soft-hidden/unpublished recipe is "not found" — and the
@@ -517,7 +546,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
           // notice) + their own userId, but not the admin moderation stamps.
           { projection: publicRecipeProjection }
         )
-      if (own) return res.json(await withAuthorPhoto(db, own, req))
+      if (own) return res.json(await withAuthorIdentity(db, own, req))
     }
     return res.status(404).json({ error: 'Not found' })
   }
@@ -528,7 +557,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
     { $inc: { totalRecipeViews: 1 } }
   )
 
-  res.json(await withAuthorPhoto(db, recipe, req))
+  res.json(await withAuthorIdentity(db, recipe, req))
 }))
 
 // Daily spend ceiling on recipe CREATES (audit H1): every create runs a paid
