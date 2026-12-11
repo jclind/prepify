@@ -2944,3 +2944,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   collections route no longer answers `saved: true` for a push that didn't land. Codex's one finding (the client
   shows a generic "try again" at the cap) was skipped: about 18 recipes exist. Teardown 4f stays in Phase 4. Not yet
   in prod.
+- **2026-12-11** — Merged D7 of the review fix plan, [#427](https://github.com/jclind/prepify/pull/427) (`cf73c14`):
+  `GET /getRecipe` shows the author's current handle, looked up from `usernames` by `userId` in parallel with the
+  photo (`withAuthorIdentity`), on the public, owner and admin paths. A missing record, error or timeout keeps the
+  saved handle. Three of five new tests fail on the old route. Not yet in prod.
