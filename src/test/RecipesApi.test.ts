@@ -534,6 +534,25 @@ describe('RecipeAPI.getIngredientData — RATE_LIMITED soft-fail (B3)', () => {
     }
   })
 
+  it('tells the daily limit apart from the per-minute one', async () => {
+    httpPost.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 429,
+        data: { error: 'Daily limit reached.', code: 'DAILY_QUOTA_EXCEEDED' },
+        headers: { 'retry-after': '45' },
+      },
+    })
+
+    const result = await RecipeAPI.getIngredientData('2 cups flour')
+
+    expect(result).toMatchObject({
+      error: { code: 'DAILY_QUOTA_EXCEEDED', message: expect.stringMatching(/tomorrow/) },
+      ingredientData: null,
+    })
+    expect(result).not.toHaveProperty('error.retryAt')
+  })
+
   it('does not mistake a plain 500 for a rate limit (no code = generic error, no retryAt)', async () => {
     httpPost.mockRejectedValue({
       isAxiosError: true,

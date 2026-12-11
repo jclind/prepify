@@ -4,7 +4,10 @@ import { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor, spinnerColor } from 'src/util/loadingStyles'
 import { toast } from 'react-hot-toast'
-import RecipeAPI, { INGREDIENT_RATE_LIMIT_CODE } from 'src/api/recipes'
+import RecipeAPI, {
+  INGREDIENT_DAILY_LIMIT_CODE,
+  INGREDIENT_RATE_LIMIT_CODE,
+} from 'src/api/recipes'
 import { IngredientsType } from 'types'
 import FormInput from 'src/Components/Form/FormInput'
 import {
@@ -189,6 +192,10 @@ const IngredientItem: FC<IngredientItemProps> = ({
     ingredient && 'error' in ingredient && ingredient.error?.code === INGREDIENT_RATE_LIMIT_CODE
       ? ingredient.error.retryAt
       : undefined
+  const hitDailyLimit =
+    !!ingredient &&
+    'error' in ingredient &&
+    ingredient.error?.code === INGREDIENT_DAILY_LIMIT_CODE
   const [isRateLimited, setIsRateLimited] = useState(
     () => !!rowRetryAt && rowRetryAt > Date.now()
   )
@@ -296,6 +303,8 @@ const IngredientItem: FC<IngredientItemProps> = ({
             toast.error(
               `"${value}" hit the ingredient lookup limit — wait a moment before retrying.`
             )
+          } else if (rowError?.code === INGREDIENT_DAILY_LIMIT_CODE) {
+            toast.error(rowError.message, { id: INGREDIENT_DAILY_LIMIT_CODE })
           }
         } catch (err: unknown) {
           if (!isCurrent()) return
@@ -460,7 +469,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
           title={
             isRateLimited
               ? 'Rate limited — please wait a moment before retrying'
-              : "Couldn't fetch nutrition data — retry"
+              : hitDailyLimit
+                ? 'Today’s lookup limit is reached. Retry tomorrow'
+                : "Couldn't fetch nutrition data — retry"
           }
           disabled={isRateLimited}
           onClick={e => {

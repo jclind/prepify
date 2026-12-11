@@ -16,6 +16,7 @@ import {
 vi.mock('src/api/recipes', () => ({
   default: { getIngredientData: vi.fn() },
   INGREDIENT_RATE_LIMIT_CODE: 'RATE_LIMITED',
+  INGREDIENT_DAILY_LIMIT_CODE: 'DAILY_QUOTA_EXCEEDED',
 }))
 
 vi.mock('src/api/auth', () => ({
@@ -324,6 +325,41 @@ describe('IngredientsContainer — rate limited (B3)', () => {
 
     const retry = await screen.findByLabelText('Retry ingredient lookup')
     expect(retry).not.toBeDisabled()
+  })
+})
+
+describe('IngredientsContainer: past the daily limit', () => {
+  it('says to come back tomorrow, once for all rows, and leaves retry on', async () => {
+    const user = userEvent.setup()
+    const message = 'Ingredient lookups have reached today’s limit.'
+    mockGetIngredientData.mockImplementation(async (original: string) => ({
+      error: { message, code: 'DAILY_QUOTA_EXCEEDED' },
+      parsedIngredient: {
+        ingredient: original,
+        quantity: 1,
+        unit: null,
+        comment: null,
+        originalIngredientString: original,
+      },
+      ingredientData: null,
+      id: 'server-id',
+    }))
+
+    render(<Wrapper />)
+    await addIngredient(user, '1 egg')
+    await addIngredient(user, '1 onion')
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledTimes(2))
+    // The same id, so the second replaces the first on screen.
+    for (const call of mockToastError.mock.calls) {
+      expect(call).toEqual([message, { id: 'DAILY_QUOTA_EXCEEDED' }])
+    }
+    const retries = await screen.findAllByLabelText('Retry ingredient lookup')
+    expect(retries).toHaveLength(2)
+    retries.forEach(retry => {
+      expect(retry).toBeEnabled()
+      expect(retry).toHaveAttribute('title', expect.stringMatching(/tomorrow/))
+    })
   })
 })
 

@@ -232,10 +232,11 @@ export type IngredientsType =
   | {
       error?: {
         message: string
-        // Set only for a rate-limited lookup (server 429, code RATE_LIMITED):
+        // Set for a rate-limited lookup (server 429, code RATE_LIMITED):
         // 'code' lets the UI branch on it instead of string-matching the
         // message, 'retryAt' (epoch ms, from the server's Retry-After header)
-        // is when a retry is likely to succeed.
+        // is when a retry is likely to succeed. A lookup past the day's limit
+        // (429, code DAILY_QUOTA_EXCEEDED) sets 'code' alone.
         code?: string
         retryAt?: number
       }
