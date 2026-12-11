@@ -311,14 +311,17 @@ router.post('/updatePhoto', verifyToken, requireActive, profileWriteLimiter, asy
     url = screened.url
   }
 
+  // Publish before touching Auth: if the second write fails, the user's client
+  // still shows the old photo, so they can save the new one again.
+  let previous
   try {
-    // Admin SDK clears the avatar with null (an empty string is rejected).
-    await getAuth().updateUser(req.uid, { photoURL: url || null })
+    previous = await setPublicField(db, req.uid, 'publicPhotoURL', url || null)
   } catch (err) {
     await deleteApprovedPhoto(url, req.uid)
     throw err
   }
-  const previous = await setPublicField(db, req.uid, 'publicPhotoURL', url || null)
+  // Admin SDK clears the avatar with null (an empty string is rejected).
+  await getAuth().updateUser(req.uid, { photoURL: url || null })
   await deleteApprovedPhoto(previous, req.uid)
   res.json({ success: true, photoURL: url })
 }))
@@ -346,8 +349,9 @@ router.post('/updateDisplayName', verifyToken, requireActive, profileWriteLimite
     return respondBlocked(res, { db, uid: req.uid, surface: 'displayName', verdict })
   }
 
-  await getAuth().updateUser(req.uid, { displayName: name })
+  // Publish first, as in /updatePhoto: Settings won't resend a name Auth has.
   await setPublicField(db, req.uid, 'publicName', name)
+  await getAuth().updateUser(req.uid, { displayName: name })
   res.json({ success: true, displayName: name })
 }))
 

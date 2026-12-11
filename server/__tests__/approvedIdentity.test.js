@@ -43,6 +43,16 @@ const updateDisplayName = (displayName) =>
 const getProfile = async (username = 'chef') =>
   (await request(app).get(`/api/getPublicProfile?username=${username}`)).body
 
+const failProfileWrites = () => {
+  const db = getDB()
+  const realCollection = db.collection.bind(db)
+  return jest.spyOn(db, 'collection').mockImplementation((name, ...rest) =>
+    name === 'userProfiles'
+      ? { findOneAndUpdate: () => Promise.reject(new Error('mongo down')) }
+      : realCollection(name, ...rest)
+  )
+}
+
 beforeEach(async () => {
   jest.clearAllMocks()
   moderateText.mockReset().mockResolvedValue(CLEAN)
@@ -103,6 +113,15 @@ describe('POST /updateDisplayName', () => {
     moderateText.mockResolvedValue(BLOCKED)
     expect((await updateDisplayName('bad')).status).toBe(422)
     expect((await getProfile()).displayName).toBe('Approved')
+  })
+
+  // Settings only sends a name that differs from the Auth one. If Auth changed
+  // and publishing didn't, the user could never save that name again.
+  it('leaves Auth alone when publishing fails', async () => {
+    const spy = failProfileWrites()
+    expect((await updateDisplayName('Jane Cook')).status).toBe(500)
+    spy.mockRestore()
+    expect(admin.__updateUser).not.toHaveBeenCalled()
   })
 })
 
@@ -175,11 +194,20 @@ describe('POST /updatePhoto', () => {
     expect((await getProfile()).photoURL).toBeNull()
   })
 
-  it('publishes nothing, and deletes the copy, when the Auth update fails', async () => {
+  it('leaves Auth alone when publishing fails, and deletes the copy', async () => {
+    const spy = failProfileWrites()
+    expect((await updatePhoto(UPLOAD)).status).toBe(500)
+    spy.mockRestore()
+    expect(admin.__updateUser).not.toHaveBeenCalled()
+    expect(admin.__deleteFile.mock.calls).toEqual([[admin.__copyFile.mock.calls[0][1]]])
+  })
+
+  it('keeps both the published copy and the one Auth still shows when the Auth update fails', async () => {
+    await profiles().insertOne({ _id: UID, publicPhotoURL: OLD_COPY })
     admin.__updateUser.mockRejectedValueOnce(new Error('auth down'))
     expect((await updatePhoto(UPLOAD)).status).toBe(500)
-    expect((await getProfile()).photoURL).toBeNull()
-    expect(admin.__deleteFile.mock.calls).toEqual([[admin.__copyFile.mock.calls[0][1]]])
+    expect((await getProfile()).photoURL).toContain(encodeURIComponent(admin.__copyFile.mock.calls[0][1]))
+    expect(admin.__deleteFile).not.toHaveBeenCalled()
   })
 })
 
@@ -269,6 +297,14 @@ describe('scripts/backfillPublicIdentity', () => {
     moderateText.mockResolvedValue({ ...CLEAN, source: 'error' })
     expect((await run(true)).photo['already set']).toBe(2)
     expect((await profiles().findOne({ _id: UID })).publicPhotoURL).toBe(OLD_COPY)
+    expect(admin.__deleteFile).toHaveBeenCalledWith(admin.__copyFile.mock.calls[0][1])
+  })
+
+  it('publishes nothing for an account deleted while it was being checked', async () => {
+    const forget = () => getDB().collection('usernames').deleteOne({ _id: UID })
+    moderateText.mockImplementation(async () => (await forget(), CLEAN))
+    await run(true)
+    expect(await profiles().findOne({ _id: UID })).toBeNull()
     expect(admin.__deleteFile).toHaveBeenCalledWith(admin.__copyFile.mock.calls[0][1])
   })
 
