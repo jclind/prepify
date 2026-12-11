@@ -4,6 +4,7 @@ import { render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAchievementsToast } from 'src/pages/Account/useAchievementsToast'
 import GamificationAPI from 'src/api/gamification'
+import AuthAPI from 'src/api/auth'
 import { Achievement, Gamification } from 'types'
 
 const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -13,7 +14,10 @@ vi.mock('src/api/gamification', () => ({
   default: { acknowledgeAchievements: vi.fn().mockResolvedValue({}) },
 }))
 vi.mock('src/api/auth', () => ({
-  default: { getUID: vi.fn().mockReturnValue('user-1') },
+  default: {
+    getUID: vi.fn().mockReturnValue('user-1'),
+    getAccountStatus: vi.fn(),
+  },
 }))
 
 // useAchievementsToast celebrates earned-since-last-visit achievements, then
@@ -57,6 +61,7 @@ const renderHarness = (
     </QueryClientProvider>
   )
 
+const mockStatus = AuthAPI.getAccountStatus as ReturnType<typeof vi.fn>
 const mockAck = GamificationAPI.acknowledgeAchievements as ReturnType<typeof vi.fn>
 
 describe('useAchievementsToast', () => {
@@ -64,6 +69,7 @@ describe('useAchievementsToast', () => {
     vi.clearAllMocks()
     mockToast.success.mockReset()
     mockToast.error.mockReset()
+    mockStatus.mockResolvedValue({ status: 'active', statusReason: null })
   })
 
   it('names the achievement when exactly one unlocks', async () => {
@@ -106,6 +112,20 @@ describe('useAchievementsToast', () => {
     expect(mockToast.success).not.toHaveBeenCalled()
     expect(mockAck).not.toHaveBeenCalled()
   })
+
+  it.each(['suspended', 'banned'])(
+    'stays quiet for a %s account, whose acknowledge the server refuses',
+    async status => {
+      mockStatus.mockResolvedValue({ status, statusReason: null })
+      const achievements = [ach('first-recipe', 'First Recipe')]
+      renderHarness(gamificationOf(achievements, ['first-recipe']))
+
+      // Give any (wrong) effect a chance to run.
+      await new Promise(r => setTimeout(r, 30))
+      expect(mockToast.success).not.toHaveBeenCalled()
+      expect(mockAck).not.toHaveBeenCalled()
+    }
+  )
 
   it('ignores unlocked ids with no matching achievement definition', async () => {
     // e.g. an achievement removed from the catalog while pending ack.

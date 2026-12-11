@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import AuthAPI from 'src/api/auth'
 import GamificationAPI from 'src/api/gamification'
+import { useAccountStatus } from 'src/hooks/useAccountStatus'
 import { Gamification } from 'types'
 
 // useAchievementsToast — celebrate any achievements earned since the user last
@@ -14,9 +15,14 @@ export function useAchievementsToast(
 ): void {
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
+  const status = useAccountStatus(uid)?.status
 
   useEffect(() => {
     if (!gamification || gamification.newlyUnlocked.length === 0) return
+    // The server refuses the acknowledgement from a suspended or banned account,
+    // so the toast would fire on every visit. It waits until the account is
+    // active again.
+    if (status !== 'active') return
     const byId = new Map(gamification.achievements.map(a => [a.id, a]))
     const names = gamification.newlyUnlocked
       .map(id => byId.get(id)?.name)
@@ -33,5 +39,5 @@ export function useAchievementsToast(
       .catch(() => {
         // Non-fatal: if the ack fails, the toast simply re-fires next load.
       })
-  }, [gamification, uid, queryClient])
+  }, [gamification, status, uid, queryClient])
 }
