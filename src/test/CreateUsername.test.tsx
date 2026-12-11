@@ -48,9 +48,13 @@ vi.mock('src/context/AuthContext', () => ({
   }),
 }))
 
-const renderOnboarding = () =>
+const renderOnboarding = (from?: string) =>
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      initialEntries={[
+        { pathname: '/create-username', state: { from: { pathname: from } } },
+      ]}
+    >
       <CreateUsername />
     </MemoryRouter>
   )
@@ -105,8 +109,17 @@ describe('CreateUsername (onboarding)', () => {
       bio: 'I cook.',
       location: 'Toronto',
     })
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
     expect(toastSuccessMock).toHaveBeenCalled()
+  })
+
+  it('goes on to the page the user was headed for', async () => {
+    renderOnboarding('/recipes/1')
+    await screen.findByText('Finish your profile')
+    fireEvent.click(await pickAvailableUsername())
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/recipes/1', { replace: true })
+    )
   })
 
   it('skips the optional saves when those fields are left blank', async () => {
@@ -120,7 +133,7 @@ describe('CreateUsername (onboarding)', () => {
     )
     expect(updateDisplayNameMock).not.toHaveBeenCalled()
     expect(updateProfileApiMock).not.toHaveBeenCalled()
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
   })
 
   it('keeps Continue disabled when the username is taken', async () => {
@@ -153,7 +166,7 @@ describe('CreateUsername (onboarding)', () => {
     // getApiErrorMessage prefers the server's reason over the generic axios text.
     await screen.findByText('Username was blocked')
     expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled()
-    expect(navigateMock).not.toHaveBeenCalledWith('/')
+    expect(navigateMock).not.toHaveBeenCalled()
     expect(toastSuccessMock).not.toHaveBeenCalled()
   })
 

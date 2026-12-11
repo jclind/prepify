@@ -5,13 +5,14 @@ import '../../Components/Form/FormStyles.scss'
 import './CreateUsername.scss'
 import { TailSpin } from 'react-loader-spinner'
 import { spinnerColor } from 'src/util/loadingStyles'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import UsernameInput from 'src/Components/Form/UsernameInput'
 import FormInput from 'src/Components/Form/FormInput'
 import AuthAPI from 'src/api/auth'
 import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import { useAuth } from 'src/context/AuthContext'
+import { returnPath } from 'src/util/returnPath'
 
 const BIO_MAX = 300
 const LOCATION_MAX = 80
@@ -35,6 +36,8 @@ const CreateUsername: FC = () => {
   const [error, setError] = useState('')
 
   const navigate = useNavigate()
+  // Where the user was headed before this step.
+  const doneTo = returnPath(useLocation().state)
 
   const auth = useAuth()
   const user = auth?.user ?? null
@@ -45,14 +48,14 @@ const CreateUsername: FC = () => {
   useEffect(() => {
     if (authLoading) return
     if (!user) {
-      navigate('/login')
+      navigate('/login', { replace: true })
       return
     }
     let cancelled = false
     AuthAPI.getUsername()
       .then(username => {
         if (cancelled) return
-        if (username) navigate('/')
+        if (username) navigate(doneTo, { replace: true })
         else setCheckingExisting(false)
       })
       .catch(() => {
@@ -63,7 +66,7 @@ const CreateUsername: FC = () => {
     return () => {
       cancelled = true
     }
-  }, [authLoading, user, navigate])
+  }, [authLoading, user, navigate, doneTo])
 
   const handleSubmit = (e: ChangeEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -98,7 +101,7 @@ const CreateUsername: FC = () => {
         // A toast (rendered at the app root) survives the redirect, unlike an
         // inline message on a page we immediately navigate away from.
         toast.success('Welcome to Prepify!')
-        navigate('/')
+        navigate(doneTo, { replace: true })
       } catch (err: unknown) {
         setLoadingCreateUsername(false)
         // Prefer the server's reason (e.g. a 422 moderation block on the

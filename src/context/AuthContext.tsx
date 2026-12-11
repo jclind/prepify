@@ -28,7 +28,7 @@ import {
   updatePassword,
 } from 'firebase/auth'
 
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import AuthAPI from 'src/api/auth'
 import { TailSpin } from 'react-loader-spinner'
 import { spinnerColor } from 'src/util/loadingStyles'
@@ -100,6 +100,10 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState(true)
 
   const navigate = useNavigate()
+  const location = useLocation()
+  const { pathname } = location
+  const locationRef = useRef(location)
+  locationRef.current = location
   // Read through the context, not useQueryClient(), so the provider still works
   // where no QueryClientProvider is mounted (some tests).
   const queryClient = useContext(QueryClientContext)
@@ -119,16 +123,15 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     const provider = new GoogleAuthProvider()
 
     signInWithPopup(auth, provider)
-      .then(result => {
-        navigate('/')
-      })
+      // The login and signup pages send a signed-in user on, so there's no
+      // navigating here.
       .catch(err => {
         // authErrorMessage returns '' for benign cases (e.g. the user closing
         // the popup), so only surface a banner when there's something to say.
         const message = authErrorMessage(err.code)
         if (message) setError(message)
       })
-  }, [auth, navigate])
+  }, [auth])
   const signInDefault = useCallback((
     email: string,
     password: string,
@@ -152,13 +155,12 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       .then(() => signInWithEmailAndPassword(auth, email, password))
       .then(userCredential => {
         setUser(userCredential.user)
-        navigate('/')
       })
       .catch(err => {
         setLoading(false)
         setError(authErrorMessage(err.code))
       })
-  }, [auth, navigate])
+  }, [auth])
   const signUp = useCallback((
     email: string,
     password: string,
@@ -178,7 +180,10 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         // Username + optional profile details (display name, bio, location) are
         // collected on the onboarding step. The post-auth redirect also funnels
         // username-less Google sign-ins here, so both paths share one page.
-        navigate('/create-username')
+        navigate('/create-username', {
+          replace: true,
+          state: locationRef.current.state,
+        })
       })
       .catch(err => {
         setLoading(false)
@@ -364,8 +369,18 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   // lookup leaves a username-less user (e.g. a fresh Google sign-in) stranded
   // without the redirect, so retry transient failures with backoff before
   // giving up rather than surfacing a non-actionable error to the user.
+  //
+  // Runs again on every page until the answer is in, so a user with no username
+  // who leaves /create-username with Back is sent back to it. That page does its
+  // own check.
+  // The user object, not the uid: signing in again gets a new one, and a new check.
+  const usernameSettledForRef = useRef<typeof user>(null)
   useEffect(() => {
     if (loading || !user || !user.uid) return
+    // The login and signup pages are about to send the user on, and checking from
+    // there would forget where to.
+    if (['/create-username', '/login', '/signup'].includes(pathname)) return
+    if (usernameSettledForRef.current === user) return
 
     let cancelled = false
     const MAX_ATTEMPTS = 3
@@ -378,12 +393,18 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         try {
           const username = await AuthAPI.getUsername()
           if (cancelled) return
-          if (!username) navigate('/create-username')
+          if (username) usernameSettledForRef.current = user
+          else
+            navigate('/create-username', {
+              replace: true,
+              state: { from: locationRef.current },
+            })
           return
         } catch (err) {
           if (cancelled) return
           if (attempt === MAX_ATTEMPTS) {
             console.error('Failed to verify username on auth load:', err)
+            usernameSettledForRef.current = user
             return
           }
           // Exponential backoff: 500ms, then 1000ms.
@@ -399,7 +420,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, user])
+  }, [loading, user, pathname])
 
   // Memoize the context value so consumers (everything under useAuth) don't
   // re-render every time AuthProvider itself re-renders — the identity now only
