@@ -219,6 +219,50 @@ describe('IngredientsContainer — row removed while its lookup is in flight', (
   })
 })
 
+describe('IngredientsContainer — row edited while its add lookup is in flight', () => {
+  // Adds a row whose lookup hangs, edits it to something else (which looks up
+  // right away), then hands back the first lookup's resolve and reject.
+  const editDuringAddLookup = async () => {
+    const user = userEvent.setup()
+    let resolveAdd!: (v: any) => void
+    let rejectAdd!: (err: unknown) => void
+    mockGetIngredientData
+      .mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          resolveAdd = resolve
+          rejectAdd = reject
+        })
+      )
+      .mockResolvedValueOnce({
+        ...enriched('1 egg'),
+        ingredientData: { totalPriceUSACents: 25, imagePath: '' },
+      })
+
+    render(<Wrapper />)
+    await addIngredient(user, '2 cups flour')
+    await user.click(document.querySelector('.item-btn') as HTMLElement)
+    const input = document.querySelector('.edit-input input') as HTMLInputElement
+    await user.clear(input)
+    await user.type(input, '1 egg{enter}')
+    await waitFor(() => expect(rowPriceText()).toBe('$0.25'))
+    return { resolveAdd, rejectAdd }
+  }
+
+  it('a late result does not overwrite the edit', async () => {
+    const { resolveAdd } = await editDuringAddLookup()
+    await act(async () => resolveAdd(enriched('2 cups flour')))
+    expect(rowPriceText()).toBe('$0.25')
+  })
+
+  it('a late failure does not mark the edited row or toast', async () => {
+    const { rejectAdd } = await editDuringAddLookup()
+    await act(async () => rejectAdd(new IngredientEnrichTimeoutError(12000)))
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(rowPriceText()).toBe('$0.25')
+  })
+})
+
 describe('IngredientsContainer — rate limited (B3)', () => {
   const rateLimitedVariant = (original: string, retryAt: number) => ({
     error: {

@@ -68,6 +68,7 @@ const Host: React.FC<{
       setItemStatus={() => {}}
       removeIngredient={() => {}}
       retryIngredient={() => {}}
+      startLookup={() => () => true}
     />
   )
 }

@@ -2,6 +2,7 @@ import { AddRecipeErrorType, IngredientsType, InstructionsType } from 'types'
 import {
   TITLE_MAX_LENGTH,
   DESCRIPTION_MAX_LENGTH,
+  INGREDIENT_MAX_LENGTH,
   MAX_INGREDIENTS,
   MAX_INSTRUCTIONS,
 } from 'src/util/recipeLimits'
@@ -94,6 +95,15 @@ export function validateRecipeForm(
     errors.ingredients = 'Recipe must contain ingredients'
   } else if (form.ingredients.length > MAX_INGREDIENTS) {
     errors.ingredients = `A recipe cannot have more than ${MAX_INGREDIENTS} ingredients`
+  } else if (
+    form.ingredients.some(
+      ingr =>
+        'parsedIngredient' in ingr &&
+        ingr.parsedIngredient.originalIngredientString?.length > INGREDIENT_MAX_LENGTH
+    )
+  ) {
+    // The server rejects the row too, but only after the image has uploaded.
+    errors.ingredients = `An ingredient cannot exceed ${INGREDIENT_MAX_LENGTH} characters`
   } else if (form.ingredientsPending) {
     // In-flight lookups settle on their own (bounded by the enrichment
     // timeout), so this error clears reactively without user action. Rows that
