@@ -4,9 +4,17 @@
 // and photoURL, but a client can write those directly, so they are only good
 // for showing a user their own account.
 
+const { getAuth } = require('firebase-admin/auth')
 const { moderateText } = require('./textModeration')
 const { moderateImage } = require('./imageModeration')
-const { copyProfilePhoto, deleteApprovedPhoto, profilePhotoUrlError } = require('./firebaseStorage')
+const { takePaidQuota, VISION_QUOTA } = require('./paidQuota')
+const {
+  copyProfilePhoto,
+  copyGooglePhoto,
+  isGooglePhotoUrl,
+  deleteApprovedPhoto,
+  profilePhotoUrlError,
+} = require('./firebaseStorage')
 
 const DISPLAY_NAME_MAX_LENGTH = 50
 
@@ -33,19 +41,20 @@ async function setPublicFieldIfUnset(db, uid, field, value) {
   return after[field] === value
 }
 
-// Screen a user's uploaded avatar. The upload sits at a path its owner can
-// overwrite at any time, so the check is made on a copy only the server can
-// write. Returns { verdict, url }: `url` is the copy's when it passed, and null
+// Screen a user's uploaded avatar, or their Google account photo. Their owner can
+// change either one at any time, so the check is made on a copy only the server
+// can write. Returns { verdict, url }: `url` is the copy's when it passed, and null
 // when it didn't (the copy is deleted). Throws when the copy can't be made.
-async function screenPhotoUpload(uid, uploadUrl) {
-  const url = await copyProfilePhoto(uploadUrl, uid)
+async function screenPhoto(uid, photoUrl) {
+  const copy = isGooglePhotoUrl(photoUrl) ? copyGooglePhoto : copyProfilePhoto
+  const url = await copy(photoUrl, uid)
   const verdict = await moderateImage(url, 'profile.photo')
   if (verdict.allowed) return { verdict, url }
   await deleteApprovedPhoto(url, uid)
   return { verdict, url: null }
 }
 
-async function approveAuthName(db, uid, displayName, dryRun) {
+async function approveAuthName(db, uid, displayName, { dryRun }) {
   const name = displayName.trim()
   if (!name || name.length > DISPLAY_NAME_MAX_LENGTH) return 'rejected'
   if (dryRun) return 'to check'
@@ -57,10 +66,11 @@ async function approveAuthName(db, uid, displayName, dryRun) {
   return (await setPublicFieldIfUnset(db, uid, 'publicName', name)) ? 'approved' : 'already set'
 }
 
-async function approveAuthPhoto(db, uid, photoURL, dryRun) {
-  if (profilePhotoUrlError(photoURL, uid)) return 'unsupported'
+async function approveAuthPhoto(db, uid, photoURL, { dryRun, chargeQuota }) {
+  if (!isGooglePhotoUrl(photoURL) && profilePhotoUrlError(photoURL, uid)) return 'unsupported'
   if (dryRun) return 'to check'
-  const { verdict, url } = await screenPhotoUpload(uid, photoURL)
+  if (chargeQuota && !(await takePaidQuota(uid, VISION_QUOTA))) return 'over quota'
+  const { verdict, url } = await screenPhoto(uid, photoURL)
   if (!url) return verdict.source === 'error' ? 'failed' : 'rejected'
   if (await setPublicFieldIfUnset(db, uid, 'publicPhotoURL', url)) return 'approved'
   await deleteApprovedPhoto(url, uid)
@@ -71,13 +81,14 @@ async function approveAuthPhoto(db, uid, photoURL, dryRun) {
 // for a user who has nothing published yet. Quiet: a rejection is only reported
 // back to the caller, with no error for the user and no automod record. Returns
 // what happened to each: { name, photo }.
-async function approveAuthRecord(db, { uid, displayName, photoURL }, { dryRun = false } = {}) {
+async function approveAuthRecord(db, { uid, displayName, photoURL }, options = {}) {
+  if (!displayName && !photoURL) return { name: 'none', photo: 'none' }
   const profile = (await db.collection('userProfiles').findOne({ _id: uid })) || {}
   const run = async (field, value, approve) => {
     if (field in profile) return 'already set'
     if (!value) return 'none'
     try {
-      return await approve(db, uid, value, dryRun)
+      return await approve(db, uid, value, options)
     } catch (err) {
       console.error(`approveAuthRecord: ${field} failed for ${uid}:`, err.message)
       return 'failed'
@@ -89,9 +100,21 @@ async function approveAuthRecord(db, { uid, displayName, photoURL }, { dryRun = 
   }
 }
 
+// A Google account arrives with a name and photo its owner never sent through the
+// API, and Settings can't save a value that hasn't changed. So screen both when a
+// new account picks its username. Never throws: the user isn't waiting on this.
+async function approveSignupIdentity(db, uid) {
+  try {
+    await approveAuthRecord(db, await getAuth().getUser(uid), { chargeQuota: true })
+  } catch (err) {
+    console.error(`approveSignupIdentity failed for ${uid}:`, err.message)
+  }
+}
+
 module.exports = {
   DISPLAY_NAME_MAX_LENGTH,
   setPublicField,
-  screenPhotoUpload,
+  screenPhoto,
   approveAuthRecord,
+  approveSignupIdentity,
 }

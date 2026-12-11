@@ -160,14 +160,12 @@ async function deleteProfilePhoto(uid) {
 // download token in its URL.
 const approvedPhotoPrefix = uid => `approvedPhotos/${uid}/`
 
-// Copy a user's uploaded avatar to a fresh approved-photo path in the same
-// bucket and return the copy's download URL. `uploadUrl` must already have
-// passed profilePhotoUrlError. Throws when the copy fails.
-async function copyProfilePhoto(uploadUrl, uid) {
-  const { bucket: bucketName, path } = parseUploadUrl(uploadUrl)
+// Have `write(file, bucket)` fill a fresh approved-photo path and return its
+// download URL. Throws, leaving nothing behind, when that fails.
+async function storeApprovedPhoto(bucketName, uid, write) {
   const bucket = getStorage().bucket(bucketName)
   const copy = bucket.file(approvedPhotoPrefix(uid) + randomUUID())
-  await bucket.file(path).copy(copy)
+  await write(copy, bucket)
   // A copy keeps the upload's token, which the owner has had; give it its own.
   const token = randomUUID()
   const url = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(copy.name)}?alt=media&token=${token}`
@@ -178,6 +176,53 @@ async function copyProfilePhoto(uploadUrl, uid) {
     throw err
   }
   return url
+}
+
+// Copy a user's uploaded avatar to a fresh approved-photo path in the same
+// bucket and return the copy's download URL. `uploadUrl` must already have
+// passed profilePhotoUrlError. Throws when the copy fails.
+async function copyProfilePhoto(uploadUrl, uid) {
+  const { bucket: bucketName, path } = parseUploadUrl(uploadUrl)
+  return storeApprovedPhoto(bucketName, uid, (copy, bucket) => bucket.file(path).copy(copy))
+}
+
+// Where Google serves account photos from, and the only outside host a photo is
+// ever fetched from: the URL comes off the Auth record, so a client chose it.
+const GOOGLE_PHOTO_ORIGIN = 'https://lh3.googleusercontent.com'
+// The same cap storage.rules puts on an uploaded photo.
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024
+const PHOTO_FETCH_TIMEOUT_MS = 8000
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+
+function isGooglePhotoUrl(url) {
+  try {
+    return new URL(url).origin === GOOGLE_PHOTO_ORIGIN
+  } catch {
+    return false
+  }
+}
+
+// Same as copyProfilePhoto for a Google account photo, which must already have
+// passed isGooglePhotoUrl. Throws on anything but an image under the size cap.
+async function copyGooglePhoto(photoUrl, uid) {
+  const bucketName = process.env.FIREBASE_STORAGE_BUCKET
+  if (!bucketName) throw new Error('FIREBASE_STORAGE_BUCKET is not set')
+  const res = await fetch(new URL(photoUrl), {
+    redirect: 'error',
+    signal: AbortSignal.timeout(PHOTO_FETCH_TIMEOUT_MS),
+  })
+  if (!res.ok) throw new Error(`Google photo HTTP ${res.status}`)
+  const contentType = res.headers.get('content-type')?.split(';')[0].trim()
+  if (!PHOTO_TYPES.includes(contentType)) throw new Error('Google photo is not an image')
+  const chunks = []
+  let size = 0
+  for await (const chunk of res.body) {
+    size += chunk.length
+    if (size > PHOTO_MAX_BYTES) throw new Error('Google photo is too large')
+    chunks.push(chunk)
+  }
+  const data = Buffer.concat(chunks)
+  return storeApprovedPhoto(bucketName, uid, copy => copy.save(data, { contentType, resumable: false }))
 }
 
 // Best-effort deletion of one approved copy. Never throws, and ignores a URL
@@ -217,6 +262,8 @@ module.exports = {
   deleteRecipeImage,
   deleteProfilePhoto,
   copyProfilePhoto,
+  isGooglePhotoUrl,
+  copyGooglePhoto,
   deleteApprovedPhoto,
   deleteApprovedPhotos,
 }
