@@ -2948,3 +2948,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   `GET /getRecipe` shows the author's current handle, looked up from `usernames` by `userId` in parallel with the
   photo (`withAuthorIdentity`), on the public, owner and admin paths. A missing record, error or timeout keeps the
   saved handle. Three of five new tests fail on the old route. Not yet in prod.
+- **2026-12-11** — Merged D8 of the review fix plan, [#428](https://github.com/jclind/prepify/pull/428) (`d29d355`):
+  the recipe page saves a serving size only when the reader changes it, with the recipe's base servings
+  (`src/util/servingsMemory.ts`); a changed base or stepping back to the base forgets it, and old entries with no
+  base are ignored. Checked in headless Chrome against the dev API. Not yet in prod.
