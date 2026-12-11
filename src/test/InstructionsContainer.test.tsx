@@ -24,7 +24,13 @@ vi.mock('src/pages/AddRecipe/Instructions/InstructionList/InstructionList', () =
   ),
 }))
 
-vi.mock('src/pages/AddRecipe/AddLabel/AddLabel', () => ({ default: () => null }))
+vi.mock('src/pages/AddRecipe/AddLabel/AddLabel', () => ({
+  default: ({ addToList }: any) => (
+    <button onClick={() => addToList({ id: 'lbl-new', label: 'For the sauce' })}>
+      Add Label
+    </button>
+  ),
+}))
 
 const Wrapper = ({ initial = [] as any[] }: { initial?: any[] }) => {
   const [instructions, setInstructions] = useState<any[]>(initial)
@@ -119,5 +125,23 @@ describe('InstructionsContainer', () => {
     expect(screen.getByTestId('instruction-index-c3').textContent).toBe('2')
     // Label has no index in this mock; assert no index span for it
     expect(screen.queryByTestId('instruction-index-lbl')).toBeNull()
+  })
+
+  it('a section label takes no step number', async () => {
+    const user = userEvent.setup()
+    render(<Wrapper />)
+    const input = screen.getByPlaceholderText('Add instruction for your recipe.')
+    await user.type(input, 'Boil the pasta')
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByText('Add Label'))
+    await user.type(input, 'Melt the butter')
+    await user.keyboard('{Enter}')
+    await user.type(input, 'Stir in the flour')
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByText('For the sauce')).toBeInTheDocument()
+    expect(
+      screen.getAllByTestId(/^instruction-index-/).map(el => el.textContent)
+    ).toEqual(['1', '2', '3'])
   })
 })
