@@ -1,14 +1,14 @@
 /**
  * Backfill the moderated public identity (userProfiles.publicName and
- * publicPhotoURL) for users who set a name or photo before those fields
- * existed. Public pages show only these fields, so a user without them appears
+ * publicPhotoURL) for users who set a name or photo, or signed up with Google,
+ * before those fields existed. Public pages show only these fields, so a user without them appears
  * under their handle with the default avatar.
  *
  * Every Firebase Auth user who has a username gets the name and photo on their
  * Auth record screened like a new one, and whatever passes is published. An
  * Auth record is client-writable, so nothing on it is trusted: a photo is
  * copied and the copy is scanned, and a photo hosted anywhere but the user's
- * own upload path is left alone ("unsupported").
+ * own upload path or Google's photo host is left alone ("unsupported").
  *
  * SAFE BY DEFAULT: a DRY RUN unless you pass --apply. The dry run only reads;
  * it calls no moderation API and copies nothing. --apply refuses to run unless

@@ -14,7 +14,9 @@ const {
   deleteApprovedPhotos,
   profilePhotoUrlError,
 } = require('../util/firebaseStorage')
-const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhotoUpload } = require('../util/approvedIdentity')
+// A namespace import too, so tests can wait on approveSignupIdentity.
+const approvedIdentity = require('../util/approvedIdentity')
+const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhoto } = approvedIdentity
 // Imported as a namespace (not a destructured binding) so tests can spy on the
 // recompute — deleteAccount's post-commit reconciliation must survive a failing
 // recompute without going silent.
@@ -214,6 +216,9 @@ router.post('/setUsername', verifyToken, requireActive, profileWriteLimiter, asy
   }
 
   res.json({ success: true })
+
+  // A new account: check the name and photo it came with, after the response.
+  if (!prevDoc) void approvedIdentity.approveSignupIdentity(db, uid)
 }))
 
 // GET /getProfile
@@ -295,7 +300,7 @@ router.post('/updatePhoto', verifyToken, requireActive, profileWriteLimiter, asy
     if (!(await chargePaidQuota(req, res, VISION_QUOTA))) return
     let screened
     try {
-      screened = await screenPhotoUpload(req.uid, url)
+      screened = await screenPhoto(req.uid, url)
     } catch (err) {
       if (err.code === 404) return res.status(400).json({ error: 'Photo upload not found' })
       throw err

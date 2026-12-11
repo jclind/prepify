@@ -71,6 +71,7 @@ const authInstance = { verifyIdToken, getUser, getUserByEmail, deleteUser, updat
 // object path it was made on, so tests can assert (or override) what was
 // deleted, copied, or tagged.
 const copyFile = jest.fn().mockResolvedValue([{}])
+const saveFile = jest.fn().mockResolvedValue(undefined)
 const setFileMetadata = jest.fn().mockResolvedValue([{}])
 const deleteFiles = jest.fn().mockResolvedValue(undefined)
 const storageInstance = {
@@ -79,6 +80,7 @@ const storageInstance = {
       name: path,
       delete: () => deleteFile(path),
       copy: dest => copyFile(path, dest.name),
+      save: (data, options) => saveFile(path, data, options),
       setMetadata: metadata => setFileMetadata(path, metadata),
     })),
     deleteFiles,
@@ -90,6 +92,7 @@ const admin = {
   __storageInstance: storageInstance,
   __deleteFile: deleteFile,
   __copyFile: copyFile,
+  __saveFile: saveFile,
   __setFileMetadata: setFileMetadata,
   __deleteFiles: deleteFiles,
   __verifyIdToken: verifyIdToken,

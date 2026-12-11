@@ -72,12 +72,12 @@ function envInt(name, fallback) {
   return Number.isInteger(n) && n > 0 ? n : fallback
 }
 
-// Charge one call against the daily quota for a paid `surface`, from inside a
-// handler. Call it after the request is validated and just before the paid
+// Charge one call against the daily quota for a paid `surface`. Returns whether
+// `uid` may make it. Call it after the request is validated and just before the paid
 // call, so a malformed request never spends the shared global allowance (review
 // fix 1e), and only when the paid call will really run (a Vision scan runs only
-// when an image is set or changed). Needs req.uid. Returns true when the caller may
-// proceed; otherwise it has already sent the 429 and returns false.
+// when an image is set or changed). A handler wants chargePaidQuota below, which
+// also answers the request.
 //
 // Skipped under Jest like the sibling rate limiters (the suite fires many
 // requests per uid), unless PAID_QUOTA_ENFORCE_IN_TEST is set by a test that
@@ -87,18 +87,13 @@ function envInt(name, fallback) {
 // Fails OPEN on a counter-DB error: a transient Mongo hiccup must not hard-block
 // legitimate paid calls (the per-minute limiters still bound burst); the error is
 // logged so a real outage surfaces.
-async function chargePaidQuota(req, res, {
-  surface,
-  perUserDaily,
-  globalDaily,
-  message = 'Daily limit reached for this feature — please try again tomorrow.',
-}) {
+async function takePaidQuota(uid, { surface, perUserDaily, globalDaily }) {
   if (process.env.NODE_ENV === 'test' && !process.env.PAID_QUOTA_ENFORCE_IN_TEST) return true
   const envPrefix = `PAID_QUOTA_${surface.toUpperCase()}`
   try {
     const result = await bumpAndCheckQuota(getDB(), {
       surface,
-      uid: req.uid,
+      uid,
       perUserDaily: envInt(`${envPrefix}_USER_DAILY`, perUserDaily),
       globalDaily: envInt(`${envPrefix}_GLOBAL_DAILY`, globalDaily),
     })
@@ -111,14 +106,21 @@ async function chargePaidQuota(req, res, {
           `[paidQuota] GLOBAL daily ceiling hit for surface=${surface} (count=${result.count}, cap=${result.cap})`
         )
       }
-      res.status(429).json({ error: message, code: 'DAILY_QUOTA_EXCEEDED' })
-      return false
     }
-    return true
+    return result.allowed
   } catch (err) {
     console.error(`[paidQuota] counter check failed for surface=${surface}, failing open:`, err && err.message)
     return true
   }
+}
+
+// takePaidQuota from inside a handler. Needs req.uid. Returns true when the caller
+// may proceed; otherwise it has already sent the 429 and returns false.
+async function chargePaidQuota(req, res, quota) {
+  if (await takePaidQuota(req.uid, quota)) return true
+  const { message = 'Daily limit reached for this feature — please try again tomorrow.' } = quota
+  res.status(429).json({ error: message, code: 'DAILY_QUOTA_EXCEEDED' })
+  return false
 }
 
 // Cloud Vision SafeSearch scans outside recipe create: a profile photo set and a
@@ -134,4 +136,4 @@ const VISION_QUOTA = {
   message: 'Daily image-upload limit reached — please try again tomorrow.',
 }
 
-module.exports = { chargePaidQuota, VISION_QUOTA, bumpAndCheckQuota, utcDayKey }
+module.exports = { takePaidQuota, chargePaidQuota, VISION_QUOTA, bumpAndCheckQuota, utcDayKey }

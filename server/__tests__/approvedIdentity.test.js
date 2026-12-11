@@ -19,6 +19,7 @@ const request = require('supertest')
 const admin = require('firebase-admin') // auto-mocked
 const app = require('../app')
 const { getDB } = require('../db')
+const approvedIdentity = require('../util/approvedIdentity')
 const { backfill } = require('../scripts/backfillPublicIdentity')
 const { moderateText, moderationEnabled } = require('../util/textModeration')
 const { moderateImage, imageModerationEnabled } = require('../util/imageModeration')
@@ -63,7 +64,7 @@ afterEach(async () => {
   admin.__resetUsers()
   const db = getDB()
   await Promise.all(
-    ['usernames', 'userProfiles', 'recipes', 'ratings', 'users', 'auditLog'].map((c) =>
+    ['usernames', 'userProfiles', 'recipes', 'ratings', 'users', 'auditLog', 'paidQuota'].map((c) =>
       db.collection(c).deleteMany({})
     )
   )
@@ -311,5 +312,114 @@ describe('scripts/backfillPublicIdentity', () => {
     enabled.mockReturnValueOnce(false)
     await expect(run(true)).rejects.toThrow('moderation services')
     expect(admin.__copyFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /setUsername: the name and photo a new account arrives with', () => {
+  const GOOGLE = 'https://lh3.googleusercontent.com/a/abc=s96-c'
+  const jpeg = (body = 'jpeg', headers = { 'content-type': 'image/jpeg' }, init) =>
+    new Response(body, { headers, ...init })
+  const arriveWith = (displayName, photoURL) => admin.__setUsers([{ uid: UID, displayName, photoURL }])
+  const setUsername = async () => {
+    const res = await request(app).post('/api/setUsername?username=chef').set(AUTH)
+    expect(res.status).toBe(200)
+    // The check runs after the response.
+    await approveSignupIdentity.mock.results.at(-1)?.value
+    return res
+  }
+  const published = () => profiles().findOne({ _id: UID })
+  const realFetch = globalThis.fetch
+  let approveSignupIdentity
+
+  beforeEach(async () => {
+    await getDB().collection('usernames').deleteMany({})
+    approveSignupIdentity = jest.spyOn(approvedIdentity, 'approveSignupIdentity')
+    globalThis.fetch = jest.fn(async () => jpeg())
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+    globalThis.fetch = realFetch
+    delete process.env.PAID_QUOTA_ENFORCE_IN_TEST
+    delete process.env.PAID_QUOTA_VISION_USER_DAILY
+  })
+
+  it('publishes a Google name and a copy of the Google photo', async () => {
+    arriveWith('Jane Cook', GOOGLE)
+    await setUsername()
+    const doc = await published()
+    expect(doc.publicName).toBe('Jane Cook')
+    const [path, data, options] = admin.__saveFile.mock.calls[0]
+    expect(path).toMatch(new RegExp(`^approvedPhotos/${UID}/`))
+    expect(String(data)).toBe('jpeg')
+    expect(options.contentType).toBe('image/jpeg')
+    expect(doc.publicPhotoURL).toContain(encodeURIComponent(path))
+    expect(moderateImage).toHaveBeenCalledWith(doc.publicPhotoURL, 'profile.photo')
+    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ href: GOOGLE }), expect.objectContaining({ redirect: 'error' }))
+  })
+
+  it('publishes nothing that was blocked, and tells and records nothing', async () => {
+    arriveWith('bad', GOOGLE)
+    moderateText.mockImplementation(async (_, context) => (context === 'displayName' ? BLOCKED : CLEAN))
+    moderateImage.mockResolvedValue(BLOCKED)
+    await setUsername()
+    expect(await published()).toBeNull()
+    expect(admin.__deleteFile).toHaveBeenCalledWith(admin.__saveFile.mock.calls[0][0])
+    expect(await getDB().collection('auditLog').countDocuments({})).toBe(0)
+  })
+
+  it('a failed lookup is not an error for the user', async () => {
+    admin.__getUser.mockRejectedValueOnce(new Error('auth down'))
+    await setUsername()
+    expect(await published()).toBeNull()
+  })
+
+  it('checks nothing on a later rename', async () => {
+    await seedUser(UID, 'before')
+    arriveWith('Changed Since', GOOGLE)
+    await setUsername()
+    expect(approveSignupIdentity).not.toHaveBeenCalled()
+    expect(await published()).toBeNull()
+  })
+
+  it('skips the photo, without fetching it, when the Vision quota is spent', async () => {
+    process.env.PAID_QUOTA_ENFORCE_IN_TEST = '1'
+    process.env.PAID_QUOTA_VISION_USER_DAILY = '1'
+    const day = new Date().toISOString().slice(0, 10)
+    await getDB().collection('paidQuota').insertOne({ _id: `${day}:vision:u:${UID}`, count: 1 })
+    arriveWith('Jane Cook', GOOGLE)
+    await setUsername()
+    const doc = await published()
+    expect(doc.publicName).toBe('Jane Cook')
+    expect(doc.publicPhotoURL).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(moderateImage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'https://evil.example/x.jpg',
+    'http://lh3.googleusercontent.com/a/abc',
+    'https://lh3.googleusercontent.com.evil.example/x.jpg',
+    'https://lh3.googleusercontent.com:8443/a/abc',
+    'https://lh3.googleusercontent.com@169.254.169.254/x.jpg',
+    'not a url',
+  ])('never fetches %s', async (url) => {
+    arriveWith(null, url)
+    await setUsername()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(await published()).toBeNull()
+  })
+
+  it.each([
+    ['not an image', () => jpeg('<svg>', { 'content-type': 'image/svg+xml' })],
+    ['an error page', () => jpeg('x', undefined, { status: 404 })],
+    ['over the size cap', () => jpeg(new Uint8Array(5 * 1024 * 1024 + 1))],
+  ])('stores nothing when the photo is %s', async (_, response) => {
+    fetch.mockImplementation(async () => response())
+    arriveWith(null, GOOGLE)
+    await setUsername()
+    expect(admin.__saveFile).not.toHaveBeenCalled()
+    expect(moderateImage).not.toHaveBeenCalled()
+    expect(await published()).toBeNull()
   })
 })
