@@ -373,11 +373,12 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   // Runs again on every page until the answer is in, so a user with no username
   // who leaves /create-username with Back is sent back to it. That page does its
   // own check.
-  const usernameSettledForRef = useRef<string | null>(null)
+  // The user object, not the uid: signing in again gets a new one, and a new check.
+  const usernameSettledForRef = useRef<typeof user>(null)
   useEffect(() => {
     if (loading || !user || !user.uid) return
     if (pathname === '/create-username') return
-    if (usernameSettledForRef.current === user.uid) return
+    if (usernameSettledForRef.current === user) return
 
     let cancelled = false
     const MAX_ATTEMPTS = 3
@@ -390,7 +391,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         try {
           const username = await AuthAPI.getUsername()
           if (cancelled) return
-          if (username) usernameSettledForRef.current = user.uid
+          if (username) usernameSettledForRef.current = user
           else
             navigate('/create-username', {
               replace: true,
@@ -401,7 +402,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
           if (cancelled) return
           if (attempt === MAX_ATTEMPTS) {
             console.error('Failed to verify username on auth load:', err)
-            usernameSettledForRef.current = user.uid
+            usernameSettledForRef.current = user
             return
           }
           // Exponential backoff: 500ms, then 1000ms.
