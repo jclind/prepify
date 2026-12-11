@@ -70,13 +70,13 @@ const results = [
 
 const mockSearch = RecipeAPI.searchAutoCompleteRecipes as ReturnType<typeof vi.fn>
 
-const renderInput = () => {
+const renderInput = (initialEntry = '/') => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <SearchRecipesInput autoComplete />
       </MemoryRouter>
     </QueryClientProvider>
@@ -250,6 +250,41 @@ describe('SearchRecipesInput — combobox / listbox semantics + keyboard nav', (
     expect(navigateSpy).toHaveBeenCalledWith(
       '/recipes?q=gluten-free%20mac%20%26%20cheese%20caf%C3%A9'
     )
+  })
+
+  it('keeps the filters when searching from the recipes page', async () => {
+    const user = userEvent.setup()
+    renderInput('/recipes?q=soup&cuisine=Italian&order=new')
+    await user.type(screen.getByLabelText('Search all recipes'), 'pasta{Enter}')
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      '/recipes?q=pasta&cuisine=Italian&order=new'
+    )
+    await user.clear(screen.getByLabelText('Search all recipes'))
+    await user.keyboard('{Enter}')
+    expect(navigateSpy).toHaveBeenLastCalledWith('/recipes?cuisine=Italian&order=new')
+  })
+
+  it('leaves other pages\' query strings behind', async () => {
+    const user = userEvent.setup()
+    renderInput('/somewhere?cuisine=Italian')
+    await user.type(screen.getByLabelText('Search all recipes'), 'pasta{Enter}')
+    expect(navigateSpy).toHaveBeenLastCalledWith('/recipes?q=pasta')
+  })
+
+  it('follows the search in the URL when it changes', () => {
+    const client = new QueryClient()
+    const at = (q: string) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <SearchRecipesInput defaultVal={q} autoComplete />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(at('soup'))
+    rerender(at('pasta'))
+    expect(screen.getByLabelText('Search all recipes')).toHaveValue('pasta')
+    rerender(at(''))
+    expect(screen.getByLabelText('Search all recipes')).toHaveValue('')
   })
 
   it('Escape closes the dropdown and collapses the combobox', async () => {
