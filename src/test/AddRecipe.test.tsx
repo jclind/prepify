@@ -872,15 +872,14 @@ describe('AddRecipe form', () => {
     })
   })
 
-  describe('transient resume-hydration failure recovers (W16 seed 2)', () => {
-    it('retries the hydration on the next edit instead of wedging autosave forever', async () => {
+  describe('a draft that fails to load (CR-P4)', () => {
+    const tryAgain = async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    it('keeps the form away until a retry loads the draft, so nothing overwrites it', async () => {
       const user = userEvent.setup()
-      // The first `?draftId` GET fails transiently (5xx) — the draft still
-      // exists. Pre-W16 this was terminal: autosave stayed disabled for the
-      // session and the ONLY signal (an edit) never re-attempted the load, so
-      // the resumed content never arrived and nothing ever autosaved again. The
-      // retry lands the draft on the next edit.
       draftGet
+        .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
         .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
         .mockResolvedValueOnce({
           _id: 'd1',
@@ -892,34 +891,24 @@ describe('AddRecipe form', () => {
         })
       renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
 
-      // First attempt fires and fails; wait for the transient-failure toast so
-      // the retry is armed before we type.
-      await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(toastError).toHaveBeenCalled())
-
-      // The user keeps working — a single edit must re-attempt the hydration
-      // (pre-fix draftGet is only ever called once).
-      await user.type(
-        screen.getByPlaceholderText('Add a title to your recipe.'),
-        'X'
-      )
+      await tryAgain(user)
       await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
-
-      // The retry succeeds: the untouched description hydrates from the draft,
-      // while the title the user was typing is preserved (merge guard).
-      await waitFor(() =>
-        expect(
-          screen.getByPlaceholderText('Add a description to your recipe')
-        ).toHaveValue('from the server')
-      )
+      const title = screen.getByPlaceholderText('Add a title to your recipe.')
+      expect(title).not.toBeVisible()
       expect(
-        screen.getByPlaceholderText('Add a title to your recipe.')
-      ).toHaveValue('X')
+        screen.queryByRole('button', { name: 'Create Recipe' })
+      ).toBeNull()
+
+      await tryAgain(user)
+      await waitFor(() => expect(title).toBeVisible())
+      expect(title).toHaveValue('Recovered draft')
+      expect(
+        screen.getByPlaceholderText('Add a description to your recipe')
+      ).toHaveValue('from the server')
     })
 
-    it('a retry that 404s falls through to a fresh start (draft truly gone)', async () => {
+    it('starts fresh when the retry finds the draft is gone', async () => {
       const user = userEvent.setup()
-      // Transient failure first, then the draft turns out to be gone on retry.
       draftGet
         .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
         .mockRejectedValueOnce({
@@ -927,20 +916,16 @@ describe('AddRecipe form', () => {
           response: { status: 404, data: { error: 'Draft not found' } },
         })
       renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
-      await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(toastError).toHaveBeenCalled())
 
-      // The edit retries; the 404 routes to the "start a new one" recovery.
-      await user.type(
-        screen.getByPlaceholderText('Add a title to your recipe.'),
-        'Fresh'
-      )
-      await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
+      await tryAgain(user)
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith(
           "Couldn't load that draft — starting a new one."
         )
       )
+      expect(
+        screen.getByPlaceholderText('Add a title to your recipe.')
+      ).toHaveValue('')
     })
   })
 
