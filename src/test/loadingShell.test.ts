@@ -34,6 +34,11 @@ describe('the loading shell in index.html', () => {
     expect(getComputedStyle(shell).display).toBe('block')
   })
 
+  // Without one, Safari shows a blank page until the scripts arrive.
+  it('has an inline SVG', () => {
+    expect(openAt('/recipes').querySelector('#shell svg')).not.toBeNull()
+  })
+
   it.each([
     ['/', 'home'],
     ['/recipes', ''],
