@@ -451,7 +451,7 @@ router.get('/recipes/random', optionalAuth, asyncHandler(async (req, res) => {
   res.json(random)
 }))
 
-// The author's profile photo lives on their Firebase Auth record, not the
+// The author's profile photo lives on their userProfiles doc, not the
 // recipe, so a changed photo shows up on every recipe without rewriting them.
 // Keyed on the recipe's stored uid, never a client value. The lookup is bounded
 // and respects a private profile (see util/authorIdentity); a slow or failed

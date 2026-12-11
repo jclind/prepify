@@ -355,10 +355,12 @@ describe('PUT /editRecipe — image only re-scanned when it changed', () => {
 describe('POST /updatePhoto — profile photo moderation', () => {
   const PHOTO = 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/profilePhotos%2Ftest-uid?alt=media&token=p'
 
-  it('clean photo → 200 and applied to Firebase Auth', async () => {
+  it('clean photo → 200 and its approved copy applied to Firebase Auth', async () => {
     const res = await request(app).post('/api/updatePhoto').set(AUTH).send({ photoURL: PHOTO })
     expect(res.status).toBe(200)
-    expect(admin.__updateUser).toHaveBeenCalledWith('test-uid', { photoURL: PHOTO })
+    expect(admin.__updateUser).toHaveBeenCalledWith('test-uid', {
+      photoURL: expect.stringContaining('/o/approvedPhotos%2Ftest-uid%2F'),
+    })
   })
 
   it('high|medium|fail-closed photo → 422 and NOT applied', async () => {

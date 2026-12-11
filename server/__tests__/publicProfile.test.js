@@ -1,5 +1,4 @@
 const request = require('supertest')
-const admin = require('firebase-admin')
 const app = require('../app')
 const { getDB } = require('../db')
 const {
@@ -10,14 +9,6 @@ const {
 } = require('./helpers/seed')
 
 const PUB_UID = 'pub-uid'
-
-beforeEach(() => {
-  admin.__getUser.mockReset()
-  admin.__getUser.mockResolvedValue({
-    displayName: 'Cool Cook',
-    photoURL: 'https://example.com/cool.png',
-  })
-})
 
 afterEach(async () => {
   const db = getDB()
@@ -34,7 +25,13 @@ const seedProfile = async () => {
   await seedUser(PUB_UID, 'CoolUser')
   await getDB()
     .collection('userProfiles')
-    .insertOne({ _id: PUB_UID, bio: 'I cook', location: 'PDX' })
+    .insertOne({
+      _id: PUB_UID,
+      bio: 'I cook',
+      location: 'PDX',
+      publicName: 'Cool Cook',
+      publicPhotoURL: 'https://example.com/cool.png',
+    })
   await seedRecipes([
     { _id: 'c1', userId: PUB_UID, createdAt: '2000' },
     { _id: 'c2', userId: PUB_UID, createdAt: '1000' },
@@ -189,9 +186,12 @@ describe('GET /getPublicProfile', () => {
     expect(res.body.seenAchievements).toBeUndefined()
   })
 
-  it('falls back to the username when the Admin SDK lookup fails', async () => {
+  it('falls back to the username until a name is approved', async () => {
     await seedProfile()
-    admin.__getUser.mockRejectedValueOnce(new Error('no such user'))
+    await getDB().collection('userProfiles').updateOne(
+      { _id: PUB_UID },
+      { $unset: { publicName: '', publicPhotoURL: '' } }
+    )
 
     const res = await request(app).get('/api/getPublicProfile?username=CoolUser')
     expect(res.status).toBe(200)

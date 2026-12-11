@@ -1,11 +1,7 @@
-const { getAuth } = require('firebase-admin/auth')
-
-// Avatars and display names live on the Firebase Auth record, so showing them
-// on a recipe or a review costs an Admin SDK call on the request path. The SDK
-// waits up to 25s and retries, which would hold an otherwise ready recipe or
-// review list hostage to an optional picture. Past this deadline the identity
-// is dropped (the client falls back to DefaultAvatar + @username).
-const AUTH_LOOKUP_TIMEOUT_MS = 1500
+// How long a recipe or review list waits for author names and photos. Past
+// this deadline the identity is dropped (the client falls back to
+// DefaultAvatar + @username) rather than holding up a page that's ready.
+const IDENTITY_LOOKUP_TIMEOUT_MS = 1500
 
 function withTimeout(promise, ms, label = 'lookup') {
   let timer
@@ -19,56 +15,42 @@ function withTimeout(promise, ms, label = 'lookup') {
 // content they published. Returns a Map<uid, identity>; a uid missing from it
 // renders with the fallback avatar and name.
 //
-// Privacy: a user who switched their profile to private (userProfiles.isPublic
-// === false) gets no real photo or display name here either, matching
-// /getPublicProfile's 404, except to themselves (`viewerUid`) and to admins.
-// If the privacy lookup itself fails or runs past the deadline, every identity
-// is withheld rather than risk showing a private one. Both lookups run in
-// parallel under the same deadline, so the whole step is bounded.
+// Both come from userProfiles, which holds only what the server moderated (see
+// util/approvedIdentity). Never read them from Firebase Auth here: a client can
+// write its own Auth displayName and photoURL without going through the API.
+//
+// Privacy: a user who switched their profile to private (isPublic === false)
+// gets no photo or display name here either, matching /getPublicProfile's 404,
+// except to themselves (`viewerUid`) and to admins.
 async function resolveAuthorIdentities(db, uids, { viewerUid = null, isAdmin = false } = {}) {
   const byUid = new Map()
   const unique = [...new Set(uids.filter(Boolean))]
-  // getUsers() throws on an empty identifier array.
   if (unique.length === 0) return byUid
 
-  const [authResult, privateResult] = await Promise.allSettled([
-    withTimeout(
-      getAuth().getUsers(unique.map((uid) => ({ uid }))),
-      AUTH_LOOKUP_TIMEOUT_MS,
+  let profiles
+  try {
+    profiles = await withTimeout(
+      db
+        .collection('userProfiles')
+        .find({ _id: { $in: unique } }, { projection: { publicName: 1, publicPhotoURL: 1, isPublic: 1 } })
+        .toArray(),
+      IDENTITY_LOOKUP_TIMEOUT_MS,
       'author identity lookup'
-    ),
-    isAdmin
-      ? Promise.resolve([])
-      : withTimeout(
-          db
-            .collection('userProfiles')
-            .find({ _id: { $in: unique }, isPublic: false }, { projection: { _id: 1 } })
-            .toArray(),
-          AUTH_LOOKUP_TIMEOUT_MS,
-          'author privacy lookup'
-        ),
-  ])
-
-  if (authResult.status === 'rejected') {
-    // Slow or failing Admin SDK: render without avatars. Logged so a real
-    // outage (avatars silently vanishing everywhere) is visible.
-    console.warn('resolveAuthorIdentities: Firebase lookup failed, rendering without avatars:', authResult.reason?.message || authResult.reason)
-    return byUid
-  }
-  if (privateResult.status === 'rejected') {
-    console.warn('resolveAuthorIdentities: privacy lookup failed, withholding identities:', privateResult.reason?.message || privateResult.reason)
+    )
+  } catch (err) {
+    // Logged so a real outage (avatars silently vanishing everywhere) is visible.
+    console.warn('resolveAuthorIdentities: lookup failed, rendering without identities:', err?.message || err)
     return byUid
   }
 
-  const hidden = new Set(privateResult.value.map((p) => String(p._id)))
-  for (const u of authResult.value.users) {
-    if (hidden.has(u.uid) && u.uid !== viewerUid) continue
-    byUid.set(u.uid, {
-      photoURL: u.photoURL || null,
-      displayName: u.displayName || null,
+  for (const p of profiles) {
+    if (p.isPublic === false && !isAdmin && p._id !== viewerUid) continue
+    byUid.set(p._id, {
+      photoURL: p.publicPhotoURL || null,
+      displayName: p.publicName || null,
     })
   }
   return byUid
 }
 
-module.exports = { AUTH_LOOKUP_TIMEOUT_MS, withTimeout, resolveAuthorIdentities }
+module.exports = { IDENTITY_LOOKUP_TIMEOUT_MS, withTimeout, resolveAuthorIdentities }

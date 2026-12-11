@@ -1,7 +1,6 @@
 const express = require('express')
 const { asyncHandler } = require('../util/asyncHandler')
 const router = express.Router()
-const { getAuth } = require('firebase-admin/auth')
 const { getDB } = require('../db')
 const { getGamificationCountsFor } = require('../util/accountCounts')
 const { computeGamification } = require('../util/gamification')
@@ -14,8 +13,9 @@ const PROFILE_RECIPE_LIMIT = 12
 // Public (no auth) read-only view of a user's profile: identity, bio/location,
 // level/rank, earned achievements, and their published recipes. Resolves the
 // username to a uid via the usernames collection (404 if not found). Avatar and
-// display name come from Firebase Auth via the Admin SDK; on failure we fall
-// back to the username so the profile still renders.
+// display name are the moderated ones on userProfiles (see
+// util/approvedIdentity), never the client-writable Firebase Auth record; until
+// a name is approved the username stands in for it.
 router.get('/getPublicProfile', asyncHandler(async (req, res) => {
   const { username } = req.query
   if (!username) {
@@ -31,22 +31,7 @@ router.get('/getPublicProfile', asyncHandler(async (req, res) => {
   }
   const uid = usernameDoc._id
 
-  // Avatar + display name live in Firebase Auth; fetch via the Admin SDK in
-  // parallel with the DB reads. On failure fall back to the username so the
-  // profile still renders (deleted user / transient error).
-  const fetchAuthRecord = async () => {
-    try {
-      const r = await getAuth().getUser(uid)
-      return {
-        displayName: r.displayName || usernameDoc.username,
-        photoURL: r.photoURL || null,
-      }
-    } catch (err) {
-      return { displayName: usernameDoc.username, photoURL: null }
-    }
-  }
-
-  const [profile, counts, recipeStats, recipes, authRecord] = await Promise.all([
+  const [profile, counts, recipeStats, recipes] = await Promise.all([
     db.collection('userProfiles').findOne({ _id: uid }),
     // Gamification counts are visibility-filtered (published recipes / real
     // visible reviews / visible saves), so the public level/rank/achievements
@@ -83,7 +68,6 @@ router.get('/getPublicProfile', asyncHandler(async (req, res) => {
       .sort({ createdAt: -1, _id: 1 })
       .limit(PROFILE_RECIPE_LIMIT)
       .toArray(),
-    fetchAuthRecord(),
   ])
   const stats = recipeStats[0] ?? { count: 0, saves: 0, made: 0 }
 
@@ -101,8 +85,8 @@ router.get('/getPublicProfile', asyncHandler(async (req, res) => {
 
   res.json({
     username: usernameDoc.username,
-    displayName: authRecord.displayName,
-    photoURL: authRecord.photoURL,
+    displayName: profile?.publicName || usernameDoc.username,
+    photoURL: profile?.publicPhotoURL || null,
     bio: profile?.bio ?? '',
     location,
     level: gamification.level,
