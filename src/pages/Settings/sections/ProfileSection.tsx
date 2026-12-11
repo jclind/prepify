@@ -20,6 +20,7 @@ const LOCATION_MAX_LENGTH = 80
 // limit is enforced inline instead of bouncing off a 400 as a toast.
 const USERNAME_MIN_LENGTH = 3
 const USERNAME_MAX_LENGTH = 30
+const USERNAME_ALLOWED = /^[a-zA-Z0-9._-]+$/
 
 type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid'
 
@@ -80,14 +81,15 @@ const ProfileSection: FC = () => {
   }, [fetchedProfile])
 
   // Live availability — only when the name differs from the saved one (your own
-  // current username must never read as "taken").
+  // current username must never read as "taken"). The check ignores case, so a
+  // change of case alone would read as taken too; the server allows it.
   useEffect(() => {
-    if (!username || username === fetchedUsername) {
+    if (!username || username.toLowerCase() === fetchedUsername?.toLowerCase()) {
       setUsernameStatus('idle')
       return
     }
     if (
-      /\s/.test(username) ||
+      !USERNAME_ALLOWED.test(username) ||
       username.length < USERNAME_MIN_LENGTH ||
       username.length > USERNAME_MAX_LENGTH
     ) {
@@ -132,10 +134,10 @@ const ProfileSection: FC = () => {
   }
 
   const avatarChanged = !!imgFile || avatarRemoved
+  const displayNameChanged = displayName !== (authRes?.user?.displayName || '')
+  const usernameChanged = username !== (fetchedUsername || '')
   const accountFieldsChanged =
-    avatarChanged ||
-    displayName !== (authRes?.user?.displayName || '') ||
-    username !== (fetchedUsername || '')
+    avatarChanged || displayNameChanged || usernameChanged
   const profileChanged =
     bio !== (fetchedProfile?.bio ?? '') ||
     location !== (fetchedProfile?.location ?? '')
@@ -159,7 +161,7 @@ const ProfileSection: FC = () => {
     usernameStatus === 'taken'
       ? `${username} is already taken`
       : usernameStatus === 'invalid'
-      ? `Usernames are ${USERNAME_MIN_LENGTH}–${USERNAME_MAX_LENGTH} characters, no spaces`
+      ? `Usernames are ${USERNAME_MIN_LENGTH}–${USERNAME_MAX_LENGTH} characters: letters, numbers, and . _ -`
       : undefined
   const usernameHint =
     usernameStatus === 'checking'
@@ -190,19 +192,25 @@ const ProfileSection: FC = () => {
     }
 
     setSaving(true)
-    // Encode the avatar intent: a new File uploads, an explicit removal clears,
-    // and an untouched avatar omits the key entirely (see updateProfileData).
-    const data = {
-      ...(displayName !== authRes?.user?.displayName && { displayName }),
-      ...(imgFile ? { imgFile } : avatarRemoved ? { imgFile: null } : {}),
-      username,
-    }
-
+    // One field at a time, stopping at the first that fails, so the error can say
+    // what saved before it. Account fields go first: a taken username then leaves
+    // bio and location unsaved.
+    const saved: string[] = []
     const runSave = async () => {
-      // Account first: if it throws (e.g. a taken username) the profile write is
-      // skipped, rather than leaving bio/location saved behind a failed save.
-      if (accountFieldsChanged && authRes) {
-        await authRes.updateProfileData(data)
+      if (avatarChanged) {
+        // A File uploads, null clears (see updateProfileData).
+        await authRes?.updateProfileData({ imgFile })
+        setImgFile(null)
+        setAvatarRemoved(false)
+        saved.push('photo')
+      }
+      if (usernameChanged) {
+        await authRes?.updateProfileData({ username })
+        saved.push('username')
+      }
+      if (displayNameChanged) {
+        await authRes?.updateProfileData({ displayName })
+        saved.push('display name')
       }
       if (profileChanged) {
         await AuthAPI.updateProfile({ bio, location })
@@ -210,23 +218,28 @@ const ProfileSection: FC = () => {
     }
 
     runSave()
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['username', uid] })
-        queryClient.invalidateQueries({ queryKey: ['profile', uid] })
-        setSaving(false)
-        setImgFile(null)
-        setAvatarRemoved(false)
-        toast.success('Profile updated.')
-      })
+      .then(() => toast.success('Profile updated.'))
       .catch(err => {
-        setSaving(false)
-        if (err.code === 'auth/email-already-in-use') {
-          toast.error(EMAIL_IN_USE)
-        } else {
-          // Prefer the server's reason (e.g. a 422 moderation block on the
-          // username, bio, or location) over axios's generic "Request failed…".
-          toast.error(getApiErrorMessage(err, GENERIC_ERROR))
+        // Prefer the server's reason (e.g. a 422 moderation block on the
+        // username, bio, or location) over axios's generic "Request failed…".
+        const reason =
+          err.code === 'auth/email-already-in-use'
+            ? EMAIL_IN_USE
+            : getApiErrorMessage(err, GENERIC_ERROR)
+        toast.error(
+          saved.length === 0
+            ? reason
+            : `${reason.replace(/\.$/, '')}. Your ${new Intl.ListFormat('en').format(saved)} ${
+                saved.length === 1 ? 'was' : 'were'
+              } saved.`
+        )
+      })
+      .finally(() => {
+        queryClient.invalidateQueries({ queryKey: ['username', uid] })
+        if (profileChanged) {
+          queryClient.invalidateQueries({ queryKey: ['profile', uid] })
         }
+        setSaving(false)
       })
   }
 
