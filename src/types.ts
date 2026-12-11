@@ -683,7 +683,7 @@ export type Gamification = {
 }
 
 // Public, read-only profile returned by GET /getPublicProfile. Identity comes
-// from Firebase Auth (displayName/photoURL); `achievements` are earned-only.
+// from userProfiles, moderated (displayName/photoURL); `achievements` are earned-only.
 export type PublicProfile = {
   username: string
   displayName: string
