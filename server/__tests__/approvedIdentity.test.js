@@ -396,6 +396,20 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     expect(moderateImage).not.toHaveBeenCalled()
   })
 
+  it('skips the photo, without fetching it, when the Vision counter errors (D3)', async () => {
+    process.env.PAID_QUOTA_ENFORCE_IN_TEST = '1'
+    const day = new Date().toISOString().slice(0, 10)
+    // A string count makes the counter's $inc throw, like a database error.
+    await getDB().collection('paidQuota').insertOne({ _id: `${day}:vision:u:${UID}`, count: 'broken' })
+    arriveWith('Jane Cook', GOOGLE)
+    await setUsername()
+    const doc = await published()
+    expect(doc.publicName).toBe('Jane Cook')
+    expect(doc.publicPhotoURL).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(moderateImage).not.toHaveBeenCalled()
+  })
+
   it.each([
     'https://evil.example/x.jpg',
     'http://lh3.googleusercontent.com/a/abc',
