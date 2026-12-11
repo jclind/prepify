@@ -3,7 +3,10 @@ import { parseIngredientString } from '@jclind/ingredient-parser'
 import { v4 as uuidv4 } from 'uuid'
 import { toast } from 'react-hot-toast'
 import { IngredientsType, LabelType } from 'types'
-import RecipeAPI, { INGREDIENT_RATE_LIMIT_CODE } from 'src/api/recipes'
+import RecipeAPI, {
+  INGREDIENT_DAILY_LIMIT_CODE,
+  INGREDIENT_RATE_LIMIT_CODE,
+} from 'src/api/recipes'
 import AddLabel from 'src/pages/AddRecipe/AddLabel/AddLabel'
 import IngredientList from 'src/pages/AddRecipe/Ingredients/IngredientList/IngredientList'
 import IngredientsInput from 'src/pages/AddRecipe/Ingredients/IngredientsInput'
@@ -76,6 +79,9 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
             toast.error(
               `"${displayName}" hit the ingredient lookup limit — wait a moment before retrying.`
             )
+          } else if (enriched.error.code === INGREDIENT_DAILY_LIMIT_CODE) {
+            // One toast however many rows hit it, hence the fixed id.
+            toast.error(enriched.error.message, { id: INGREDIENT_DAILY_LIMIT_CODE })
           }
         } else {
           setItemStatus(id, null)

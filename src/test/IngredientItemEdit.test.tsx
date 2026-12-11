@@ -13,6 +13,7 @@ import {
 vi.mock('src/api/recipes', () => ({
   default: { getIngredientData: vi.fn() },
   INGREDIENT_RATE_LIMIT_CODE: 'RATE_LIMITED',
+  INGREDIENT_DAILY_LIMIT_CODE: 'DAILY_QUOTA_EXCEEDED',
 }))
 vi.mock('src/api/auth', () => ({ default: { getUID: vi.fn().mockReturnValue(null) } }))
 vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -215,6 +216,21 @@ describe('IngredientItem inline edit', () => {
     // a second submit.
     expect(mockToastError).toHaveBeenCalledTimes(1)
     expect(mockToastError.mock.calls[0][0]).toMatch(/lookup limit/i)
+  })
+
+  it('says to come back tomorrow when the edit is past the daily limit', async () => {
+    mockGetIngredientData.mockResolvedValue({
+      ...rateLimited('2 cups flour', 0),
+      error: { message: 'Retry them tomorrow.', code: 'DAILY_QUOTA_EXCEEDED' },
+    })
+    const { container, setItemStatus } = renderItem()
+
+    editTo(container, '2 cups flour')
+
+    await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'error'))
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Retry them tomorrow.', {
+      id: 'DAILY_QUOTA_EXCEEDED',
+    })
   })
 
   it('does not re-enrich when the edited value is unchanged', async () => {

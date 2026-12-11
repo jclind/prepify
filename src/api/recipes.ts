@@ -37,6 +37,9 @@ export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 // on a 429 body ({ error, code: 'RATE_LIMITED' }) — the ingredient-parse
 // limiter (server/routes/ingredients.js) is built from that same factory.
 export const INGREDIENT_RATE_LIMIT_CODE = 'RATE_LIMITED'
+// The other 429: server/util/paidQuota.js, when lookups are used up for the day.
+// A minute's wait doesn't help with that one.
+export const INGREDIENT_DAILY_LIMIT_CODE = 'DAILY_QUOTA_EXCEEDED'
 // Fallback wait when the server didn't send a usable Retry-After header
 // (shouldn't happen — express-rate-limit sets it whenever standardHeaders is
 // on — but a stale proxy/CDN could strip it).
@@ -671,6 +674,23 @@ class RecipeAPIClass {
             message: `Too many ingredient lookups — wait ${retryAfterSec}s and retry.`,
             code: INGREDIENT_RATE_LIMIT_CODE,
             retryAt: Date.now() + retryAfterSec * 1000,
+          },
+          parsedIngredient,
+          ingredientData: null,
+          id: uuidv4(),
+        }
+      }
+      if (
+        axios.isAxiosError(err) &&
+        err.response?.status === 429 &&
+        (err.response.data as { code?: string } | undefined)?.code ===
+          INGREDIENT_DAILY_LIMIT_CODE
+      ) {
+        return {
+          error: {
+            message:
+              'Ingredient lookups have reached today’s limit. You can keep adding ingredients without prices and retry them tomorrow.',
+            code: INGREDIENT_DAILY_LIMIT_CODE,
           },
           parsedIngredient,
           ingredientData: null,
