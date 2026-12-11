@@ -78,10 +78,47 @@
     />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
+    <!--
+      The loading shell: what a visitor sees until React fills #root and the
+      stylesheet is in (src/index.scss hides it). It copies the site's header, so keep it in step with Navbar.scss and helpers.scss.
+      Home has its banner instead of a header bar (HomeHero.scss), and the
+      sign-in pages have only their backdrop (FormStyles.scss).
+    -->
+    <style>
+      #shell.bare .shell-bar { display: none; }
+      #shell { position: fixed; inset: 0; background: #f5f5f5; }
+      .shell-bar { display: flex; height: 100px; }
+      .shell-logo { width: 90%; max-width: 1400px; margin: auto; color: #ff5722; font: italic 700 30px Montserrat, sans-serif; letter-spacing: 0.05em; }
+      .shell-spin { position: absolute; top: 30vh; left: 50%; width: 34px; height: 34px; margin: -20px; border: 3px solid #303841; border-top-color: transparent; border-radius: 50%; animation: shell-spin 1s linear infinite, shell-in 0.2s 0.3s backwards; }
+      #shell.home { background: radial-gradient(circle, rgba(48, 56, 65, 0), rgba(48, 56, 65, 0.85)) top / 100% 500px no-repeat #f5f5f5; }
+      #shell.bare { background: radial-gradient(55% 75% at 18% 20%, #ffe0cf, transparent), radial-gradient(60% 80% at 85% 82%, #c8edef, transparent), linear-gradient(135deg, #ffc4ab, #8fd6db); }
+      #shell.bare .shell-spin { top: 50vh; }
+      @media (min-width: 726px) {
+        .shell-bar { background: #fdfdfd; border-bottom: 1px solid #e6e6e6; box-shadow: 0 2px 8px rgba(48, 56, 65, 0.12); }
+        #shell.home .shell-bar { background: none; border-color: transparent; box-shadow: none; }
+        .shell-logo { font-size: 24px; }
+      }
+      @media (min-width: 861px) { .shell-logo { font-size: 36px; } }
+      @media (prefers-reduced-motion: reduce) { .shell-spin { animation: none; } }
+      @keyframes shell-spin { to { transform: rotate(1turn); } }
+      @keyframes shell-in { from { opacity: 0; } }
+    </style>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <noscript>
+      <style>#shell { display: none; }</style>
+      You need to enable JavaScript to run this app.
+    </noscript>
     <div id="root"></div>
+    <div id="shell" role="status" aria-label="Loading Prepify">
+      <div class="shell-bar"><div class="shell-logo" aria-hidden="true">Prepify</div></div>
+      <div class="shell-spin"></div>
+    </div>
+    <script>
+      document.getElementById('shell').className =
+        location.pathname === '/' ? 'home'
+        : /^\/(login|signup|forgot-password|create-username)\/?$/.test(location.pathname) ? 'bare' : ''
+    </script>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>
