@@ -15,6 +15,14 @@ type SingleReviewProps = {
   review?: OptionalReviewType
   loading: boolean
 }
+
+// A review with no star rating has no rating date, so use the review's own.
+const lastUpdated = (review?: OptionalReviewType): string => {
+  const date =
+    review?.ratingLastUpdated || review?.reviewLastUpdated || review?.reviewCreatedAt
+  return date ? timeElapsedSince(new Date(date)) : ''
+}
+
 const SingleReview: FC<SingleReviewProps> = ({ review, loading }) => {
   const navigate = useNavigate()
   const go = () => !loading && navigate(`/recipes/${review?.recipeId}`)
@@ -65,28 +73,20 @@ const SingleReview: FC<SingleReviewProps> = ({ review, loading }) => {
           ) : (
             <>
               <h4 className='sr-title'>{review?.recipeTitle}</h4>
-              <span className='sr-date'>
-                {timeElapsedSince(review?.ratingLastUpdated ?? '')}
-              </span>
+              <span className='sr-date'>{lastUpdated(review)}</span>
             </>
           )}
         </div>
-        <div className='sr-sub'>
-          {loading ? (
+        {loading ? (
+          <div className='sr-sub'>
             <Skeleton inline baseColor={skeletonColor} width={92} height={14} />
-          ) : (
-            <>
-              <StarRating
-                rating={Number(review?.rating)}
-                size={14}
-                spacing={1}
-              />
-              <span className='sr-num'>
-                {Number(review?.rating).toFixed(1)}
-              </span>
-            </>
-          )}
-        </div>
+          </div>
+        ) : review?.rating != null ? (
+          <div className='sr-sub'>
+            <StarRating rating={Number(review.rating)} size={14} spacing={1} />
+            <span className='sr-num'>{Number(review.rating).toFixed(1)}</span>
+          </div>
+        ) : null}
         {loading ? (
           <p className='sr-text sr-text--skeleton'>
             <Skeleton baseColor={skeletonColor} count={2} width={'95%'} />
