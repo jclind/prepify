@@ -33,6 +33,7 @@ import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatIngredientQuantity } from 'src/util/formatQuantity'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
+import { readRememberedServings, rememberServings } from 'src/util/servingsMemory'
 import { RECIPES_PATH } from 'src/routes'
 import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
 
@@ -41,7 +42,6 @@ import RecipeAPI from 'src/api/recipes'
 import AuthAPI from 'src/api/auth'
 import { serializeRecipeJsonLd } from 'src/pages/SingleRecipe/buildRecipeJsonLd'
 
-type LocalStorageRecipeType = { recipeId: string; numServings: number }
 
 const SingleRecipe: FC = () => {
   const { recipeId } = useParams<{ recipeId: string }>()
@@ -102,39 +102,6 @@ const SingleRecipe: FC = () => {
     : recipeImageSrcSet(currRecipe?.recipeImage)
   const printedRef = useRef<HTMLDivElement>(null)
 
-  // Reads must be defensive: window.localStorage throws SecurityError when the
-  // browser blocks site data ("Block all cookies", some embedded webviews), and
-  // JSON.parse throws on a corrupt/non-array value. An unguarded throw here would
-  // unwind to the app-wide error boundary and blank the whole recipe page, so we
-  // degrade to "no stored servings" instead. (Mirrors src/util/savedFilters.ts.)
-  const readServingsLS = (): LocalStorageRecipeType[] => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem('recipeServings') || '[]')
-      return Array.isArray(parsed) ? parsed : []
-    } catch {
-      return []
-    }
-  }
-
-  const updateRecipeLocalStorage = (recipeId: string, numServings: number) => {
-    const arr = readServingsLS()
-    const idx = arr.findIndex(item => item.recipeId === recipeId)
-    if (idx !== -1) arr[idx].numServings = numServings
-    else arr.push({ recipeId, numServings })
-    try {
-      localStorage.setItem('recipeServings', JSON.stringify(arr))
-    } catch {
-      /* storage blocked or full — servings persistence is best-effort */
-    }
-  }
-
-  useEffect(() => {
-    if (currRecipe && servingSize > 0) {
-      updateRecipeLocalStorage(currRecipe._id, servingSize)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [servingSize])
-
   // Derived, not stored: a copy in state only recomputed when servingSize
   // changed, so moving between two recipes with the same servings kept the
   // first recipe's ingredients on screen.
@@ -146,9 +113,10 @@ const SingleRecipe: FC = () => {
 
   useEffect(() => {
     if (fetchedRecipe && fetchedRecipe.title) {
-      const ls = readServingsLS()
-      const obj = ls.find(item => item.recipeId === fetchedRecipe._id)
-      setServingSize(obj ? obj.numServings : fetchedRecipe.servings)
+      setServingSize(
+        readRememberedServings(fetchedRecipe._id, fetchedRecipe.servings) ??
+          fetchedRecipe.servings
+      )
     }
   }, [fetchedRecipe])
 
@@ -165,8 +133,11 @@ const SingleRecipe: FC = () => {
       return next
     })
   }
+  // The only place a serving size is remembered: the reader changed it (D8).
   const changeServings = (n: number) => {
-    if (n >= 1 && n <= MAX_SERVINGS) setServingSize(n)
+    if (n < 1 || n > MAX_SERVINGS) return
+    setServingSize(n)
+    if (currRecipe) rememberServings(currRecipe._id, currRecipe.servings, n)
   }
 
   const hold = showSkeleton ? '' : 'sk-hold'

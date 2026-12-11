@@ -220,7 +220,7 @@ describe('SingleRecipe page', () => {
   it('serving size is read from localStorage on mount', async () => {
     localStorage.setItem(
       'recipeServings',
-      JSON.stringify([{ recipeId: 'recipe-1', numServings: 8 }])
+      JSON.stringify([{ recipeId: 'recipe-1', numServings: 8, baseServings: 4 }])
     )
     mockGetRecipe.mockResolvedValue(baseRecipe)
     renderSingleRecipe()
@@ -250,9 +250,58 @@ describe('SingleRecipe page', () => {
       const stored = JSON.parse(localStorage.getItem('recipeServings') || '[]')
       expect(stored).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ recipeId: 'recipe-1', numServings: 5 }),
+          expect.objectContaining({ recipeId: 'recipe-1', numServings: 5, baseServings: 4 }),
         ])
       )
+    })
+  })
+
+  // D8 (CR-13): remember only a size the reader chose, and drop it when the
+  // author changes the recipe's base servings.
+  describe('remembered serving size (D8)', () => {
+    const stored = () => JSON.parse(localStorage.getItem('recipeServings') || '[]')
+    const servingsBox = () => screen.getByRole('textbox', { name: 'Servings' })
+
+    it('opening a recipe remembers nothing', async () => {
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
+      expect(stored()).toEqual([])
+    })
+
+    it('ignores a remembered size once the author changes the base servings', async () => {
+      localStorage.setItem(
+        'recipeServings',
+        JSON.stringify([{ recipeId: 'recipe-1', numServings: 8, baseServings: 2 }])
+      )
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
+    })
+
+    it('ignores a size saved by the old code, which recorded no base', async () => {
+      localStorage.setItem(
+        'recipeServings',
+        JSON.stringify([{ recipeId: 'recipe-1', numServings: 8 }])
+      )
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
+    })
+
+    it('forgets the size when the reader steps back to the base', async () => {
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      const user = userEvent.setup()
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+
+      await user.click(screen.getByRole('button', { name: 'Increase servings' }))
+      await waitFor(() => expect(stored()).toHaveLength(1))
+      await user.click(screen.getByRole('button', { name: 'Decrease servings' }))
+      await waitFor(() => expect(stored()).toEqual([]))
     })
   })
 
