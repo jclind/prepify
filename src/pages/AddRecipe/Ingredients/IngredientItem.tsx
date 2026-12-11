@@ -14,6 +14,7 @@ import {
 import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import '../ListComponents/Item.scss'
 import { TailSpin } from 'react-loader-spinner'
+import { INGREDIENT_MAX_LENGTH } from 'src/util/recipeLimits'
 import IngredientItemText from 'src/Components/IngredientItemText/IngredientItemText'
 
 
@@ -28,6 +29,9 @@ type IngredientItemProps = {
   snapshot?: DraggableStateSnapshot
   removeIngredient: (id: string) => void
   retryIngredient: (id: string) => void
+  // Marks a lookup for a row as its newest. The returned check says whether it
+  // still is, so a late result can't overwrite a newer one.
+  startLookup: (id: string) => () => boolean
   setIngredients: React.Dispatch<React.SetStateAction<IngredientsType[]>>
 }
 
@@ -132,16 +136,16 @@ const IngredientItem: FC<IngredientItemProps> = ({
   snapshot,
   removeIngredient,
   retryIngredient,
+  startLookup,
   setIngredients,
 }) => {
   const [isEditing, setIsEditing] = useState(false)
-  const [editedVal, setEditedVal] = useState(() => {
-    if (!ingredient) {
-      return ''
-    }
-    if ('label' in ingredient) return ingredient.label
-    return ingredient.parsedIngredient.originalIngredientString
-  })
+  const rowText = !ingredient
+    ? ''
+    : 'label' in ingredient
+      ? ingredient.label
+      : ingredient.parsedIngredient.originalIngredientString
+  const [editedVal, setEditedVal] = useState(rowText)
   const editInputRef = useRef<HTMLInputElement>(null)
   // handleEditSubmit ends by programmatically blur()-ing the input (so a
   // keyboard Enter-submit also exits edit mode visually). That blur()
@@ -249,28 +253,38 @@ const IngredientItem: FC<IngredientItemProps> = ({
     if (isSubmittingRef.current) return
     isSubmittingRef.current = true
     try {
-      if (!editedVal || !ingredient) {
+      const value = editedVal.trim()
+      if (!value || !ingredient) {
+        // A blank edit keeps the row as it was.
+        setEditedVal(rowText)
         setIsEditing(false)
         return
       }
 
       const isLabel = 'label' in ingredient
+      const isChanged = value !== rowText
 
-      if (isLabel && ingredient.label !== editedVal) {
-        editIngredient(ingredient.id, { label: editedVal, id: ingredient.id })
-      } else if (
-        !isLabel &&
-        ingredient.parsedIngredient.originalIngredientString !== editedVal
-      ) {
+      // The same cap as adding a row. Past it, every draft save and the publish
+      // itself fail on the server. The editor stays open so the text isn't lost.
+      if (!isLabel && isChanged && value.length > INGREDIENT_MAX_LENGTH) {
+        toast.error(`An ingredient cannot exceed ${INGREDIENT_MAX_LENGTH} characters.`)
+        return
+      }
+
+      if (isLabel && isChanged) {
+        editIngredient(ingredient.id, { label: value, id: ingredient.id })
+      } else if (!isLabel && isChanged) {
         const id = ingredient.id
+        const isCurrent = startLookup(id)
         setItemStatus(id, 'loading')
         try {
           // Same timeout/exit guard as the add path: getIngredientData soft-fails
           // but can't protect against a request that never settles, so race it
           // against a wall clock.
           const ingredientDataRes = await withTimeout(
-            RecipeAPI.getIngredientData(editedVal)
+            RecipeAPI.getIngredientData(value)
           )
+          if (!isCurrent()) return
           editIngredient(id, { ...ingredientDataRes })
           const rowError =
             'error' in ingredientDataRes ? ingredientDataRes.error : undefined
@@ -280,20 +294,22 @@ const IngredientItem: FC<IngredientItemProps> = ({
           // instead of silently landing on the row.
           if (rowError?.code === INGREDIENT_RATE_LIMIT_CODE) {
             toast.error(
-              `"${editedVal}" hit the ingredient lookup limit — wait a moment before retrying.`
+              `"${value}" hit the ingredient lookup limit — wait a moment before retrying.`
             )
           }
         } catch (err: unknown) {
+          if (!isCurrent()) return
           const timedOut = err instanceof IngredientEnrichTimeoutError
           setItemStatus(id, 'error')
           toast.error(
             timedOut
-              ? `"${editedVal}" is taking too long to look up — kept without nutrition data. Retry or edit it.`
-              : `Couldn't fetch data for "${editedVal}" — kept without it. Retry or edit it.`
+              ? `"${value}" is taking too long to look up — kept without nutrition data. Retry or edit it.`
+              : `Couldn't fetch data for "${value}" — kept without it. Retry or edit it.`
           )
         }
       }
 
+      setEditedVal(value)
       setIsEditing(false)
       suppressNextBlurSubmitRef.current = true
       editInputRef?.current?.blur()

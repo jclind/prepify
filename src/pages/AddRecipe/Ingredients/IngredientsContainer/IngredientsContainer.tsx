@@ -37,6 +37,19 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   const ingredientsRef = useRef(ingredients)
   ingredientsRef.current = ingredients
 
+  // Each row's newest lookup. The user can edit or remove a row while its lookup
+  // is in flight, and only the newest lookup for a row that's still there may
+  // write to it. A late one must not overwrite the edit, bring back a removed
+  // row's status, or toast about either.
+  const newestLookupRef = useRef(new Map<string, number>())
+  const startLookup = useCallback((id: string) => {
+    const lookup = (newestLookupRef.current.get(id) ?? 0) + 1
+    newestLookupRef.current.set(id, lookup)
+    return () =>
+      newestLookupRef.current.get(id) === lookup &&
+      ingredientsRef.current.some(ingr => ingr.id === id)
+  }, [])
+
   // Enrich a parsed ingredient already in the list (by id) and reconcile it in
   // place. Shared by the optimistic add path and the per-row retry. The id is
   // preserved across reconciliation so the row's React/DnD key — and its
@@ -44,14 +57,10 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   const enrichInPlace = useCallback(
     async (id: string, rawValue: string, displayName: string) => {
       setItemStatus(id, 'loading')
-      // The user may remove the row while its lookup is in flight
-      // (removeIngredient settles its status); a late result for a gone row
-      // must not resurrect the status entry or toast about it.
-      const rowRemoved = () =>
-        !ingredientsRef.current.some(ingr => ingr.id === id)
+      const isCurrent = startLookup(id)
       try {
         const enriched = await withTimeout(RecipeAPI.getIngredientData(rawValue))
-        if (rowRemoved()) return
+        if (!isCurrent()) return
         setIngredients(prev =>
           prev.map(ingr => (ingr.id === id ? { ...enriched, id } : ingr))
         )
@@ -75,7 +84,7 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
         // The only rejection here is our own timeout (getIngredientData itself
         // never rejects). The request is abandoned; keep the parsed-only row so
         // the user doesn't lose their entry, mark it errored, and let them retry.
-        if (rowRemoved()) return
+        if (!isCurrent()) return
         const timedOut = err instanceof IngredientEnrichTimeoutError
         setItemStatus(id, 'error')
         toast.error(
@@ -85,7 +94,7 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
         )
       }
     },
-    [setIngredients, setItemStatus]
+    [setIngredients, setItemStatus, startLookup]
   )
 
   // Optimistic add: parse locally (synchronous) and show the ingredient in the
@@ -179,6 +188,7 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
         setItemStatus={setItemStatus}
         removeIngredient={removeIngredient}
         retryIngredient={retryIngredient}
+        startLookup={startLookup}
       />
       <div className='ingredients-footer'>
         <AddLabel addToList={addLabelToList} />
