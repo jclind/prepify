@@ -917,6 +917,29 @@ describe('PUT /editRecipe', () => {
     expect(res.status).toBe(400)
   })
 
+  // The client writes this response straight into the recipe cache, so it must
+  // carry the same author identity GET /getRecipe does (D7): the current
+  // handle, not the one saved at creation, and the approved photo.
+  it("answers with the author's current handle and photo", async () => {
+    const db = getDB()
+    await db.collection('recipes').updateOne({ _id: RECIPE_ID }, { $set: { authorUsername: 'oldname' } })
+    await db
+      .collection('usernames')
+      .updateOne({ _id: TEST_UID }, { $set: { username: 'NewName', username_lower: 'newname' } }, { upsert: true })
+    await db.collection('userProfiles').insertOne({ _id: TEST_UID, publicPhotoURL: 'https://img.example/me.jpg' })
+    try {
+      const res = await request(server)
+        .put(`/api/editRecipe?recipeId=${RECIPE_ID}`)
+        .set(AUTH_HEADER)
+        .send(validEdit())
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+      expect(res.body.authorPhotoURL).toBe('https://img.example/me.jpg')
+    } finally {
+      await db.collection('userProfiles').deleteMany({})
+    }
+  })
+
   it('returns 404 if the recipe does not exist', async () => {
     const res = await request(server)
       .put('/api/editRecipe?recipeId=nonexistent')

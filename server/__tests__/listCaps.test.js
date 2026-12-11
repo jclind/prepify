@@ -101,6 +101,36 @@ describe('saved list cap', () => {
   })
 })
 
+// The count cap alone doesn't bound the document: 2,000 entries with
+// 6,000-character ids would pass Mongo's 16 MB limit. Real recipe ids are 24
+// characters, so anything past 64 is refused before it's stored.
+describe('recipe id length', () => {
+  const longId = 'x'.repeat(65)
+
+  it('refuses a save with an overlong id', async () => {
+    const res = await save(longId)
+    expect(res.status).toBe(400)
+    expect(await userData()).toBeNull()
+  })
+
+  it('refuses a made mark with an overlong id', async () => {
+    const res = await markMade(longId)
+    expect(res.status).toBe(400)
+    expect(await userData()).toBeNull()
+  })
+
+  it('refuses filing an overlong id into collections', async () => {
+    await seedUserRecipeData(TEST_UID, { savedRecipes: [], collections: [] })
+    const res = await setCollections(longId)
+    expect(res.status).toBe(400)
+    expect((await userData()).savedRecipes).toEqual([])
+  })
+
+  it('still accepts a 64-character id', async () => {
+    expect((await save('y'.repeat(64))).status).toBe(200)
+  })
+})
+
 describe('made list cap', () => {
   it('is 2,000', () => {
     expect(MAX_MADE_RECIPES).toBe(2000)

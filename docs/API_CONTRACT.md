@@ -260,7 +260,7 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 - **Handler:** `server/routes/recipes.js:597`
 - **Middleware:** `verifyToken`, `requireActive`, `recipeWriteLimiter`
 - **Request:** query — `recipeId` (required; `400 { error: 'recipeId is required' }`); body — same required-fields + bounds validation as addRecipe (same 400s). Only `EDITABLE_RECIPE_FIELDS` are `$set` (content fields + `recipeImage`, `nutritionData`, `servingPrice`, `totalTime`); server stamps `editedAt`.
-- **Response:** `200` the full updated recipe document (raw `findOneAndUpdate` result, **no** public projection); `404 { error: 'Recipe not found' }` (before ownership check, and again if deleted mid-request); `403 { error: 'Forbidden' }` when `recipe.userId !== req.uid`; `422 CONTENT_BLOCKED` on a high automod verdict (previous version stays); `401`/`403`/`429` per middleware
+- **Response:** `200` the full updated recipe document (raw `findOneAndUpdate` result, **no** public projection), with `authorUsername` set to the author's current handle and `authorPhotoURL` added through `withAuthorIdentity`, the same as `GET /getRecipe`, because the client writes it straight into its recipe cache; `404 { error: 'Recipe not found' }` (before ownership check, and again if deleted mid-request); `403 { error: 'Forbidden' }` when `recipe.userId !== req.uid`; `422 CONTENT_BLOCKED` on a high automod verdict (previous version stays); `401`/`403`/`429` per middleware
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.editRecipe()` — used by `src/pages/AddRecipe/useRecipeForm.ts` (via `src/pages/EditRecipe/EditRecipe.tsx`)
 - **Notes:** image is only re-moderated when the URL changed. A medium verdict re-holds as `pending_review` — but never downgrades an existing `hidden`/`unpublished` takedown; a clean edit does **not** clear an existing hold. Busts the facets cache. Because the response is unprojected, internal admin stamps (`moderatedBy` etc.), if present, are returned to the owner here (recipes.js:668–685).
 
@@ -311,7 +311,7 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 ### POST /api/recipes/:id/save
 - **Handler:** `server/routes/recipes.js:865`
 - **Middleware:** `verifyToken`, `requireActive`
-- **Request:** params — `id` (recipe id; the `400 'recipeId is required'` branch is unreachable since Express won't match an empty param)
+- **Request:** params — `id` (recipe id; `400 { error: 'recipeId is too long' }` past 64 characters, `MAX_RECIPE_ID_LENGTH` in `server/util/listLimits.js`; the required branch is unreachable since Express won't match an empty param)
 - **Response:** `200 { saved: true }`; `409 { error: 'Recipe already saved' }`; `409 { error, code: 'LIST_FULL' }` when the saved list already holds 2,000 recipes (D5; unsave is never capped); `401`/`403`
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.saveRecipe()` — used by `src/hooks/useSaveRecipe.ts`
 - **Notes:** single atomic conditional write (`savedRecipes.recipeId $ne` filter + `$push {recipeId, dateSaved}`, upsert with dup-key retry) closes the double-save TOCTOU; `numTimesSaved` is incremented only when the push actually landed. Does not verify the recipe id exists.
@@ -343,7 +343,7 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 ### POST /api/madeRecipe
 - **Handler:** `server/routes/recipes.js:957`
 - **Middleware:** `verifyToken`, `requireActive`
-- **Request:** query — `recipeId` (required; `400 { error: 'recipeId is required' }`); no body
+- **Request:** query — `recipeId` (required, one string of at most 64 characters; `400 { error: 'recipeId is required' }` or `400 { error: 'recipeId is too long' }`); no body
 - **Response:** `200 { made: true }` on a first or repeat mark; `409 { error, code: 'LIST_FULL' }` when the made list already holds 2,000 recipes and this one isn't in it (D5); `401`/`403`
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.madeRecipe()` — used by `src/pages/SingleRecipe/Buttons/MadeRecipeBtn.tsx` (client no-ops to `undefined` when signed out)
 - **Notes:** `$addToSet { madeRecipes: { recipeId } }` (idempotent, no date stored); the recipe's `numTimesMade` counter is bumped only on the user's first make, keyed off the atomic write result.
