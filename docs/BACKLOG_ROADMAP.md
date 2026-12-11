@@ -2906,3 +2906,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
     profile save that fails partway says what it saved, and an account with no display name can save its profile.
 - **2026-12-10** — Released 1.2.9 through [#407](https://github.com/jclind/prepify/pull/407) (`c56a937`): the rest
   of Phase 2 of the review fix plan, #375 and #395 to #405. The API reports 1.2.9 and the main pages load.
+- **2026-12-10** — Released 1.2.10 through [#411](https://github.com/jclind/prepify/pull/411) (`d098bc9`): the fixes
+  from the 1.2.9 smoke test, #408 and #409. The rest of the 1.2.9 smoke test passed, Google sign-in included.
+  Filed, not fixed: on the account page, Edit profile is 34px tall beside two 38px icon buttons.
