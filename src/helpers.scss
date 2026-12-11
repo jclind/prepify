@@ -233,7 +233,7 @@ $hover-brighten: brightness(1.06); // the one canonical "lighten on hover" for o
 // timing for the whole nav/footer surface. See docs/scss-conventions.md.
 $nav-timing: 0.12s ease;
 
-$font-family: 'Montserrat', sans-serif;
+$font-family: 'Montserrat', 'Montserrat Fallback', sans-serif; // both are in index.html
 
 // ── Type scale ───────────────────────────────────────────────────────────────
 // A 10-step modular scale that the app's ~490 ad-hoc `font-size:` literals
