@@ -6,6 +6,7 @@ const { verifyToken, requireActive } = require('../middleware/auth')
 const { collectionWriteLimiter } = require('../middleware/writeLimiter')
 const { recipeIdQuery, recipeIdInQuery } = require('../util/recipeIdQuery')
 const { RECIPE_VISIBLE } = require('../util/moderation')
+const { MAX_SAVED_RECIPES, belowCap, listFullBody } = require('../util/listLimits')
 
 const router = Router()
 
@@ -337,10 +338,18 @@ router.patch(
       // handles the first-ever save (no userRecipeData doc yet); a request that
       // loses the race against an existing doc fails the `$ne` match and surfaces
       // as a duplicate-_id error we swallow as a no-op.
+      //
+      // The filter also requires the saved list to be under its cap (D5). A full
+      // list fails the match the same way, so a miss is checked below instead of
+      // assumed to be a lost race.
       let pushed = false
       try {
         const result = await db.collection('userRecipeData').updateOne(
-          { _id: req.uid, 'savedRecipes.recipeId': { $ne: recipeId } },
+          {
+            _id: req.uid,
+            'savedRecipes.recipeId': { $ne: recipeId },
+            ...belowCap('savedRecipes', MAX_SAVED_RECIPES),
+          },
           {
             $push: {
               savedRecipes: { recipeId, dateSaved: Date.now().toString(), collectionIds },
@@ -351,7 +360,15 @@ router.patch(
         pushed = result.modifiedCount > 0 || result.upsertedCount > 0
       } catch (err) {
         if (err?.code !== 11000) throw err
-        // Lost the race to a concurrent save — already saved, nothing to do.
+        // Either a concurrent save won the race, or the list is full; checked next.
+      }
+      if (!pushed) {
+        const savedNow = await db
+          .collection('userRecipeData')
+          .findOne({ _id: req.uid, 'savedRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+        if (!savedNow) {
+          return res.status(409).json(listFullBody('saved recipes', MAX_SAVED_RECIPES))
+        }
       }
       if (pushed) {
         await db

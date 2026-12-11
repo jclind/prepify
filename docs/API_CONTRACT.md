@@ -311,7 +311,7 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 - **Handler:** `server/routes/recipes.js:865`
 - **Middleware:** `verifyToken`, `requireActive`
 - **Request:** params — `id` (recipe id; the `400 'recipeId is required'` branch is unreachable since Express won't match an empty param)
-- **Response:** `200 { saved: true }`; `409 { error: 'Recipe already saved' }`; `401`/`403`
+- **Response:** `200 { saved: true }`; `409 { error: 'Recipe already saved' }`; `409 { error, code: 'LIST_FULL' }` when the saved list already holds 2,000 recipes (D5; unsave is never capped); `401`/`403`
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.saveRecipe()` — used by `src/hooks/useSaveRecipe.ts`
 - **Notes:** single atomic conditional write (`savedRecipes.recipeId $ne` filter + `$push {recipeId, dateSaved}`, upsert with dup-key retry) closes the double-save TOCTOU; `numTimesSaved` is incremented only when the push actually landed. Does not verify the recipe id exists.
 
@@ -343,7 +343,7 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 - **Handler:** `server/routes/recipes.js:957`
 - **Middleware:** `verifyToken`, `requireActive`
 - **Request:** query — `recipeId` (required; `400 { error: 'recipeId is required' }`); no body
-- **Response:** `200 { made: true }` — always, including repeat calls (unlike save there is no 409); `401`/`403`
+- **Response:** `200 { made: true }` on a first or repeat mark; `409 { error, code: 'LIST_FULL' }` when the made list already holds 2,000 recipes and this one isn't in it (D5); `401`/`403`
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.madeRecipe()` — used by `src/pages/SingleRecipe/Buttons/MadeRecipeBtn.tsx` (client no-ops to `undefined` when signed out)
 - **Notes:** `$addToSet { madeRecipes: { recipeId } }` (idempotent, no date stored); the recipe's `numTimesMade` counter is bumped only on the user's first make, keyed off the atomic write result.
 
@@ -654,7 +654,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Handler:** `server/routes/collections.js:311`
 - **Middleware:** `verifyToken`, `requireActive`
 - **Request:** param `recipeId`; body `{ collectionIds: string[] }`. Non-array → `400 { error: 'collectionIds must be an array' }`. Unknown/stale collection ids are silently dropped and the array is de-duplicated (collections.js:325); an empty array clears membership.
-- **Response:** `200 { recipeId, collectionIds (the filtered set actually stored), saved: true }`. `401`/`403` per middleware.
+- **Response:** `200 { recipeId, collectionIds (the filtered set actually stored), saved: true }`. `409 { error, code: 'LIST_FULL' }` when filing a not-yet-saved recipe would push the saved list past 2,000 (D5). `401`/`403` per middleware.
 - **Client:** `src/api/collections.ts` → `setRecipeCollections(recipeId, collectionIds)` — used by `src/Components/AddToCollection/AddToCollectionPopover.tsx:53,91`.
 - **Notes:** Sets the recipe's *entire* membership in one call (drives the checkbox popover). Filing a not-yet-saved recipe auto-saves it first via an atomic `$ne`-guarded push (duplicate-key race swallowed as no-op), and only the request that actually pushed increments the recipe's `numTimesSaved` (collections.js:333-361). The route does not verify the recipe exists — an arbitrary `recipeId` string is pushed into `savedRecipes` and still answers `saved: true` (collections.js:317-362).
 
