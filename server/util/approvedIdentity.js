@@ -22,8 +22,10 @@ async function setPublicField(db, uid, field, value) {
 
 // Publish an approved value only if the user has never had one, so a check that
 // takes a while can't overwrite a name or photo they set (or removed, which
-// stores null) in the meantime. Returns whether it was published.
+// stores null) in the meantime, or bring back an account they deleted. Returns
+// whether it was published.
 async function setPublicFieldIfUnset(db, uid, field, value) {
+  if (!(await db.collection('usernames').findOne({ _id: uid }))) return false
   const isUnset = { $eq: [{ $type: `$${field}` }, 'missing'] }
   const after = await db.collection('userProfiles').findOneAndUpdate(
     { _id: uid },
