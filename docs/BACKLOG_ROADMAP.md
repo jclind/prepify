@@ -2894,3 +2894,13 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
     the servings control goes up to 1000.
   - [#402](https://github.com/jclind/prepify/pull/402) (2o; DV-20 client). Past the daily ingredient lookup limit,
     the form says to retry tomorrow.
+- **2026-12-10** — Merged the last three review fixes, which finishes Phase 2 of the fix plan (#362). Codex and
+  Gemini reviewed all three, and each was tested in Chrome with Firebase emulators, the real API, and a local
+  database. Not yet in prod.
+  - [#403](https://github.com/jclind/prepify/pull/403) (2n; CR-P4). A draft that won't load shows an error with
+    Try again instead of an empty form that could save over it. Moving between drafts with Back, Forward, or
+    Resume can't save one over another.
+  - [#404](https://github.com/jclind/prepify/pull/404) (2l; CR-15, CR-P7). Signing in returns to the page you
+    came from, Back works through the sign-in pages, and a new user can't skip choosing a username.
+  - [#405](https://github.com/jclind/prepify/pull/405) (2m; CR-24, CR-P8). A username can change its capitals, a
+    profile save that fails partway says what it saved, and an account with no display name can save its profile.
