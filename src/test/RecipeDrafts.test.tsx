@@ -242,7 +242,9 @@ describe('AddRecipe draft autosave', () => {
     )
     // No form to type in, so nothing can be saved over draft-7.
     expect(await screen.findByText('Couldn’t load your draft')).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText('Add a title to your recipe.')).toBeNull()
+    expect(
+      screen.getByPlaceholderText('Add a title to your recipe.')
+    ).not.toBeVisible()
     await new Promise(r => setTimeout(r, 1700))
     expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
@@ -267,10 +269,9 @@ describe('AddRecipe draft autosave', () => {
     await screen.findByText('Couldn’t load your draft')
 
     await user.click(screen.getByText('leave'))
-    await user.type(
-      await screen.findByPlaceholderText('Add a title to your recipe.'),
-      'Soup'
-    )
+    const title = screen.getByPlaceholderText('Add a title to your recipe.')
+    await waitFor(() => expect(title).toBeVisible())
+    await user.type(title, 'Soup')
     await waitFor(
       () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
       { timeout: 3000 }

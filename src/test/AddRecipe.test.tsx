@@ -893,14 +893,15 @@ describe('AddRecipe form', () => {
 
       await tryAgain(user)
       await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
+      const title = screen.getByPlaceholderText('Add a title to your recipe.')
+      expect(title).not.toBeVisible()
       expect(
-        screen.queryByPlaceholderText('Add a title to your recipe.')
+        screen.queryByRole('button', { name: 'Create Recipe' })
       ).toBeNull()
 
       await tryAgain(user)
-      expect(
-        await screen.findByPlaceholderText('Add a title to your recipe.')
-      ).toHaveValue('Recovered draft')
+      await waitFor(() => expect(title).toBeVisible())
+      expect(title).toHaveValue('Recovered draft')
       expect(
         screen.getByPlaceholderText('Add a description to your recipe')
       ).toHaveValue('from the server')

@@ -79,29 +79,6 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
     closeUnpricedWarning,
   } = useRecipeForm(initialRecipe)
 
-  if (draftLoadError) {
-    return (
-      <div className='add-recipe-page page'>
-        <Helmet>
-          <title>Create a Recipe · Prepify</title>
-          <meta name='robots' content='noindex' />
-        </Helmet>
-        <div className='add-recipe-heading'>
-          <h1>Create New Recipe</h1>
-        </div>
-        <EmptyState
-          icon={<AlertCircleIcon />}
-          title='Couldn’t load your draft'
-          description='Nothing in it has changed. Please try again.'
-          action={{
-            label: draftLoadError.retrying ? 'Trying again' : 'Try again',
-            onClick: retryDraftLoad,
-          }}
-        />
-      </div>
-    )
-  }
-
   return (
     <>
       <Helmet>
@@ -133,7 +110,23 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
           {!isEditMode && <DraftSaveStatus status={draftStatus} />}
         </div>
         {!isEditMode && !draftId && <DraftResumeBanner />}
-        <div className='container'>
+        {draftLoadError && (
+          <EmptyState
+            icon={<AlertCircleIcon />}
+            title='Couldn’t load your draft'
+            description='Nothing in it has changed. Please try again.'
+            action={{
+              label: draftLoadError.retrying ? 'Trying again' : 'Try again',
+              onClick: retryDraftLoad,
+            }}
+          />
+        )}
+        {/* Hidden, not removed, when a draft won't load: anything half-typed
+            while it was loading stays. */}
+        <div
+          className='container'
+          style={draftLoadError ? { display: 'none' } : undefined}
+        >
           <div className='container-inner' ref={addRecipeFormRef}>
             <FormField
               className='title'
@@ -283,21 +276,23 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
             </FormField>
           </div>
         </div>
-        <AddRecipeSummaryBar
-          servings={servings}
-          prepTime={prepTime}
-          cookTime={cookTime}
-          ingredients={ingredients}
-          isValid={isFormValid}
-          loading={addRecipeLoading}
-          onSubmit={handleSubmit}
-          submitLabel={isEditMode ? 'Save Changes' : 'Create Recipe'}
-          onCancel={
-            isEditMode && initialRecipe
-              ? () => navigate(`/recipes/${initialRecipe._id}`)
-              : undefined
-          }
-        />
+        {!draftLoadError && (
+          <AddRecipeSummaryBar
+            servings={servings}
+            prepTime={prepTime}
+            cookTime={cookTime}
+            ingredients={ingredients}
+            isValid={isFormValid}
+            loading={addRecipeLoading}
+            onSubmit={handleSubmit}
+            submitLabel={isEditMode ? 'Save Changes' : 'Create Recipe'}
+            onCancel={
+              isEditMode && initialRecipe
+                ? () => navigate(`/recipes/${initialRecipe._id}`)
+                : undefined
+            }
+          />
+        )}
         <UnpricedIngredientsModal
           lines={unpricedWarning}
           isEditMode={isEditMode}

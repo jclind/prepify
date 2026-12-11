@@ -29,10 +29,8 @@ const ImagePicker: React.FC<ImagePickerProps> = ({
   describedBy,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  // An image is already here if the form left the screen and came back, when a
-  // draft wouldn't load. Without a preview it would be published unseen.
   const [imagePreview, setImagePreview] = useState<string | undefined>(
-    () => initialPreviewUrl ?? (image && URL.createObjectURL(image))
+    initialPreviewUrl
   )
 
   const resetInput = () => {

@@ -56,18 +56,6 @@ describe('ImagePicker — file validation', () => {
   })
 })
 
-describe('ImagePicker: already holding an image', () => {
-  it('shows it, with a way to remove it', () => {
-    URL.createObjectURL = vi.fn(() => 'blob:photo')
-    const image = new File(['x'], 'photo.png', { type: 'image/png' })
-    const { getByAltText, getByLabelText } = render(
-      <ImagePicker image={image} setImage={vi.fn()} />
-    )
-    expect(getByAltText('Preview')).toHaveAttribute('src', 'blob:photo')
-    expect(getByLabelText('Remove image')).toBeInTheDocument()
-  })
-})
-
 describe('ImagePicker — accessibility', () => {
   it('exposes the empty dropzone as a keyboard-operable button', () => {
     const { container } = render(
