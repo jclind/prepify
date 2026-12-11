@@ -45,14 +45,14 @@ const CreateUsername: FC = () => {
   useEffect(() => {
     if (authLoading) return
     if (!user) {
-      navigate('/login')
+      navigate('/login', { replace: true })
       return
     }
     let cancelled = false
     AuthAPI.getUsername()
       .then(username => {
         if (cancelled) return
-        if (username) navigate('/')
+        if (username) navigate('/', { replace: true })
         else setCheckingExisting(false)
       })
       .catch(() => {
@@ -98,7 +98,7 @@ const CreateUsername: FC = () => {
         // A toast (rendered at the app root) survives the redirect, unlike an
         // inline message on a page we immediately navigate away from.
         toast.success('Welcome to Prepify!')
-        navigate('/')
+        navigate('/', { replace: true })
       } catch (err: unknown) {
         setLoadingCreateUsername(false)
         // Prefer the server's reason (e.g. a 422 moderation block on the

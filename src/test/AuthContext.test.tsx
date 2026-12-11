@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react'
 import { vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { renderHook, render, screen, act, waitFor, fireEvent } from '@testing-library/react'
+import { Link, MemoryRouter } from 'react-router-dom'
 
 // The reauthentication + account-deletion flows in AuthContext are the riskiest
 // code in the settings overhaul (silent data loss / account removal), but until
@@ -93,7 +94,9 @@ const makeUser = (overrides: Record<string, any> = {}) => ({
 })
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <AuthProvider>{children}</AuthProvider>
+  <MemoryRouter>
+    <AuthProvider>{children}</AuthProvider>
+  </MemoryRouter>
 )
 
 // Renders the provider and waits for onAuthStateChanged to settle the user, so
@@ -422,7 +425,9 @@ describe('AuthContext — switching accounts', () => {
     renderHook(() => useAuth(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>
-          <AuthProvider>{children}</AuthProvider>
+          <MemoryRouter>
+            <AuthProvider>{children}</AuthProvider>
+          </MemoryRouter>
         </QueryClientProvider>
       ),
     })
@@ -434,5 +439,55 @@ describe('AuthContext — switching accounts', () => {
       h.authCb!(null)
     })
     expect(client.getQueryData(['recipe', 'r1'])).toBeUndefined()
+  })
+})
+
+// ─── the username step ───────────────────────────────────────────────────────
+
+describe('AuthContext: the username step (CR-P7)', () => {
+  const getUsername = AuthAPI.getUsername as ReturnType<typeof vi.fn>
+
+  const renderAt = (path: string) => {
+    h.authUser = makeUser()
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <Link to='/about'>about</Link>
+        </AuthProvider>
+      </MemoryRouter>
+    )
+  }
+
+  it('sends a user with no username there, from every page they go to', async () => {
+    getUsername.mockResolvedValue(null)
+    renderAt('/recipes')
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', { replace: true })
+    )
+
+    navigateMock.mockClear()
+    fireEvent.click(await screen.findByText('about'))
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', { replace: true })
+    )
+  })
+
+  it('checks once for a user who has one', async () => {
+    renderAt('/recipes')
+    await waitFor(() => expect(getUsername).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+
+    fireEvent.click(await screen.findByText('about'))
+    await act(async () => {})
+    expect(getUsername).toHaveBeenCalledTimes(1)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves the username page alone', async () => {
+    getUsername.mockResolvedValue(null)
+    renderAt('/create-username')
+    await screen.findByText('about')
+    await act(async () => {})
+    expect(navigateMock).not.toHaveBeenCalled()
   })
 })

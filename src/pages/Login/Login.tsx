@@ -1,10 +1,11 @@
 import { EmailIcon, GoogleColorIcon, LockIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import './Login.scss'
 import '../../Components/Form/FormStyles.scss'
 import FormInput from 'src/Components/Form/FormInput'
 import { useAuth } from 'src/context/AuthContext'
+import { returnPath } from 'src/util/returnPath'
 import { TailSpin } from 'react-loader-spinner'
 import { Helmet } from 'react-helmet-async'
 
@@ -17,6 +18,7 @@ const Login: FC = () => {
   const [loading, setLoading] = useState(false)
 
   const authRes = useAuth()
+  const location = useLocation()
 
   const handleEmailAndPasswordFormSubmit = (
     e: React.FormEvent<HTMLFormElement>
@@ -27,7 +29,7 @@ const Login: FC = () => {
   }
 
   return authRes?.user ? (
-    <Navigate to='/' />
+    <Navigate to={returnPath(location.state)} replace />
   ) : (
     <>
       <Helmet>
@@ -104,7 +106,7 @@ const Login: FC = () => {
           </button>
           <p className='switch-prompt'>
             New to Prepify?{' '}
-            <Link to='/signup' className='prompt-btn'>
+            <Link to='/signup' state={location.state} className='prompt-btn'>
               Sign up
             </Link>
           </p>

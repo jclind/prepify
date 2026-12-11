@@ -105,7 +105,7 @@ describe('CreateUsername (onboarding)', () => {
       bio: 'I cook.',
       location: 'Toronto',
     })
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
     expect(toastSuccessMock).toHaveBeenCalled()
   })
 
@@ -120,7 +120,7 @@ describe('CreateUsername (onboarding)', () => {
     )
     expect(updateDisplayNameMock).not.toHaveBeenCalled()
     expect(updateProfileApiMock).not.toHaveBeenCalled()
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
   })
 
   it('keeps Continue disabled when the username is taken', async () => {
@@ -153,7 +153,7 @@ describe('CreateUsername (onboarding)', () => {
     // getApiErrorMessage prefers the server's reason over the generic axios text.
     await screen.findByText('Username was blocked')
     expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled()
-    expect(navigateMock).not.toHaveBeenCalledWith('/')
+    expect(navigateMock).not.toHaveBeenCalled()
     expect(toastSuccessMock).not.toHaveBeenCalled()
   })
 
