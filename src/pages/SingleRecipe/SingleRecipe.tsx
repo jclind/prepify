@@ -385,8 +385,26 @@ const SingleRecipe: FC = () => {
               )}
             </div>
             <div className='hero-text'>
-              {loading && <div className='eyebrow'>{textSkeleton('9rem')}</div>}
-              {eyebrow && <div className='eyebrow'>{eyebrow}</div>}
+              {/* The rating sits on the label's line, so a rated recipe is no taller
+                  than its loading skeleton. The full breakdown still lives in
+                  Ratings & Reviews. Only shown once rated. */}
+              {(loading || eyebrow || ratingCount > 0) && (
+                <div className='eyebrow-row'>
+                  {loading && <div className='eyebrow'>{textSkeleton('9rem')}</div>}
+                  {eyebrow && <div className='eyebrow'>{eyebrow}</div>}
+                {currRecipe && ratingCount > 0 && (
+                  <div className='hero-rating' aria-label={`Rated ${formatRating(currRecipe.rating?.rateValue, ratingCount)} out of 5 from ${ratingCount} ratings`}>
+                    <StarFilledIcon className='hr-star' aria-hidden='true' />
+                    <span className='hr-val'>
+                      {formatRating(currRecipe.rating?.rateValue, ratingCount)}
+                    </span>
+                    <span className='hr-count'>
+                      · {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
+                    </span>
+                  </div>
+                )}
+                </div>
+              )}
               <h1>
                 {/* Render the skeletons through the whole load so the text is
                     reserved from frame 1; the flash-guard delay only holds them
@@ -401,21 +419,6 @@ const SingleRecipe: FC = () => {
                   capitalize(currRecipe?.title || '')
                 )}
               </h1>
-              {/* Top-of-page rating echo. 2c moved the action-bar rating tile
-                  out for the per-serving price; this re-surfaces it compactly by
-                  the title (the full breakdown still lives in Ratings & Reviews).
-                  Only shown once rated, so an unrated recipe isn't labelled. */}
-              {currRecipe && ratingCount > 0 && (
-                <div className='hero-rating' aria-label={`Rated ${formatRating(currRecipe.rating?.rateValue, ratingCount)} out of 5 from ${ratingCount} ratings`}>
-                  <StarFilledIcon className='hr-star' aria-hidden='true' />
-                  <span className='hr-val'>
-                    {formatRating(currRecipe.rating?.rateValue, ratingCount)}
-                  </span>
-                  <span className='hr-count'>
-                    · {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
-                  </span>
-                </div>
-              )}
               {loading ? (
                 <div className='description'>
                   {['100%', '95%', '100%', '60%'].map((width, i) => (

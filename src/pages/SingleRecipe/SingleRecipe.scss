@@ -121,13 +121,18 @@ $soft-radius: 16px;
       color: s.$secondary-accessible;
     }
     .description { color: s.$secondary-text; line-height: 1.7; font-size: s.$text-md; }
-    // Compact rating echo by the title (see SingleRecipe.tsx). Pulled snug under
-    // the heading rather than treated as its own stacked block.
+    .eyebrow-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
+    }
     .hero-rating {
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
-      margin-top: -0.6rem;
+      // Taller than the label beside it, so this keeps the row the label's height.
+      margin-block: -0.2rem;
       font-size: s.$text-base;
       color: s.$primary-text;
       .hr-star { color: #f5a623; font-size: s.$text-md; }
