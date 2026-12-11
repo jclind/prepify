@@ -1,6 +1,6 @@
 import { AlertCircleIcon, InfoIcon } from 'src/Components/icons'
-import React, { FC, useCallback, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { RecipeType } from 'types'
 import LoadingBar from 'react-top-loading-bar'
 import FormInput from 'src/Components/Form/FormInput'
@@ -82,6 +82,15 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
     closeUnpricedWarning,
   } = useRecipeForm(initialRecipe, startOver)
 
+  // A new recipe starts in the title field. An edit or a resumed draft doesn't.
+  const titleRef = useRef<HTMLInputElement>(null)
+  const [searchParams] = useSearchParams()
+  useEffect(() => {
+    if (isEditMode || searchParams.get('draftId')) return
+    titleRef.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <>
       <Helmet>
@@ -143,6 +152,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                 placeholder='Add a title to your recipe.'
                 val={title}
                 setVal={setTitle}
+                inputRef={titleRef}
                 characterLimit={TITLE_MAX_LENGTH}
                 invalid={!!errors.title}
                 describedBy={errors.title ? 'error-title' : undefined}
