@@ -538,11 +538,13 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
 // / PAID_QUOTA_RECIPE_GLOBAL_DAILY. (editRecipe re-scans the image only when it
 // actually changes, so it charges the separate 'vision' quota in the handler.)
 // Charged after validation and the username check, so a request that fails
-// those is never counted (review fix 1e).
+// those is never counted (review fix 1e). Fails closed on a counter error, since
+// every create runs Vision and OpenAI (D3).
 const RECIPE_CREATE_QUOTA = {
   surface: 'recipe',
   perUserDaily: 50,
   globalDaily: 2000,
+  failClosed: true,
   message: 'Daily recipe-creation limit reached — please try again tomorrow.',
 }
 
