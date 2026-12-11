@@ -13,11 +13,23 @@ import { useEffect, useState } from 'react'
 // This is the default guard for skeleton placeholders (account sub-pages, the
 // recipe grid, Home cards, SingleRecipe, …). Button-busy spinners are left
 // instant on purpose — a busy button should acknowledge the click immediately.
+//
+// The page that replaces the loading shell (index.html) skips the delay: its
+// outline is already on screen, so a blank 220 ms would be the flash.
+let shellShowing = true
+
 export const useDelayedLoading = (
   loading: boolean,
   delayMs = 220
 ): boolean => {
-  const [show, setShow] = useState(false)
+  const [show, setShow] = useState(
+    () => loading && shellShowing && document.getElementById('shell') !== null
+  )
+
+  // Runs once the first page is on screen, so every component on it skips the delay.
+  useEffect(() => {
+    shellShowing = false
+  }, [])
 
   useEffect(() => {
     if (!loading) {

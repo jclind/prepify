@@ -60,6 +60,8 @@ $soft-radius: 16px;
     width: 100%;
     aspect-ratio: 4 / 3;
     min-height: 280px;
+    // On a phone that would hold the photo at 373px wide (280 at 4:3), past the page's edge.
+    @include s.below(820px) { min-height: 0; }
     img, .img-skeleton {
       position: absolute;
       inset: 0;

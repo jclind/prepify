@@ -35,20 +35,66 @@ describe('the loading shell in index.html', () => {
   })
 
   // Without one, Safari shows a blank page until the scripts arrive.
-  it('has an inline SVG', () => {
-    expect(openAt('/recipes').querySelector('#shell svg')).not.toBeNull()
+  it.each(['/recipes', '/about'])('has an inline SVG with a set width on %s', pathname => {
+    document.documentElement.innerHTML = openAt(pathname).documentElement.innerHTML
+    const logo = document.querySelector('#shell svg')!
+    expect(getComputedStyle(logo).width).toMatch(/^\d/)
   })
 
   it.each([
-    ['/', 'home'],
-    ['/recipes', ''],
-    ['/login', 'bare'],
-    ['/signup/', 'bare'],
+    ['/', 'home outlined'],
+    ['/recipes', 'list outlined'],
+    ['/recipes/', 'list outlined'],
+    ['/recipes/6ae801472c7a8b038dffef39', 'recipe outlined'],
+    ['/recipes/a/b', ''],
+    ['/login', 'bare login outlined'],
+    ['/signup/', 'bare signup outlined'],
     ['/forgot-password', 'bare'],
     ['/create-username', 'bare'],
     ['/login-tips', ''],
+    ['/about', ''],
   ])('%s gets the %j look', (pathname, look) => {
     expect(openAt(pathname).getElementById('shell')!.className).toBe(look)
+  })
+
+  it.each([
+    ['/', '.for-home'],
+    ['/recipes', '.for-list'],
+    ['/recipes/abc', '.for-recipe'],
+    ['/login', '.for-login'],
+    ['/signup', '.for-signup'],
+    ['/about', '.shell-spin'],
+    ['/forgot-password', '.shell-spin'],
+  ])('%s shows only %s', (pathname, only) => {
+    document.documentElement.innerHTML = openAt(pathname).documentElement.innerHTML
+    const shown = [...document.querySelectorAll('.shell-page, .shell-spin')].filter(
+      el => getComputedStyle(el).display !== 'none'
+    )
+    expect(shown).toEqual([document.querySelector(only)])
+  })
+
+  it('repeats the cards and fields', () => {
+    const doc = openAt('/recipes')
+    expect(doc.querySelectorAll('.for-list .shell-img')).toHaveLength(8)
+    expect(doc.querySelectorAll('.for-login .shell-field')).toHaveLength(2)
+    expect(doc.querySelectorAll('.for-signup .shell-field')).toHaveLength(3)
+  })
+})
+
+// The outline copies text from these pages. A reworded page has to reword it too.
+describe('the outline\'s words', () => {
+  it.each([
+    ['.for-home .shell-line', 'src/pages/Home/HomeHero/HomeHero.tsx'],
+    ['.for-home .shell-h', 'src/pages/Home/Home.tsx'],
+    ['.for-home .shell-sub', 'src/pages/Home/Home.tsx'],
+    ['.for-list .shell-h', 'src/pages/Recipes/Recipes.tsx'],
+    ['.for-list .shell-sub', 'src/pages/Recipes/Recipes.tsx'],
+    ['.for-recipe .shell-h', 'src/pages/SingleRecipe/SingleRecipe.tsx'],
+    ['.for-login .shell-h', 'src/pages/Login/Login.tsx'],
+    ['.for-signup .shell-h', 'src/pages/Signup/Signup.tsx'],
+  ])('%s matches %s', (selector, file) => {
+    const words = openAt('/').querySelector(selector)!.textContent!
+    expect(read(file).replace(/\s+/g, ' ')).toContain(words)
   })
 })
 

@@ -64,3 +64,34 @@ describe('useDelayedLoading', () => {
     expect(screen.getByTestId('out').textContent).toBe('true')
   })
 })
+
+// The loading shell in index.html outlines the first page, so a delay there would
+// be a blank gap between the outline and the same skeleton.
+describe('useDelayedLoading behind the loading shell', () => {
+  const freshHarness = async () => {
+    vi.resetModules()
+    const { useDelayedLoading: fresh } = await import('src/hooks/useDelayedLoading')
+    return ({ loading }: { loading: boolean }) => <i>{String(fresh(loading))}</i>
+  }
+  const withShell = () => {
+    const shell = document.createElement('div')
+    shell.id = 'shell'
+    document.body.append(shell)
+    return () => shell.remove()
+  }
+
+  it('shows the first page at once, and only the first', async () => {
+    const removeShell = withShell()
+    const Fresh = await freshHarness()
+    const first = render(<><Fresh loading /><Fresh loading /><Fresh loading={false} /></>)
+    expect(first.container.textContent).toBe('truetruefalse')
+    const later = render(<Fresh loading />)
+    expect(later.container.textContent).toBe('false')
+    removeShell()
+  })
+
+  it('keeps the delay where there is no shell', async () => {
+    const Fresh = await freshHarness()
+    expect(render(<Fresh loading />).container.textContent).toBe('false')
+  })
+})
