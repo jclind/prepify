@@ -10,6 +10,9 @@ import { useAuth } from 'src/context/AuthContext'
 import { returnPath } from 'src/util/returnPath'
 
 vi.mock('src/context/AuthContext', () => ({ useAuth: vi.fn() }))
+vi.mock('src/api/auth', () => ({
+  default: { getUsername: vi.fn().mockResolvedValue('jane') },
+}))
 const signedIn = (yes: boolean) =>
   (useAuth as unknown as Mock).mockReturnValue({ user: yes ? { uid: 'u1' } : null })
 
