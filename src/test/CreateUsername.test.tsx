@@ -48,9 +48,13 @@ vi.mock('src/context/AuthContext', () => ({
   }),
 }))
 
-const renderOnboarding = () =>
+const renderOnboarding = (from?: string) =>
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      initialEntries={[
+        { pathname: '/create-username', state: { from: { pathname: from } } },
+      ]}
+    >
       <CreateUsername />
     </MemoryRouter>
   )
@@ -107,6 +111,15 @@ describe('CreateUsername (onboarding)', () => {
     })
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
     expect(toastSuccessMock).toHaveBeenCalled()
+  })
+
+  it('goes on to the page the user was headed for', async () => {
+    renderOnboarding('/recipes/1')
+    await screen.findByText('Finish your profile')
+    fireEvent.click(await pickAvailableUsername())
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/recipes/1', { replace: true })
+    )
   })
 
   it('skips the optional saves when those fields are left blank', async () => {

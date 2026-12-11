@@ -462,13 +462,19 @@ describe('AuthContext: the username step (CR-P7)', () => {
     getUsername.mockResolvedValue(null)
     renderAt('/recipes')
     await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith('/create-username', { replace: true })
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/recipes' }) },
+      })
     )
 
     navigateMock.mockClear()
     fireEvent.click(await screen.findByText('about'))
     await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith('/create-username', { replace: true })
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/about' }) },
+      })
     )
   })
 

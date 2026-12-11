@@ -100,7 +100,10 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState(true)
 
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
+  const locationRef = useRef(location)
+  locationRef.current = location
   // Read through the context, not useQueryClient(), so the provider still works
   // where no QueryClientProvider is mounted (some tests).
   const queryClient = useContext(QueryClientContext)
@@ -177,7 +180,10 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         // Username + optional profile details (display name, bio, location) are
         // collected on the onboarding step. The post-auth redirect also funnels
         // username-less Google sign-ins here, so both paths share one page.
-        navigate('/create-username', { replace: true })
+        navigate('/create-username', {
+          replace: true,
+          state: locationRef.current.state,
+        })
       })
       .catch(err => {
         setLoading(false)
@@ -385,7 +391,11 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
           const username = await AuthAPI.getUsername()
           if (cancelled) return
           if (username) usernameSettledForRef.current = user.uid
-          else navigate('/create-username', { replace: true })
+          else
+            navigate('/create-username', {
+              replace: true,
+              state: { from: locationRef.current },
+            })
           return
         } catch (err) {
           if (cancelled) return
