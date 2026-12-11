@@ -103,6 +103,22 @@ describe('Profile settings — save routing', () => {
     expect(mockUpdateProfileData).toHaveBeenCalled()
   })
 
+  it('saves a new username for an account with no display name', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { displayName: '', photoURL: '', email: 'john@example.com', uid: 'u1' },
+      updateProfileData: mockUpdateProfileData,
+    })
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('johndoe'), {
+      target: { value: 'janedoe' },
+    })
+    fireEvent.click(screen.getByText('Save changes'))
+
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ username: 'janedoe' })
+    )
+  })
+
   it('saves a bio-only change even when the display name is empty', async () => {
     // Identity validation should only gate the account write. An account with no
     // Firebase display name must still be able to edit its bio.
@@ -157,6 +173,40 @@ describe('Profile settings — username availability', () => {
       await screen.findByText(/Usernames are 3.30 characters/)
     ).toBeInTheDocument()
     expect(mockCheckAvailability).not.toHaveBeenCalled()
+  })
+
+  it.each(['jane doe', 'jane!doe', 'jané'])(
+    'flags "%s" without asking the server, which would refuse it',
+    async name => {
+      renderProfile()
+      await screen.findByDisplayValue('johndoe')
+      fireEvent.change(screen.getByLabelText(/Username/), {
+        target: { value: name },
+      })
+
+      expect(
+        await screen.findByText(/letters, numbers, and \. _ -/)
+      ).toBeInTheDocument()
+      await new Promise(r => setTimeout(r, 600))
+      expect(mockCheckAvailability).not.toHaveBeenCalled()
+    }
+  )
+
+  it('lets a username change case only', async () => {
+    // The availability check ignores case, so it would call this one taken.
+    mockCheckAvailability.mockResolvedValue(false)
+    renderProfile()
+    await screen.findByDisplayValue('johndoe')
+    fireEvent.change(screen.getByLabelText(/Username/), {
+      target: { value: 'JohnDoe' },
+    })
+    await new Promise(r => setTimeout(r, 600))
+    expect(screen.queryByText(/already taken/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ username: 'JohnDoe' })
+    )
   })
 
   it('reports an available username after the debounce', async () => {
@@ -329,5 +379,87 @@ describe('Profile settings — save failures', () => {
 
     await waitFor(() => expect(mockUpdateProfileData).toHaveBeenCalled())
     expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  const changeNameUsernameAndBio = async () => {
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('johndoe'), {
+      target: { value: 'janedoe' },
+    })
+    fireEvent.change(screen.getByDisplayValue('John'), { target: { value: 'Jane' } })
+    fireEvent.change(await screen.findByDisplayValue('old bio'), {
+      target: { value: 'new bio' },
+    })
+    fireEvent.click(screen.getByText('Save changes'))
+  }
+
+  it('says which fields saved before the one that failed', async () => {
+    mockUpdateProfileData
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('That name is not allowed.'))
+    await changeNameUsernameAndBio()
+
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'That name is not allowed. Your username was saved.'
+      )
+    )
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('keeps an unsaved bio when the save fails before it', async () => {
+    // Another tab has changed a privacy setting, so a refetch would differ and
+    // put the old bio back.
+    mockUpdateProfileData.mockImplementationOnce(async () => {
+      mockGetProfile.mockResolvedValue({
+        bio: 'old bio',
+        location: 'Portland',
+        isPublic: false,
+      })
+      throw new Error('boom')
+    })
+    await changeNameUsernameAndBio()
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('boom'))
+
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByDisplayValue('new bio')).toBeInTheDocument()
+  })
+
+  it('lists them all when the last one fails', async () => {
+    mockUpdateProfile.mockRejectedValueOnce(new Error('Network Error'))
+    await changeNameUsernameAndBio()
+
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'Network Error. Your username and display name were saved.'
+      )
+    )
+  })
+
+  it('does not upload the photo again when a later field failed', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:photo')
+    mockUpdateProfileData
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('boom'))
+    renderProfile()
+    await screen.findByDisplayValue('old bio')
+    const photo = new File(['x'], 'me.png', { type: 'image/png' })
+    fireEvent.change(document.querySelector('#settings-avatar-input')!, {
+      target: { files: [photo] },
+    })
+    fireEvent.change(screen.getByDisplayValue('John'), { target: { value: 'Jane' } })
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith('boom. Your photo was saved.')
+    )
+
+    mockUpdateProfileData.mockResolvedValue(undefined)
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() => expect(mockUpdateProfileData).toHaveBeenCalledTimes(3))
+    expect(mockUpdateProfileData.mock.calls).toEqual([
+      [{ imgFile: photo }],
+      [{ displayName: 'Jane' }],
+      [{ displayName: 'Jane' }],
+    ])
   })
 })

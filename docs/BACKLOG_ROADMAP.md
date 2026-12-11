@@ -2867,3 +2867,40 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   service ran the release build, and Codex drove the #383 preview against it, 30 of 30 page checks with API
   response shapes matching prod; Jesse ran the signed-in steps on the preview with email login. Left for the
   2026-12-12 rerun: `cross-spawn` and `websocket-driver` in both trees.
+- **2026-12-10** — Merged [#375](https://github.com/jclind/prepify/pull/375) (2d; CR-14, CR-27). A public
+  profile that fails to load says so and offers Try again, instead of claiming the cook doesn't exist; only a 404
+  says "Profile not found". "Load more" retries a failed page instead of skipping its recipes, and a first load
+  offline keeps its skeleton until the browser reconnects. All four new tests failed on the code before it; CI
+  passed on `development` after the merge; Codex review found nothing. Not yet in prod.
+- **2026-12-10** — Merged [#395](https://github.com/jclind/prepify/pull/395) (2e; CR-4). A section label no
+  longer takes a step number, so steps after one count on from the last step. Publishing or saving an edit
+  numbers the steps again, which fixes older drafts and recipes on their next save. Both new tests failed on the
+  code before it, and adding, removing, and dragging steps were checked in Chrome; Codex review found nothing.
+  The dev copy of the 18 live recipes had no wrong numbers. Not yet in prod.
+- **2026-12-10** — Merged seven review fixes. Codex review found nothing in any of them, CI passed on each, and
+  each has a new test that failed on the code before it. Not yet in prod.
+  - [#396](https://github.com/jclind/prepify/pull/396) (2f; CR-7, CR-P3). A slow ingredient lookup can't
+    overwrite a newer edit or bring back a removed row, and an edited ingredient has the same 200-character
+    limit as a new one.
+  - [#397](https://github.com/jclind/prepify/pull/397) (2g; CR-5). The recipe filters come from the URL, so
+    Back, Forward, and refresh keep them, and a search no longer drops them.
+  - [#398](https://github.com/jclind/prepify/pull/398) (2h; CR-8). A review without a rating shows no stars, and
+    the review's own date.
+  - [#399](https://github.com/jclind/prepify/pull/399) (2i; CR-26). A draft that fails to delete says so, and the
+    number on the Drafts tab updates.
+  - [#400](https://github.com/jclind/prepify/pull/400) (2j; CR-31). A suspended account no longer sees the same
+    achievement toast on every visit.
+  - [#401](https://github.com/jclind/prepify/pull/401) (2k; CR-29, CR-30). 1.05 cups reads "1", not "1 1/8", and
+    the servings control goes up to 1000.
+  - [#402](https://github.com/jclind/prepify/pull/402) (2o; DV-20 client). Past the daily ingredient lookup limit,
+    the form says to retry tomorrow.
+- **2026-12-10** — Merged the last three review fixes, which finishes Phase 2 of the fix plan (#362). Codex and
+  Gemini reviewed all three, and each was tested in Chrome with Firebase emulators, the real API, and a local
+  database. Not yet in prod.
+  - [#403](https://github.com/jclind/prepify/pull/403) (2n; CR-P4). A draft that won't load shows an error with
+    Try again instead of an empty form that could save over it. Moving between drafts with Back, Forward, or
+    Resume can't save one over another.
+  - [#404](https://github.com/jclind/prepify/pull/404) (2l; CR-15, CR-P7). Signing in returns to the page you
+    came from, Back works through the sign-in pages, and a new user can't skip choosing a username.
+  - [#405](https://github.com/jclind/prepify/pull/405) (2m; CR-24, CR-P8). A username can change its capitals, a
+    profile save that fails partway says what it saved, and an account with no display name can save its profile.

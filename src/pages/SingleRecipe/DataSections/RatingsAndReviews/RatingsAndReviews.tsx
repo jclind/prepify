@@ -1,5 +1,5 @@
 import React, { FC, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { RatingAggregate, ReviewType } from 'types'
 import { ChevronDownIcon } from 'src/Components/icons'
@@ -35,6 +35,7 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
   rating,
   isOwner = false,
 }) => {
+  const location = useLocation()
   const uid = AuthAPI.getUID()
   const [sort, setSort] = useState<ReviewSort>('new')
 
@@ -96,7 +97,7 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
           <p className='rr-invite-sub'>
             Sign in to rate this recipe or write a review.
           </p>
-          <Link to='/login' className='rr-signin'>
+          <Link to='/login' state={{ from: location }} className='rr-signin'>
             Sign in to rate
           </Link>
         </div>

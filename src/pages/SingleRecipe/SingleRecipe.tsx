@@ -32,6 +32,7 @@ import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatIngredientQuantity } from 'src/util/formatQuantity'
+import { MAX_SERVINGS } from 'src/util/recipeLimits'
 import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
@@ -162,7 +163,7 @@ const SingleRecipe: FC = () => {
     })
   }
   const changeServings = (n: number) => {
-    if (n >= 1 && n < 100) setServingSize(n)
+    if (n >= 1 && n <= MAX_SERVINGS) setServingSize(n)
   }
 
   const eyebrow = currRecipe
@@ -555,6 +556,13 @@ const SingleRecipe: FC = () => {
                       type='tel'
                       className='serv-input'
                       aria-label='Servings'
+                      maxLength={4}
+                      // The pill is sized for two digits.
+                      style={
+                        servDraft.length > 2
+                          ? { width: `calc(${servDraft.length}ch + 6px)` }
+                          : undefined
+                      }
                       value={servDraft}
                       onChange={e => {
                         const raw = e.target.value

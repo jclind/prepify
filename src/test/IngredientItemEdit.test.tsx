@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import IngredientItem from 'src/pages/AddRecipe/Ingredients/IngredientItem'
 import RecipeAPI from 'src/api/recipes'
 import { toast } from 'react-hot-toast'
+import { INGREDIENT_MAX_LENGTH } from 'src/util/recipeLimits'
 import {
   IngredientEnrichTimeoutError,
   withTimeout,
@@ -12,6 +13,7 @@ import {
 vi.mock('src/api/recipes', () => ({
   default: { getIngredientData: vi.fn() },
   INGREDIENT_RATE_LIMIT_CODE: 'RATE_LIMITED',
+  INGREDIENT_DAILY_LIMIT_CODE: 'DAILY_QUOTA_EXCEEDED',
 }))
 vi.mock('src/api/auth', () => ({ default: { getUID: vi.fn().mockReturnValue(null) } }))
 vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -86,6 +88,7 @@ const renderItem = () => {
       errored={false}
       removeIngredient={vi.fn()}
       retryIngredient={vi.fn()}
+      startLookup={() => () => true}
       setIngredients={setIngredients}
     />
   )
@@ -215,12 +218,61 @@ describe('IngredientItem inline edit', () => {
     expect(mockToastError.mock.calls[0][0]).toMatch(/lookup limit/i)
   })
 
+  it('says to come back tomorrow when the edit is past the daily limit', async () => {
+    mockGetIngredientData.mockResolvedValue({
+      ...rateLimited('2 cups flour', 0),
+      error: { message: 'Retry them tomorrow.', code: 'DAILY_QUOTA_EXCEEDED' },
+    })
+    const { container, setItemStatus } = renderItem()
+
+    editTo(container, '2 cups flour')
+
+    await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'error'))
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Retry them tomorrow.', {
+      id: 'DAILY_QUOTA_EXCEEDED',
+    })
+  })
+
   it('does not re-enrich when the edited value is unchanged', async () => {
     const { container, setItemStatus } = renderItem()
     editTo(container, '1 cup milk') // same as original
     await Promise.resolve()
     expect(mockGetIngredientData).not.toHaveBeenCalled()
     expect(setItemStatus).not.toHaveBeenCalled()
+  })
+
+  it('keeps the row as it was when the edit is blank', async () => {
+    const { container, setItemStatus, setIngredients } = renderItem()
+    editTo(container, '   ')
+    await waitFor(() => expect(container.querySelector('.edit-input')).toBeNull())
+    expect(mockGetIngredientData).not.toHaveBeenCalled()
+    expect(setItemStatus).not.toHaveBeenCalled()
+    expect(setIngredients).not.toHaveBeenCalled()
+    expect(container.querySelector('input')).toHaveValue('1 cup milk')
+  })
+
+  it('refuses an edit over the character cap and keeps the editor open', async () => {
+    const { container, setItemStatus } = renderItem()
+    const tooLong = 'a'.repeat(INGREDIENT_MAX_LENGTH + 1)
+    editTo(container, tooLong)
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        `An ingredient cannot exceed ${INGREDIENT_MAX_LENGTH} characters.`
+      )
+    )
+    expect(mockGetIngredientData).not.toHaveBeenCalled()
+    expect(setItemStatus).not.toHaveBeenCalled()
+    expect(container.querySelector('.edit-input')).not.toBeNull()
+    expect(container.querySelector('input')).toHaveValue(tooLong)
+
+    // Fixing it in place submits as usual.
+    mockGetIngredientData.mockResolvedValue(enriched('2 cups flour'))
+    const input = container.querySelector('input') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '2 cups flour' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() =>
+      expect(mockGetIngredientData).toHaveBeenCalledWith('2 cups flour')
+    )
   })
 
   // In-flight re-entry guard (isSubmittingRef): the enrichment await in

@@ -16,6 +16,7 @@ import {
 vi.mock('src/api/recipes', () => ({
   default: { getIngredientData: vi.fn() },
   INGREDIENT_RATE_LIMIT_CODE: 'RATE_LIMITED',
+  INGREDIENT_DAILY_LIMIT_CODE: 'DAILY_QUOTA_EXCEEDED',
 }))
 
 vi.mock('src/api/auth', () => ({
@@ -219,6 +220,50 @@ describe('IngredientsContainer — row removed while its lookup is in flight', (
   })
 })
 
+describe('IngredientsContainer — row edited while its add lookup is in flight', () => {
+  // Adds a row whose lookup hangs, edits it to something else (which looks up
+  // right away), then hands back the first lookup's resolve and reject.
+  const editDuringAddLookup = async () => {
+    const user = userEvent.setup()
+    let resolveAdd!: (v: any) => void
+    let rejectAdd!: (err: unknown) => void
+    mockGetIngredientData
+      .mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          resolveAdd = resolve
+          rejectAdd = reject
+        })
+      )
+      .mockResolvedValueOnce({
+        ...enriched('1 egg'),
+        ingredientData: { totalPriceUSACents: 25, imagePath: '' },
+      })
+
+    render(<Wrapper />)
+    await addIngredient(user, '2 cups flour')
+    await user.click(document.querySelector('.item-btn') as HTMLElement)
+    const input = document.querySelector('.edit-input input') as HTMLInputElement
+    await user.clear(input)
+    await user.type(input, '1 egg{enter}')
+    await waitFor(() => expect(rowPriceText()).toBe('$0.25'))
+    return { resolveAdd, rejectAdd }
+  }
+
+  it('a late result does not overwrite the edit', async () => {
+    const { resolveAdd } = await editDuringAddLookup()
+    await act(async () => resolveAdd(enriched('2 cups flour')))
+    expect(rowPriceText()).toBe('$0.25')
+  })
+
+  it('a late failure does not mark the edited row or toast', async () => {
+    const { rejectAdd } = await editDuringAddLookup()
+    await act(async () => rejectAdd(new IngredientEnrichTimeoutError(12000)))
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(rowPriceText()).toBe('$0.25')
+  })
+})
+
 describe('IngredientsContainer — rate limited (B3)', () => {
   const rateLimitedVariant = (original: string, retryAt: number) => ({
     error: {
@@ -280,6 +325,41 @@ describe('IngredientsContainer — rate limited (B3)', () => {
 
     const retry = await screen.findByLabelText('Retry ingredient lookup')
     expect(retry).not.toBeDisabled()
+  })
+})
+
+describe('IngredientsContainer: past the daily limit', () => {
+  it('says to come back tomorrow, once for all rows, and leaves retry on', async () => {
+    const user = userEvent.setup()
+    const message = 'Ingredient lookups have reached today’s limit.'
+    mockGetIngredientData.mockImplementation(async (original: string) => ({
+      error: { message, code: 'DAILY_QUOTA_EXCEEDED' },
+      parsedIngredient: {
+        ingredient: original,
+        quantity: 1,
+        unit: null,
+        comment: null,
+        originalIngredientString: original,
+      },
+      ingredientData: null,
+      id: 'server-id',
+    }))
+
+    render(<Wrapper />)
+    await addIngredient(user, '1 egg')
+    await addIngredient(user, '1 onion')
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledTimes(2))
+    // The same id, so the second replaces the first on screen.
+    for (const call of mockToastError.mock.calls) {
+      expect(call).toEqual([message, { id: 'DAILY_QUOTA_EXCEEDED' }])
+    }
+    const retries = await screen.findAllByLabelText('Retry ingredient lookup')
+    expect(retries).toHaveLength(2)
+    retries.forEach(retry => {
+      expect(retry).toBeEnabled()
+      expect(retry).toHaveAttribute('title', expect.stringMatching(/tomorrow/))
+    })
   })
 })
 

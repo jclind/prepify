@@ -229,6 +229,21 @@ describe('SingleRecipe page', () => {
     })
   })
 
+  it.each([
+    [99, 'Increase servings', '100'],
+    [250, 'Decrease servings', '249'],
+    [1000, 'Increase servings', '1000'],
+    [1, 'Decrease servings', '1'],
+  ])('from %i servings, "%s" gives %s', async (servings, button, shown) => {
+    mockGetRecipe.mockResolvedValue({ ...baseRecipe, servings })
+    const user = userEvent.setup()
+    renderSingleRecipe()
+    await screen.findByText('Chicken Tacos')
+
+    await user.click(screen.getByRole('button', { name: button }))
+    expect(screen.getByRole('textbox', { name: 'Servings' })).toHaveValue(shown)
+  })
+
   it('shows the new recipe\'s ingredients after navigating between recipes with equal servings', async () => {
     // The scaled list used to live in state and only recompute when the serving
     // count changed. Two recipes with the same servings left the first recipe's

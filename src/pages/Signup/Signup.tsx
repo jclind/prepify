@@ -1,7 +1,8 @@
 import { EmailIcon, GoogleColorIcon, LockIcon } from 'src/Components/icons'
 import React, { ChangeEvent, FC, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from 'src/context/AuthContext'
+import { returnPath } from 'src/util/returnPath'
 import { TailSpin } from 'react-loader-spinner'
 import { Helmet } from 'react-helmet-async'
 
@@ -19,6 +20,7 @@ const Signup: FC = () => {
   const [loading, setLoading] = useState(false)
 
   const authRes = useAuth()
+  const location = useLocation()
 
   const handleEmailAndPasswordFormSubmit = (
     e: ChangeEvent<HTMLFormElement>
@@ -37,7 +39,7 @@ const Signup: FC = () => {
   }
 
   return authRes?.user ? (
-    <Navigate to='/' />
+    <Navigate to={returnPath(location.state)} replace />
   ) : (
     <>
       <Helmet>
@@ -124,7 +126,12 @@ const Signup: FC = () => {
           </button>
           <p className='switch-prompt'>
             Already have an account?{' '}
-            <Link to='/login' className='prompt-btn'>
+            <Link
+              to='/login'
+              replace
+              state={location.state}
+              className='prompt-btn'
+            >
               Log in
             </Link>
           </p>

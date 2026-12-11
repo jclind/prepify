@@ -1,5 +1,5 @@
 import { ChevronDownIcon, SearchOffIcon, SlidersIcon } from 'src/Components/icons'
-import React, { FC, useCallback, useEffect, useRef, useState } from 'react'
+import React, { FC, useCallback, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
@@ -38,34 +38,23 @@ const dietLabelOf = (value: string) =>
 const Recipes: FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
+  // The URL is the only copy of the search and filters, so Back, Forward, and a
+  // shared link always match what's on screen.
   const urlParams = new URLSearchParams(location.search)
+  const listParam = (name: string) =>
+    urlParams.get(name)?.split(',').filter(Boolean) ?? []
   const query = urlParams.get('q')?.trim() ?? ''
+  const sort = urlParams.get('order') || 'popular'
+  const diets = listParam('dietTags')
+  const cuisine = urlParams.get('cuisine') ?? ''
+  const meals = listParam('mealTypes')
 
-  const [sort, setSort] = useState('popular')
-  const [diets, setDiets] = useState<string[]>([])
-  const [cuisine, setCuisine] = useState('')
-  const [meals, setMeals] = useState<string[]>([])
-  // Gate the query until the initial URL params have been read into state, so
-  // we don't fire a default fetch and then immediately refetch with filters.
-  const [filtersLoading, setFiltersLoading] = useState(true)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerPanelRef = useRef<HTMLDivElement>(null)
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   useModalFocus(drawerOpen, drawerPanelRef, closeDrawer)
 
-  // Hydrate filter state from the URL once on mount.
-  useEffect(() => {
-    const params = new URLSearchParams(location.search)
-    setSort(params.get('order') || 'popular')
-    setDiets(params.get('dietTags')?.split(',').filter(Boolean) ?? [])
-    setCuisine(params.get('cuisine') ?? '')
-    setMeals(params.get('mealTypes')?.split(',').filter(Boolean) ?? [])
-    setFiltersLoading(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Reflect filter state back into the URL (shareable + bookmarkable).
-  const syncUrl = (next: {
+  const setFilters = (next: {
     sort?: string
     diets?: string[]
     cuisine?: string
@@ -80,54 +69,20 @@ const Recipes: FC = () => {
     d.length ? params.set('dietTags', d.join(',')) : params.delete('dietTags')
     c ? params.set('cuisine', c) : params.delete('cuisine')
     m.length ? params.set('mealTypes', m.join(',')) : params.delete('mealTypes')
-    navigate(`${RECIPES_PATH}?${params.toString()}`)
+    navigate({ pathname: RECIPES_PATH, search: params.toString() })
   }
 
-  const changeSort = (value: string) => {
-    setSort(value)
-    syncUrl({ sort: value })
-  }
-  const toggleDiet = (value: string) => {
-    const next = diets.includes(value)
-      ? diets.filter(d => d !== value)
-      : [...diets, value]
-    setDiets(next)
-    syncUrl({ diets: next })
-  }
-  const changeCuisine = (value: string) => {
-    const next = cuisine === value ? '' : value
-    setCuisine(next)
-    syncUrl({ cuisine: next })
-  }
-  const toggleMeal = (value: string) => {
-    const next = meals.includes(value)
-      ? meals.filter(m => m !== value)
-      : [...meals, value]
-    setMeals(next)
-    syncUrl({ meals: next })
-  }
-  // Reset just the filter selections (diets/cuisine/meals). Shared by the in-list
-  // "Clear filters" button (which re-syncs the URL, preserving the search term)
-  // and the empty-state "Browse all" reset (which drops the search term too), so
-  // the two affordances can't drift on which filters they clear.
-  const resetFilters = () => {
-    setDiets([])
-    setCuisine('')
-    setMeals([])
-  }
-  const clearFilters = () => {
-    resetFilters()
-    syncUrl({ diets: [], cuisine: '', meals: [] })
-  }
-  // Full reset escape-hatch for the empty state: drop the search term AND every
-  // filter, landing on the unfiltered catalog. `syncUrl`/`clearFilters` both
-  // preserve `q`, so navigating to a bare RECIPES_PATH (no query string) is what
-  // additionally clears the search term.
-  const browseAll = () => {
-    setSort('popular')
-    resetFilters()
-    navigate(RECIPES_PATH)
-  }
+  const toggled = (list: string[], value: string) =>
+    list.includes(value) ? list.filter(v => v !== value) : [...list, value]
+  const changeSort = (value: string) => setFilters({ sort: value })
+  const toggleDiet = (value: string) => setFilters({ diets: toggled(diets, value) })
+  const changeCuisine = (value: string) =>
+    setFilters({ cuisine: cuisine === value ? '' : value })
+  const toggleMeal = (value: string) => setFilters({ meals: toggled(meals, value) })
+  // Keeps the search term and the sort.
+  const clearFilters = () => setFilters({ diets: [], cuisine: '', meals: [] })
+  // The empty state's way out: drops the search term and the sort too.
+  const browseAll = () => navigate(RECIPES_PATH)
 
   const recipesKey = ['recipes', { sort, diets, cuisine, search: query, meals }] as const
   const recipesQuery = useInfiniteQuery({
@@ -156,7 +111,6 @@ const Recipes: FC = () => {
         ? allPages.length
         : undefined
     },
-    enabled: !filtersLoading,
     retry: false,
   })
   const { data, isFetching, error, fetchNextPage, hasNextPage } = recipesQuery
