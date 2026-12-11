@@ -23,6 +23,12 @@ export const closestFraction = (num: number): string => {
     return wholeNum.toString()
   }
 
+  // The same in the other direction: 1.05 is 1, not 1 1/8. A bare 0.05 stays
+  // 1/8, since 0 would drop the ingredient.
+  if (wholeNum > 0 && decimal < 1 / 16) {
+    return wholeNum.toString()
+  }
+
   const closest = fractions.reduce((prev, curr) => {
     const currValue = curr.num / curr.den
     const prevValue = prev.num / prev.den

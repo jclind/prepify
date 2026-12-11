@@ -12,5 +12,7 @@ export const TITLE_MAX_LENGTH = 50
 export const DESCRIPTION_MAX_LENGTH = 2000
 export const INSTRUCTION_MAX_LENGTH = 1000
 export const INGREDIENT_MAX_LENGTH = 200
+// What the recipe page scales up to. The form's own input stops at 99.
+export const MAX_SERVINGS = 1000
 export const MAX_INGREDIENTS = 50
 export const MAX_INSTRUCTIONS = 50

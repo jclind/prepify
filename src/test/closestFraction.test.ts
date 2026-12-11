@@ -44,6 +44,16 @@ describe('closestFraction', () => {
     expect(closestFraction(0.1)).toBe('1/8')
   })
 
+  it('rounds down to the whole number when little is left over', () => {
+    expect(closestFraction(1.03)).toBe('1')
+    expect(closestFraction(1.05)).toBe('1')
+    expect(closestFraction(2.04)).toBe('2')
+    // From 1/16 up, 1/8 is at least as close.
+    expect(closestFraction(1.0625)).toBe('1 1/8')
+    // Nothing to round down to, and "0" would drop the ingredient.
+    expect(closestFraction(0.05)).toBe('1/8')
+  })
+
   it('rounds up to the next whole number past 7/8 instead of snapping down', () => {
     // Regression (BUG_HUNT I2): decimals in [0.9375, 1) used to render "7/8".
     expect(closestFraction(0.95)).toBe('1')
