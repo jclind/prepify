@@ -2,6 +2,8 @@ import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError, type AxiosResponse } from 'axios'
+import { toast } from 'react-hot-toast'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
@@ -85,6 +87,8 @@ vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
 vi.mock('src/pages/AddRecipe/TimeInput/TimeInput', () => ({
   default: () => null,
 }))
+
+const toastError = toast.error as ReturnType<typeof vi.fn>
 
 const mockedDraftAPI = DraftAPI as unknown as {
   createDraft: ReturnType<typeof vi.fn>
@@ -347,6 +351,53 @@ describe('Drafts tab', () => {
     await waitFor(() =>
       expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('d1')
     )
+  })
+
+  describe('deleting a draft', () => {
+    const httpError = (status?: number) =>
+      new AxiosError(
+        'failed',
+        undefined,
+        undefined,
+        {},
+        status ? ({ status, data: {} } as AxiosResponse) : undefined
+      )
+
+    const deleteOne = async () => {
+      mockedDraftAPI.listDrafts.mockResolvedValue([makeDraft({ _id: 'd1', title: 'Pasta Bake' })])
+      const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+      const user = userEvent.setup()
+      renderAt(<Drafts />)
+      await user.click(await screen.findByLabelText('Delete draft'))
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['account-counts'] })
+      )
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['drafts'] })
+    }
+
+    it('refreshes the list and the number on the tab', async () => {
+      await deleteOne()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it('says so when it fails, and lets the user try again', async () => {
+      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError(500))
+      await deleteOne()
+      expect(toastError).toHaveBeenCalledWith('Could not delete the draft. Please try again.')
+      expect(screen.getByLabelText('Delete draft')).toBeEnabled()
+    })
+
+    it('stays quiet when the draft was already gone', async () => {
+      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError(404))
+      await deleteOne()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it('leaves an unreachable API to the message it already gets', async () => {
+      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError())
+      await deleteOne()
+      expect(toastError).not.toHaveBeenCalled()
+    })
   })
 
   it('falls back to "Untitled draft" when a draft has no title', async () => {
