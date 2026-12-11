@@ -2877,3 +2877,20 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   numbers the steps again, which fixes older drafts and recipes on their next save. Both new tests failed on the
   code before it, and adding, removing, and dragging steps were checked in Chrome; Codex review found nothing.
   The dev copy of the 18 live recipes had no wrong numbers. Not yet in prod.
+- **2026-12-10** — Merged seven review fixes. Codex review found nothing in any of them, CI passed on each, and
+  each has a new test that failed on the code before it. Not yet in prod.
+  - [#396](https://github.com/jclind/prepify/pull/396) (2f; CR-7, CR-P3). A slow ingredient lookup can't
+    overwrite a newer edit or bring back a removed row, and an edited ingredient has the same 200-character
+    limit as a new one.
+  - [#397](https://github.com/jclind/prepify/pull/397) (2g; CR-5). The recipe filters come from the URL, so
+    Back, Forward, and refresh keep them, and a search no longer drops them.
+  - [#398](https://github.com/jclind/prepify/pull/398) (2h; CR-8). A review without a rating shows no stars, and
+    the review's own date.
+  - [#399](https://github.com/jclind/prepify/pull/399) (2i; CR-26). A draft that fails to delete says so, and the
+    number on the Drafts tab updates.
+  - [#400](https://github.com/jclind/prepify/pull/400) (2j; CR-31). A suspended account no longer sees the same
+    achievement toast on every visit.
+  - [#401](https://github.com/jclind/prepify/pull/401) (2k; CR-29, CR-30). 1.05 cups reads "1", not "1 1/8", and
+    the servings control goes up to 1000.
+  - [#402](https://github.com/jclind/prepify/pull/402) (2o; DV-20 client). Past the daily ingredient lookup limit,
+    the form says to retry tomorrow.
