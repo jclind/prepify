@@ -226,10 +226,14 @@ const ProfileSection: FC = () => {
           err.code === 'auth/email-already-in-use'
             ? EMAIL_IN_USE
             : getApiErrorMessage(err, GENERIC_ERROR)
+        const list =
+          saved.length > 2
+            ? `${saved.slice(0, -1).join(', ')}, and ${saved[saved.length - 1]}`
+            : saved.join(' and ')
         toast.error(
           saved.length === 0
             ? reason
-            : `${reason.replace(/\.$/, '')}. Your ${new Intl.ListFormat('en').format(saved)} ${
+            : `${reason.replace(/\.$/, '')}. Your ${list} ${
                 saved.length === 1 ? 'was' : 'were'
               } saved.`
         )
