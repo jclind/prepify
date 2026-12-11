@@ -2918,3 +2918,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   backfill (`server/scripts/backfillPublicIdentity.js`).
   - [#417](https://github.com/jclind/prepify/pull/417). Public names and photos go through moderation.
   - [#419](https://github.com/jclind/prepify/pull/419). New accounts' names and photos do too.
+- **2026-12-11** — Merged [#420](https://github.com/jclind/prepify/pull/420): slow first visits show an outline of the
+  page instead of a spinner, the font comes from this site, and pages no longer shift as they load. It also fixes the
+  phone photo overflow filed with 1.2.12. Not yet in prod.
