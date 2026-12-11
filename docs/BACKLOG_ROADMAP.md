@@ -2867,3 +2867,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   service ran the release build, and Codex drove the #383 preview against it, 30 of 30 page checks with API
   response shapes matching prod; Jesse ran the signed-in steps on the preview with email login. Left for the
   2026-12-12 rerun: `cross-spawn` and `websocket-driver` in both trees.
+- **2026-12-10** — Merged [#375](https://github.com/jclind/prepify/pull/375) (2d; CR-14, CR-27). A public
+  profile that fails to load says so and offers Try again, instead of claiming the cook doesn't exist; only a 404
+  says "Profile not found". "Load more" retries a failed page instead of skipping its recipes, and a first load
+  offline keeps its skeleton until the browser reconnects. All four new tests failed on the code before it; CI
+  passed on `development` after the merge; Codex review found nothing. Not yet in prod.
