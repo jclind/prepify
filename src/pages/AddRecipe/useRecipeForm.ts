@@ -22,6 +22,7 @@ import {
 } from 'types'
 import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin } from 'src/util/minToHrMin'
+import { numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
@@ -580,7 +581,9 @@ export function useRecipeForm(initialRecipe?: RecipeType) {
       freezerLife,
       description,
       ingredients,
-      instructions,
+      // Recipes and drafts saved before labels stopped taking a number carry
+      // wrong step numbers, so number them again on every save.
+      instructions: numberSteps(instructions),
       cuisine,
       mealTypes,
       nutritionLabels,

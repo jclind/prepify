@@ -177,14 +177,29 @@ vi.mock('src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContain
 
 vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
   default: ({ setInstructions }: any) => (
-    <button
-      data-testid='add-instruction'
-      onClick={() =>
-        setInstructions([{ id: 'instr-1', content: 'Mix well', index: 1 }])
-      }
-    >
-      Add Instruction
-    </button>
+    <>
+      <button
+        data-testid='add-instruction'
+        onClick={() =>
+          setInstructions([{ id: 'instr-1', content: 'Mix well', index: 1 }])
+        }
+      >
+        Add Instruction
+      </button>
+      {/* What the form saved while a section label still took a step number. */}
+      <button
+        data-testid='add-misnumbered-instructions'
+        onClick={() =>
+          setInstructions([
+            { id: 'lbl-1', label: 'For the sauce' },
+            { id: 'instr-1', content: 'Melt the butter', index: 2 },
+            { id: 'instr-2', content: 'Stir in the flour', index: 3 },
+          ])
+        }
+      >
+        Add Misnumbered Instructions
+      </button>
+    </>
   ),
 }))
 
@@ -437,6 +452,22 @@ describe('AddRecipe form', () => {
     // '4'. (The toEqual above already distinguishes them; assert the type too so
     // the coercion boundary is explicit.)
     expect(typeof payload.servings).toBe('number')
+  })
+
+  it('numbers the steps again on submit, skipping section labels', async () => {
+    const user = userEvent.setup()
+    mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
+    renderAddRecipe()
+    await fillAllFields(user)
+    await user.click(screen.getByTestId('add-misnumbered-instructions'))
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
+
+    expect(mockAddRecipe.mock.calls[0][0].instructions).toEqual([
+      { id: 'lbl-1', label: 'For the sauce' },
+      { id: 'instr-1', content: 'Melt the butter', index: 1 },
+      { id: 'instr-2', content: 'Stir in the flour', index: 2 },
+    ])
   })
 
   it('navigates to the new recipe page after a successful submission', async () => {
