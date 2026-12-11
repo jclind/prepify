@@ -13,6 +13,11 @@
   // background: red;
   overflow: hidden;
 }
+// The loading shell in index.html covers the page until React fills #root. The
+// rule is here so it also waits for this stylesheet: Safari runs the app first.
+#root:not(:empty) ~ #shell {
+  display: none;
+}
 html {
   overflow: hidden;
 }

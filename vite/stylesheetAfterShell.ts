@@ -2,8 +2,8 @@ import type { Plugin } from 'vite'
 
 // Vite puts the built stylesheet in <head>, where the browser paints nothing
 // until it arrives. At the end of <body> it only holds back what comes after it,
-// so the loading shell in index.html shows first. The app's script still waits
-// for it, so a page never shows unstyled.
+// so the loading shell in index.html shows first, and covers the page until the
+// stylesheet is in.
 export const moveStylesheets = (html: string): string => {
   const links: string[] = []
   const rest = html.replace(/\s*<link\s[^>]*rel="stylesheet"[^>]*>/g, link => {

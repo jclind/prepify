@@ -4,7 +4,10 @@ import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { moveStylesheets } from '../../vite/stylesheetAfterShell'
 
-const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8')
+const read = (file: string) =>
+  fs.readFileSync(path.resolve(process.cwd(), file), 'utf-8')
+const html = read('index.html')
+const hideRule = read('src/index.scss').match(/^#root:not[^}]*}/m)?.[0] ?? ''
 
 // index.html with its inline script run, as if opened at `pathname`.
 const openAt = (pathname: string) => {
@@ -15,15 +18,20 @@ const openAt = (pathname: string) => {
 }
 
 describe('the loading shell in index.html', () => {
-  it('shows until React puts something in #root', () => {
+  it('shows until the stylesheet is in and React puts something in #root', () => {
     document.documentElement.innerHTML = openAt('/recipes').documentElement.innerHTML
     const root = document.getElementById('root')!
     const shell = document.getElementById('shell')!
     expect(root.childNodes).toHaveLength(0)
-    expect(getComputedStyle(shell).display).not.toBe('none')
+    root.append('the app')
+    expect(getComputedStyle(shell).display).toBe('block')
 
-    root.append(document.createElement('div'))
+    const stylesheet = document.createElement('style')
+    stylesheet.textContent = hideRule
+    document.head.append(stylesheet)
     expect(getComputedStyle(shell).display).toBe('none')
+    root.replaceChildren()
+    expect(getComputedStyle(shell).display).toBe('block')
   })
 
   it.each([

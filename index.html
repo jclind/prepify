@@ -79,13 +79,13 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <!--
-      The loading shell: what a visitor sees until React fills #root. It copies
-      the site's header, so keep it in step with Navbar.scss and helpers.scss.
+      The loading shell: what a visitor sees until React fills #root and the
+      stylesheet is in (src/index.scss hides it). It copies the site's header, so keep it in step with Navbar.scss and helpers.scss.
       Home has its banner instead of a header bar (HomeHero.scss), and the
       sign-in pages have only their backdrop (FormStyles.scss).
     -->
     <style>
-      #root:not(:empty) ~ #shell, #shell.bare .shell-bar { display: none; }
+      #shell.bare .shell-bar { display: none; }
       #shell { position: fixed; inset: 0; background: #f5f5f5; }
       .shell-bar { display: flex; height: 100px; }
       .shell-logo { width: 90%; max-width: 1400px; margin: auto; color: #ff5722; font: italic 700 30px Montserrat, sans-serif; letter-spacing: 0.05em; }
