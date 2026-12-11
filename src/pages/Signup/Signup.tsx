@@ -1,8 +1,8 @@
 import { EmailIcon, GoogleColorIcon, LockIcon } from 'src/Components/icons'
 import React, { ChangeEvent, FC, useState } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from 'src/context/AuthContext'
-import { returnPath } from 'src/util/returnPath'
+import SignedInRedirect from 'src/Components/SignedInRedirect/SignedInRedirect'
 import { TailSpin } from 'react-loader-spinner'
 import { Helmet } from 'react-helmet-async'
 
@@ -39,7 +39,7 @@ const Signup: FC = () => {
   }
 
   return authRes?.user ? (
-    <Navigate to={returnPath(location.state)} replace />
+    <SignedInRedirect />
   ) : (
     <>
       <Helmet>
