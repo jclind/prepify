@@ -103,6 +103,22 @@ describe('Profile settings — save routing', () => {
     expect(mockUpdateProfileData).toHaveBeenCalled()
   })
 
+  it('saves a new username for an account with no display name', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { displayName: '', photoURL: '', email: 'john@example.com', uid: 'u1' },
+      updateProfileData: mockUpdateProfileData,
+    })
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('johndoe'), {
+      target: { value: 'janedoe' },
+    })
+    fireEvent.click(screen.getByText('Save changes'))
+
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ username: 'janedoe' })
+    )
+  })
+
   it('saves a bio-only change even when the display name is empty', async () => {
     // Identity validation should only gate the account write. An account with no
     // Firebase display name must still be able to edit its bio.
@@ -389,6 +405,24 @@ describe('Profile settings — save failures', () => {
       )
     )
     expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('keeps an unsaved bio when the save fails before it', async () => {
+    // Another tab has changed a privacy setting, so a refetch would differ and
+    // put the old bio back.
+    mockUpdateProfileData.mockImplementationOnce(async () => {
+      mockGetProfile.mockResolvedValue({
+        bio: 'old bio',
+        location: 'Portland',
+        isPublic: false,
+      })
+      throw new Error('boom')
+    })
+    await changeNameUsernameAndBio()
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('boom'))
+
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByDisplayValue('new bio')).toBeInTheDocument()
   })
 
   it('lists them all when the last one fails', async () => {

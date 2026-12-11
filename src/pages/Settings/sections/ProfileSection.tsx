@@ -186,7 +186,8 @@ const ProfileSection: FC = () => {
     // written. A bio/location-only edit routes through updateProfile alone, so an
     // empty display name (which it never touches) shouldn't block it.
     if (accountFieldsChanged) {
-      if (!displayName) return toast.error('Display name is required.')
+      if (displayNameChanged && !displayName)
+        return toast.error('Display name is required.')
       if (!username) return toast.error('Username is required.')
       if (usernameError) return toast.error(usernameError)
     }
@@ -214,6 +215,7 @@ const ProfileSection: FC = () => {
       }
       if (profileChanged) {
         await AuthAPI.updateProfile({ bio, location })
+        queryClient.invalidateQueries({ queryKey: ['profile', uid] })
       }
     }
 
@@ -240,9 +242,6 @@ const ProfileSection: FC = () => {
       })
       .finally(() => {
         queryClient.invalidateQueries({ queryKey: ['username', uid] })
-        if (profileChanged) {
-          queryClient.invalidateQueries({ queryKey: ['profile', uid] })
-        }
         setSaving(false)
       })
   }
