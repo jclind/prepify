@@ -178,7 +178,7 @@ part, which an earlier thumb-only skeleton left unreserved.
 
 > **Match the row's tallest part, inside the real element.** The fix for both
 > `SingleReview` and the PublicProfile header was the same: render each skeleton bar
-> *inside* the real wrapper (`.sr-title`, `.sr-text`, `.pp-handle`, `b`/`span`) so it
+> *inside* the real wrapper (`.sr-title`, `.sr-text`, `.pp-title`, `b`/`span`) so it
 > inherits that element's font-size/line-height — the line-box that actually sets the
 > row height. A free-floating bar with a fixed pixel height reserves a different line
 > than the real text and the content below it jumps on load. Where a row's height is

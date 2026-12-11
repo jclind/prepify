@@ -16,7 +16,7 @@ describe('Report a user', () => {
 
     // The kebab is visible even when logged out, so visitors know reporting
     // exists. Open it, then click "Report user".
-    cy.get('.pp-handle-row .report-menu-trigger', { timeout: 5000 })
+    cy.get('.pp-title-row .report-menu-trigger', { timeout: 5000 })
       .should('be.visible')
       .click()
     cy.contains('.report-menu-item', /report user/i).click()
@@ -51,7 +51,7 @@ describe('Report a user', () => {
     cy.visit('/u/baduser')
     cy.wait('@getProfile')
 
-    cy.get('.pp-handle-row .report-menu-trigger', { timeout: 5000 })
+    cy.get('.pp-title-row .report-menu-trigger', { timeout: 5000 })
       .should('be.visible')
       .click()
     cy.contains('.report-menu-item', /report user/i).click()
