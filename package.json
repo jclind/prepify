@@ -6,6 +6,7 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
+    "@fontsource-variable/montserrat": "^5.3.1",
     "@formspree/react": "^3.0.0",
     "@hello-pangea/dnd": "^18.0.1",
     "@jclind/ingredient-parser": "2.5.0",
