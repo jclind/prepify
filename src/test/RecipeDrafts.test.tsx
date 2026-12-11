@@ -122,6 +122,9 @@ const renderAt = (ui: React.ReactNode, initialEntry = '/add-recipe') => {
   )
 }
 
+const titleField = () =>
+  screen.getByPlaceholderText('Add a title to your recipe.')
+
 beforeAll(() => {
   HTMLElement.prototype.scrollTo = vi.fn() as any
 })
@@ -269,14 +272,78 @@ describe('AddRecipe draft autosave', () => {
     await screen.findByText('Couldn’t load your draft')
 
     await user.click(screen.getByText('leave'))
-    const title = screen.getByPlaceholderText('Add a title to your recipe.')
-    await waitFor(() => expect(title).toBeVisible())
-    await user.type(title, 'Soup')
+    await waitFor(() => expect(titleField()).toBeVisible())
+    await user.type(titleField(), 'Soup')
     await waitFor(
       () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
       { timeout: 3000 }
     )
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
+  })
+
+  describe('moving between drafts without leaving the page', () => {
+    const fail = { isAxiosError: true, response: { status: 500 } }
+    const Harness: React.FC = () => {
+      const [, setSearchParams] = useSearchParams()
+      return (
+        <>
+          <button onClick={() => setSearchParams({})}>new recipe</button>
+          <button onClick={() => setSearchParams({ draftId: 'old' })}>old</button>
+          <button onClick={() => setSearchParams({ draftId: 'new' })}>new</button>
+          <AddRecipe />
+        </>
+      )
+    }
+
+    it("never saves one draft's text over another", async () => {
+      mockedDraftAPI.getDraft.mockRejectedValueOnce(fail)
+      mockedDraftAPI.createDraft.mockResolvedValue(makeDraft({ _id: 'new' }))
+      const user = userEvent.setup()
+      renderAt(<Harness />, '/add-recipe?draftId=old')
+      await screen.findByText('Couldn’t load your draft')
+      await user.click(screen.getByText('new recipe'))
+      await user.type(titleField(), 'New')
+      await screen.findByText('Draft saved', undefined, { timeout: 3000 })
+
+      // Back to the old draft, which loads this time.
+      mockedDraftAPI.getDraft.mockResolvedValue(
+        makeDraft({ _id: 'old', title: 'Old' })
+      )
+      await user.click(screen.getByText('old'))
+      await waitFor(() => expect(titleField()).toHaveValue('Old'))
+
+      // And forward again to the new one, where saving still works.
+      mockedDraftAPI.getDraft.mockResolvedValue(
+        makeDraft({ _id: 'new', title: 'New' })
+      )
+      await user.click(screen.getByText('new'))
+      await waitFor(() => expect(titleField()).toHaveValue('New'))
+      await user.type(titleField(), 'er')
+      await waitFor(
+        () =>
+          expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
+            'new',
+            expect.objectContaining({ title: 'Newer' }),
+            expect.anything()
+          ),
+        { timeout: 3000 }
+      )
+      expect(
+        mockedDraftAPI.updateDraft.mock.calls.filter(([id]) => id === 'old')
+      ).toEqual([])
+    })
+
+    it('saves a new recipe started while a draft was still loading', async () => {
+      mockedDraftAPI.getDraft.mockReturnValue(new Promise(() => {}))
+      const user = userEvent.setup()
+      renderAt(<Harness />, '/add-recipe?draftId=old')
+      await user.click(screen.getByText('new recipe'))
+      await user.type(titleField(), 'Soup')
+      await waitFor(
+        () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
+        { timeout: 3000 }
+      )
+    })
   })
 
   it('on a 404 load error clears the draftId and lets a fresh draft start (finding #3)', async () => {

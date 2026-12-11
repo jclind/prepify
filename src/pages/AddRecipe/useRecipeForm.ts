@@ -158,7 +158,11 @@ const PRISTINE_FORM = initFormState()
 // When `initialRecipe` is supplied the form runs in edit mode: every field is
 // pre-populated from the existing recipe and submitting updates it (preserving
 // ratings/saves) instead of creating a new one.
-export function useRecipeForm(initialRecipe?: RecipeType) {
+// `startOver` swaps this form for a new one (see the draft-loading effect).
+export function useRecipeForm(
+  initialRecipe?: RecipeType,
+  startOver?: () => void
+) {
   const isEditMode = !!initialRecipe
 
   const [state, dispatch] = useReducer(
@@ -302,21 +306,23 @@ export function useRecipeForm(initialRecipe?: RecipeType) {
     setHydrationRetry(n => n + 1)
   }
 
-  // Load the draft named in the URL whenever it points at one we haven't loaded
-  // yet. Runs on mount for `?draftId=…`, and again when the resume banner
-  // navigates to a draft while this page is already mounted — same route, so no
-  // remount happens on its own and a mount-only effect would never re-fire.
+  // Load the draft named in the URL. The resume banner and Back change it on the
+  // same route, with no remount. If it now names another draft, or this form's
+  // own never loaded, start over: what's on screen would be saved over the wrong
+  // draft, or not at all.
+  const firstUrlDraftId = useRef(urlDraftId)
   useEffect(() => {
-    if (isEditMode || !urlDraftId || ownedDraftsRef.current.has(urlDraftId)) {
-      // Left a draft that wouldn't load, say with the Add Recipe link. Let go of
-      // it, so this form saves as a new draft and not over that one.
-      if (!urlDraftId && failedDraft) {
-        setFailedDraft(null)
-        setDraftId(null)
-        setHydrated(true)
-      }
+    if (isEditMode) return
+    const owned = !!urlDraftId && ownedDraftsRef.current.has(urlDraftId)
+    if (
+      urlDraftId !== firstUrlDraftId.current &&
+      !owned &&
+      (urlDraftId || !hydrated)
+    ) {
+      startOver?.()
       return
     }
+    if (!urlDraftId || owned) return
     let cancelled = false
     setHydrated(false)
     DraftAPI.getDraft(urlDraftId)

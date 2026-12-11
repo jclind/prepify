@@ -1,5 +1,5 @@
 import { AlertCircleIcon, InfoIcon } from 'src/Components/icons'
-import React, { FC } from 'react'
+import React, { FC, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RecipeType } from 'types'
 import LoadingBar from 'react-top-loading-bar'
@@ -32,7 +32,10 @@ import UnpricedIngredientsModal from 'src/pages/AddRecipe/UnpricedIngredientsMod
 // is the presentation layer.
 type AddRecipeProps = { initialRecipe?: RecipeType }
 
-const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
+const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
+  initialRecipe,
+  startOver,
+}) => {
   const navigate = useNavigate()
   const {
     isEditMode,
@@ -77,7 +80,7 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,
-  } = useRecipeForm(initialRecipe)
+  } = useRecipeForm(initialRecipe, startOver)
 
   return (
     <>
@@ -301,6 +304,18 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
         />
       </div>
     </>
+  )
+}
+
+const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
+  const [formKey, setFormKey] = useState(0)
+  const startOver = useCallback(() => setFormKey(n => n + 1), [])
+  return (
+    <RecipeForm
+      key={formKey}
+      initialRecipe={initialRecipe}
+      startOver={startOver}
+    />
   )
 }
 
