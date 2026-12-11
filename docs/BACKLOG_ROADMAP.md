@@ -2911,3 +2911,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Filed, not fixed: on the account page, Edit profile is 34px tall beside two 38px icon buttons.
 - **2026-12-10** — Released 1.2.11 through [#414](https://github.com/jclind/prepify/pull/414) (`1457900`): the loading
   screen, #412. Jesse's check of 1.2.10 passed.
+- **2026-12-10** — Released 1.2.12 through [#418](https://github.com/jclind/prepify/pull/418) (`46c38f2`): the loading
+  screen now shows in Safari, #415. Jesse's check of the 1.2.11 loading screen passed.
+  Filed, not fixed: on a phone, the recipe page's top photo runs past the right margin of the cards below it.
