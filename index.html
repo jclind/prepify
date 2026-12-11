@@ -89,7 +89,7 @@
       #shell { position: fixed; inset: 0; background: #f5f5f5; }
       .shell-bar { display: flex; height: 100px; }
       .shell-logo { width: 90%; max-width: 1400px; margin: auto; color: #ff5722; font: italic 700 30px Montserrat, sans-serif; letter-spacing: 0.05em; }
-      .shell-spin { position: absolute; top: 30vh; left: 50%; width: 34px; height: 34px; margin: -20px; border: 3px solid #303841; border-top-color: transparent; border-radius: 50%; animation: shell-spin 1s linear infinite, shell-in 0.2s 0.3s backwards; }
+      .shell-spin { position: absolute; top: 30vh; left: 50%; width: 40px; height: 40px; margin: -20px; fill: none; stroke: #303841; stroke-width: 3; stroke-dasharray: 85 28; animation: shell-spin 1s linear infinite, shell-in 0.2s 0.3s backwards; }
       #shell.home { background: radial-gradient(circle, rgba(48, 56, 65, 0), rgba(48, 56, 65, 0.85)) top / 100% 500px no-repeat #f5f5f5; }
       #shell.bare { background: radial-gradient(55% 75% at 18% 20%, #ffe0cf, transparent), radial-gradient(60% 80% at 85% 82%, #c8edef, transparent), linear-gradient(135deg, #ffc4ab, #8fd6db); }
       #shell.bare .shell-spin { top: 50vh; }
@@ -112,7 +112,9 @@
     <div id="root"></div>
     <div id="shell" role="status" aria-label="Loading Prepify">
       <div class="shell-bar"><div class="shell-logo" aria-hidden="true">Prepify</div></div>
-      <div class="shell-spin"></div>
+      <!-- An inline SVG, not a div with a border: while scripts load, Safari paints
+           nothing on a page with neither an inline SVG nor 200 characters of text. -->
+      <svg class="shell-spin" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" /></svg>
     </div>
     <script>
       document.getElementById('shell').className =
