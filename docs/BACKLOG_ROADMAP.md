@@ -2926,3 +2926,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   (5 names and 4 photos approved, out of 6 users with a username) and again after (nothing left to do). One Cypress
   test failed on `release` from a Firebase emulator outage, so Railway skipped the deploy; it passed on rerun, and
   the server was deployed with `railway redeploy --from-source`. The API reports 1.2.13.
+- **2026-12-11** — Merged [#423](https://github.com/jclind/prepify/pull/423) (`fe86f15`): a public profile leads with
+  the name, with the @handle under it, as the owner asked after the 1.2.13 smoke test. A user with no public name
+  shows only the @handle, where before the header and tab title repeated the username. Two new tests fail on the old
+  component; ui-check ran at 1440 and 390 on a long two-line name and a no-name user. Not yet in prod.
