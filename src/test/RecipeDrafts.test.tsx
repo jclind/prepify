@@ -236,19 +236,45 @@ describe('AddRecipe draft autosave', () => {
       isAxiosError: true,
       response: { status: 500 },
     })
-    const user = userEvent.setup()
     renderAt(<AddRecipe />, '/add-recipe?draftId=draft-7')
     await waitFor(() =>
       expect(mockedDraftAPI.getDraft).toHaveBeenCalledWith('draft-7')
     )
-    // Typing must not spawn a new draft (autosave stays disabled) — otherwise
-    // the real draft-7 would be orphaned and duplicated.
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'Soup'
-    )
+    // No form to type in, so nothing can be saved over draft-7.
+    expect(await screen.findByText('Couldn’t load your draft')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Add a title to your recipe.')).toBeNull()
     await new Promise(r => setTimeout(r, 1700))
     expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
+    expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
+  })
+
+  it('starts a separate draft after leaving one that would not load', async () => {
+    mockedDraftAPI.getDraft.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 500 },
+    })
+    const LeaveHarness: React.FC = () => {
+      const [, setSearchParams] = useSearchParams()
+      return (
+        <>
+          <button onClick={() => setSearchParams({})}>leave</button>
+          <AddRecipe />
+        </>
+      )
+    }
+    const user = userEvent.setup()
+    renderAt(<LeaveHarness />, '/add-recipe?draftId=draft-7')
+    await screen.findByText('Couldn’t load your draft')
+
+    await user.click(screen.getByText('leave'))
+    await user.type(
+      await screen.findByPlaceholderText('Add a title to your recipe.'),
+      'Soup'
+    )
+    await waitFor(
+      () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
+      { timeout: 3000 }
+    )
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
   })
 

@@ -1,4 +1,4 @@
-import { InfoIcon } from 'src/Components/icons'
+import { AlertCircleIcon, InfoIcon } from 'src/Components/icons'
 import React, { FC } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { RecipeType } from 'types'
@@ -16,6 +16,7 @@ import MealTypeSelector from 'src/pages/AddRecipe/MealTypeSelector/MealTypeSelec
 import DietSelector from 'src/pages/AddRecipe/DietSelector/DietSelector'
 import { TITLE_MAX_LENGTH, DESCRIPTION_MAX_LENGTH } from 'src/util/recipeLimits'
 import styles from 'src/_exports.module.scss'
+import EmptyState from 'src/Components/EmptyState/EmptyState'
 import FormField from 'src/pages/AddRecipe/FormField'
 import AddRecipeSummaryBar from 'src/pages/AddRecipe/AddRecipeSummaryBar'
 import { Helmet } from 'react-helmet-async'
@@ -68,6 +69,8 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
     setLoadingProgress,
     draftStatus,
     draftId,
+    draftLoadError,
+    retryDraftLoad,
     resumedFromDraft,
     addRecipeFormRef,
     handleSubmit,
@@ -75,6 +78,29 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
     publishWithoutPrices,
     closeUnpricedWarning,
   } = useRecipeForm(initialRecipe)
+
+  if (draftLoadError) {
+    return (
+      <div className='add-recipe-page page'>
+        <Helmet>
+          <title>Create a Recipe · Prepify</title>
+          <meta name='robots' content='noindex' />
+        </Helmet>
+        <div className='add-recipe-heading'>
+          <h1>Create New Recipe</h1>
+        </div>
+        <EmptyState
+          icon={<AlertCircleIcon />}
+          title='Couldn’t load your draft'
+          description='Nothing in it has changed. Please try again.'
+          action={{
+            label: draftLoadError.retrying ? 'Trying again' : 'Try again',
+            onClick: retryDraftLoad,
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <>
