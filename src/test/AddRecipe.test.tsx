@@ -33,7 +33,7 @@ vi.mock('react-hot-toast', () => {
 })
 
 vi.mock('src/api/recipes', () => ({
-  default: { addRecipe: vi.fn() },
+  default: { addRecipe: vi.fn(), editRecipe: vi.fn() },
   ADD_RECIPE_AUTH_ERROR: 'AUTH_ERROR',
 }))
 
@@ -755,8 +755,13 @@ describe('AddRecipe form', () => {
           nutritionLabels: [],
         },
       })
+      const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+      editRecipe.mockResolvedValue({ status: 'success', recipe: { _id: 'r0', status: 'published' } })
       await user.click(screen.getByText('Save Changes'))
       expect(screen.queryByText('Prep time is required')).toBeNull()
+      // The save goes through, still with 0 minutes of prep.
+      await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+      expect(editRecipe.mock.calls[0][1].prepTime).toBe(0)
     })
   })
 
