@@ -15,6 +15,7 @@ const { resolveAuthorIdentities } = require('../util/authorIdentity')
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
 const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
+const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
 const { moderateImage } = require('../util/imageModeration')
 const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe } = require('../util/automod')
@@ -968,13 +969,25 @@ router.post('/recipes/:id/save', verifyToken, requireActive, asyncHandler(async 
   // member ⇒ modifiedCount 1). upsertWithDupRetry covers the first-ever save
   // racing a concurrent insert of this user's doc (unique _id ⇒ E11000 ⇒ retry
   // as a plain update against the doc that now exists).
+  // The filter also requires the list to be under its cap (D5), checked under
+  // the same lock, so a full list refuses the push the same way.
   const addResult = await upsertWithDupRetry(
     db.collection('userRecipeData'),
-    { _id: uid, 'savedRecipes.recipeId': { $ne: recipeId } },
+    {
+      _id: uid,
+      'savedRecipes.recipeId': { $ne: recipeId },
+      ...belowCap('savedRecipes', MAX_SAVED_RECIPES),
+    },
     { $push: { savedRecipes: { recipeId, dateSaved: Date.now().toString() } } }
   )
   const newlySaved = addResult.upsertedCount > 0 || addResult.modifiedCount > 0
   if (!newlySaved) {
+    const alreadySaved = await db
+      .collection('userRecipeData')
+      .findOne({ _id: uid, 'savedRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+    if (!alreadySaved) {
+      return res.status(409).json(listFullBody('saved recipes', MAX_SAVED_RECIPES))
+    }
     return res.status(409).json({ error: 'Recipe already saved' })
   }
   await db.collection('recipes').updateOne(
@@ -1055,11 +1068,25 @@ router.post('/madeRecipe', verifyToken, requireActive, asyncHandler(async (req, 
   // the dedup the save route gets from its alreadySaved guard, off the atomic
   // write result (a fresh user doc shows as an upsert; a new set member as a
   // modifiedCount of 1) so there's no read-then-write race.
-  const addResult = await db.collection('userRecipeData').updateOne(
-    { _id: uid },
-    { $addToSet: { madeRecipes: { recipeId } } },
-    { upsert: true }
+  //
+  // The filter also requires the list to be under its cap (D5). A full list
+  // makes the upsert try to insert a second doc with this _id; the retry turns
+  // that into a plain update that matches nothing.
+  const addResult = await upsertWithDupRetry(
+    db.collection('userRecipeData'),
+    { _id: uid, ...belowCap('madeRecipes', MAX_MADE_RECIPES) },
+    { $addToSet: { madeRecipes: { recipeId } } }
   )
+  if (addResult.matchedCount === 0 && addResult.upsertedCount === 0) {
+    // Full. Marking a recipe that's already in the list is still a success.
+    const alreadyMade = await db
+      .collection('userRecipeData')
+      .findOne({ _id: uid, 'madeRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+    if (!alreadyMade) {
+      return res.status(409).json(listFullBody('recipes marked as made', MAX_MADE_RECIPES))
+    }
+    return res.json({ made: true })
+  }
   const newlyMade = addResult.upsertedCount > 0 || addResult.modifiedCount > 0
   if (newlyMade) {
     await db.collection('recipes').updateOne(
