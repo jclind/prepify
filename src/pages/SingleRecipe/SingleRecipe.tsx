@@ -169,6 +169,11 @@ const SingleRecipe: FC = () => {
     if (n >= 1 && n <= MAX_SERVINGS) setServingSize(n)
   }
 
+  const hold = showSkeleton ? '' : 'sk-hold'
+  const textSkeleton = (width: string) => (
+    <Skeleton inline baseColor={skeletonColor} width={width} containerClassName={hold} />
+  )
+
   const eyebrow = currRecipe
     ? [currRecipe.cuisine, currRecipe.mealTypes?.[0]].filter(Boolean).join(' · ')
     : ''
@@ -380,18 +385,17 @@ const SingleRecipe: FC = () => {
               )}
             </div>
             <div className='hero-text'>
+              {loading && <div className='eyebrow'>{textSkeleton('9rem')}</div>}
               {eyebrow && <div className='eyebrow'>{eyebrow}</div>}
               <h1>
-                {/* Render the skeleton through the whole load so the title line
-                    is reserved from frame 1; the flash-guard delay only holds it
-                    invisible (sk-hold) until it's worth drawing — same reserve
-                    pattern as the body, so the text below doesn't grow at ~220ms. */}
+                {/* Render the skeletons through the whole load so the text is
+                    reserved from frame 1; the flash-guard delay only holds them
+                    invisible (sk-hold). Their line counts match most recipes at
+                    each width, so the action bar below stays put. */}
                 {loading ? (
-                  <span
-                    data-testid='header-loading'
-                    className={`title-skeleton ${showSkeleton ? '' : 'sk-hold'}`}
-                  >
-                    <Skeleton inline baseColor={skeletonColor} width='75%' />
+                  <span data-testid='header-loading'>
+                    <span className='title-skeleton'>{textSkeleton('90%')}</span>
+                    <span className='title-skeleton'>{textSkeleton('55%')}</span>
                   </span>
                 ) : (
                   capitalize(currRecipe?.title || '')
@@ -412,17 +416,27 @@ const SingleRecipe: FC = () => {
                   </span>
                 </div>
               )}
-              {/* Reserve the 2-line description from frame 1 too (held invisible
-                  until the delay) so the action bar below doesn't drop ~2 lines
-                  when the skeleton becomes due on a slow load. */}
               {loading ? (
-                <Skeleton
-                  baseColor={skeletonColor}
-                  count={2}
-                  containerClassName={showSkeleton ? '' : 'sk-hold'}
-                />
+                <div className='description'>
+                  {['100%', '95%', '100%', '60%'].map((width, i) => (
+                    <div key={i}>{textSkeleton(width)}</div>
+                  ))}
+                </div>
               ) : (
                 <p className='description'>{currRecipe?.description}</p>
+              )}
+              {loading && (
+                <div className='author-row'>
+                  <Skeleton
+                    baseColor={skeletonColor}
+                    inline
+                    circle
+                    width={28}
+                    height={28}
+                    containerClassName={`avatar-skeleton ${hold}`}
+                  />
+                  {textSkeleton('10rem')}
+                </div>
               )}
               {currRecipe && (
                 <Link
@@ -452,22 +466,28 @@ const SingleRecipe: FC = () => {
               <div className='m-item'>
                 <span className='m-top'>
                   <ClockIcon className='m-ic' />
-                  <span className='m-v'>{currRecipe?.totalTime ?? '—'} min</span>
+                  <span className='m-v'>
+                    {loading ? textSkeleton('3.9em') : `${currRecipe?.totalTime ?? '—'} min`}
+                  </span>
                 </span>
                 <span className='m-l'>Total time</span>
               </div>
               <div className='m-item'>
                 <span className='m-top'>
                   <GroupAddIcon className='m-ic' />
-                  <span className='m-v'>{servingSize || currRecipe?.servings || '—'}</span>
+                  <span className='m-v'>
+                    {loading ? textSkeleton('0.65em') : servingSize || currRecipe?.servings || '—'}
+                  </span>
                 </span>
                 <span className='m-l'>Servings</span>
               </div>
-              {hasPrice ? (
+              {loading || hasPrice ? (
                 <div className='m-item m-cost'>
                   <span className='m-top'>
                     <TagIcon className='m-ic' />
-                    <span className='m-v'>{formatPrice(servPrice)}</span>
+                    <span className='m-v'>
+                      {loading ? textSkeleton('2.9em') : formatPrice(servPrice)}
+                    </span>
                   </span>
                   <span className='m-l'>Per serving</span>
                 </div>

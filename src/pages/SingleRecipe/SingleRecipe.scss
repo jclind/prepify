@@ -92,10 +92,27 @@ $soft-radius: 16px;
       line-height: 1.18;
       text-transform: capitalize;
       margin: 0;
-      // Reserve one title line while loading so the skeleton-to-title swap holds
-      // height (the skeleton inherits the h1 font, so it's one line tall).
       .title-skeleton { display: block; }
     }
+    // While loading, as many lines as most recipes' text takes at each width, so
+    // what's below doesn't move when the text arrives.
+    .title-skeleton + .title-skeleton {
+      @include s.below(820px) { display: none; }
+      @include s.below(520px) { display: block; }
+    }
+    .description div {
+      &:nth-child(4) {
+        display: none;
+        @include s.below(960px) { display: block; }
+        @include s.below(820px) { display: none; }
+        @include s.below(450px) { display: block; }
+      }
+      &:nth-child(3) {
+        @include s.below(820px) { display: none; }
+        @include s.below(740px) { display: block; }
+      }
+    }
+    .avatar-skeleton { display: inline-flex; line-height: 1; }
     .eyebrow {
       font-size: s.$text-caption;
       font-weight: 700;
