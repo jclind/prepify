@@ -2904,3 +2904,5 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
     came from, Back works through the sign-in pages, and a new user can't skip choosing a username.
   - [#405](https://github.com/jclind/prepify/pull/405) (2m; CR-24, CR-P8). A username can change its capitals, a
     profile save that fails partway says what it saved, and an account with no display name can save its profile.
+- **2026-12-10** — Released 1.2.9 through [#407](https://github.com/jclind/prepify/pull/407) (`c56a937`): the rest
+  of Phase 2 of the review fix plan, #375 and #395 to #405. The API reports 1.2.9 and the main pages load.

@@ -100,10 +100,10 @@ const nutritionDataFixture = {
 const createTestQueryClient = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const renderSingleRecipe = (client = createTestQueryClient()) =>
+const renderSingleRecipe = (client = createTestQueryClient(), state?: unknown) =>
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/recipes/recipe-1']}>
+      <MemoryRouter initialEntries={[{ pathname: '/recipes/recipe-1', state }]}>
         <HelmetProvider>
           <SingleRecipe />
         </HelmetProvider>
@@ -131,6 +131,24 @@ describe('SingleRecipe page', () => {
     // the header skeleton appears once the delay elapses.
     expect(await screen.findByTestId('header-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('ratings-section')).toBeNull()
+  })
+
+  it('sends "All recipes" back to the filters you came from', () => {
+    mockGetRecipe.mockReturnValue(new Promise(() => {}))
+    renderSingleRecipe(undefined, { recipesSearch: '?cuisine=Italian' })
+    expect(screen.getByRole('link', { name: /all recipes/i })).toHaveAttribute(
+      'href',
+      '/recipes?cuisine=Italian'
+    )
+  })
+
+  it('sends "All recipes" to the plain list otherwise', () => {
+    mockGetRecipe.mockReturnValue(new Promise(() => {}))
+    renderSingleRecipe()
+    expect(screen.getByRole('link', { name: /all recipes/i })).toHaveAttribute(
+      'href',
+      '/recipes'
+    )
   })
 
   it('renders recipe title after the API resolves', async () => {

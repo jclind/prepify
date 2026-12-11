@@ -59,8 +59,9 @@ vi.mock('src/api/drafts', () => ({
 vi.mock('react-top-loading-bar', () => ({ default: () => null }))
 
 vi.mock('src/Components/Form/FormInput', () => ({
-  default: ({ val, setVal, placeholder }: any) => (
+  default: ({ val, setVal, placeholder, inputRef }: any) => (
     <input
+      ref={inputRef}
       placeholder={placeholder}
       value={val ?? ''}
       onChange={e => setVal(e.target.value)}
@@ -386,6 +387,19 @@ describe('AddRecipe draft autosave', () => {
   })
 })
 
+describe('AddRecipe title focus', () => {
+  it('starts a new recipe in the title field', () => {
+    renderAt(<AddRecipe />)
+    expect(titleField()).toHaveFocus()
+  })
+
+  it('leaves a resumed draft alone', async () => {
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    expect(titleField()).not.toHaveFocus()
+  })
+})
+
 describe('AddRecipe edit mode', () => {
   const recipe: RecipeType = {
     _id: 'recipe-1',
@@ -492,6 +506,25 @@ describe('Drafts tab', () => {
       await deleteOne()
       expect(toastError).not.toHaveBeenCalled()
     })
+  })
+
+  it('counts ingredients and steps, not section labels', async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([
+      makeDraft({
+        ingredients: [
+          { label: 'Broth', id: 'l1' },
+          { parsedIngredient: {}, ingredientData: null, id: 'i1' },
+          { label: 'Noodles', id: 'l2' },
+          { parsedIngredient: {}, ingredientData: null, id: 'i2' },
+        ] as RecipeDraftType['ingredients'],
+        instructions: [
+          { label: 'Prep', id: 'l3' },
+          { content: 'Chop', index: 1, id: 's1' },
+        ],
+      }),
+    ])
+    renderAt(<Drafts />)
+    expect(await screen.findByText('2 ingredients · 1 step')).toBeInTheDocument()
   })
 
   it('falls back to "Untitled draft" when a draft has no title', async () => {

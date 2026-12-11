@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams, Link } from 'react-router-dom'
+import { useLocation, useParams, Link } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { Helmet } from 'react-helmet-async'
 import Skeleton from 'react-loading-skeleton'
@@ -33,6 +33,7 @@ import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatIngredientQuantity } from 'src/util/formatQuantity'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
+import { RECIPES_PATH } from 'src/routes'
 import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
@@ -44,6 +45,8 @@ type LocalStorageRecipeType = { recipeId: string; numServings: number }
 
 const SingleRecipe: FC = () => {
   const { recipeId } = useParams<{ recipeId: string }>()
+  // The filters on the browse page, when that's where the user came from (RecipeCard).
+  const recipesSearch: string = useLocation().state?.recipesSearch ?? ''
 
   const { data: fetchedRecipe, isPending, isError } = useQuery({
     queryKey: ['recipe', recipeId],
@@ -319,7 +322,10 @@ const SingleRecipe: FC = () => {
       ) : (
         <div className='page single-recipe-page'>
           <div className='sr-controls'>
-            <Link to='/recipes' className='sr-back'>
+            <Link
+              to={{ pathname: RECIPES_PATH, search: recipesSearch }}
+              className='sr-back'
+            >
               <ArrowLeftIcon /> All recipes
             </Link>
             {/* Quick-access report kebab (the quiet footer link below stays too).

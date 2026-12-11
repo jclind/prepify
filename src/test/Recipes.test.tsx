@@ -2,7 +2,7 @@ import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Recipes from 'src/pages/Recipes/Recipes'
@@ -85,6 +85,34 @@ describe('Recipes (Browse) page', () => {
       expect(container.querySelectorAll('.recipe-card--loading')).toHaveLength(8)
     )
     expect(screen.queryByRole('img')).toBeNull()
+  })
+
+  it('hands the filters to the recipe you open', async () => {
+    mockGetAllRecipes.mockResolvedValue({
+      recipeList: [makeRecipe('r1')],
+      total_results: 1,
+    })
+    const Where = () => {
+      const { pathname, state } = useLocation()
+      return <output>{JSON.stringify({ pathname, state })}</output>
+    }
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={['/recipes?cuisine=Italian']}>
+          <HelmetProvider>
+            <Recipes />
+            <Where />
+          </HelmetProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    await userEvent.click(await screen.findByRole('link', { name: /Recipe r1/ }))
+    expect(screen.getByRole('status')).toHaveTextContent(
+      JSON.stringify({
+        pathname: '/recipes/r1',
+        state: { recipesSearch: '?cuisine=Italian' },
+      })
+    )
   })
 
   it('renders recipe thumbnails once the API resolves with results', async () => {
