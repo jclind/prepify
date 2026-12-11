@@ -2,7 +2,7 @@ import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Recipes from 'src/pages/Recipes/Recipes'
@@ -22,9 +22,8 @@ vi.mock('src/api/recipes', () => ({
   },
 }))
 
-// The page reads its filters from the URL on mount and clears filtersLoading
-// itself, so the initial fetch fires without any filter component. Stub the
-// search input (autocomplete makes its own request).
+// The page reads its filters from the URL, so the initial fetch fires without
+// any filter component. Stub the search input (autocomplete makes its own request).
 vi.mock('src/Components/SearchRecipesInput/SearchRecipesInput', () => ({
   default: () => null,
 }))
@@ -281,6 +280,47 @@ describe('Recipes (Browse) page', () => {
     )
     await screen.findByText('Recipe A')
     expect(screen.queryByText('Recipe 1')).toBeNull()
+  })
+
+  it('Back and Forward move the filters along with the URL', async () => {
+    const user = userEvent.setup()
+    mockGetAllRecipes.mockResolvedValue({
+      recipeList: [makeRecipe('1')],
+      total_results: 1,
+    })
+    const HistoryButtons = () => {
+      const navigate = useNavigate()
+      return (
+        <>
+          <button onClick={() => navigate(-1)}>Go back</button>
+          <button onClick={() => navigate(1)}>Go forward</button>
+        </>
+      )
+    }
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={['/recipes?cuisine=Italian']}>
+          <HelmetProvider>
+            <Recipes />
+            <HistoryButtons />
+          </HelmetProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const lastCall = () => mockGetAllRecipes.mock.lastCall?.[0]
+    await screen.findByText('Recipe 1')
+
+    await user.click(screen.getByRole('button', { name: /^Italian/ }))
+    await waitFor(() => expect(lastCall()).toMatchObject({ cuisine: '' }))
+    expect(screen.queryByRole('button', { name: /^Italian/ })).toBeNull()
+
+    await user.click(screen.getByText('Go back'))
+    expect(await screen.findByRole('button', { name: /^Italian/ })).toBeInTheDocument()
+
+    await user.click(screen.getByText('Go forward'))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Italian/ })).toBeNull()
+    )
   })
 
   it('passes the URL query to the API as typed, hyphens and & included', async () => {

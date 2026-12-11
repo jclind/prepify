@@ -1,6 +1,6 @@
 import { ClockIcon, SearchIcon, StarOutlineIcon, UserIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useRef, useId } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import './SearchRecipesInput.scss'
 import { formatRating } from 'src/util/formatRating'
 import RecipeAPI from 'src/api/recipes'
@@ -9,6 +9,7 @@ import { RecipeSearchResponseType } from 'types'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { RECIPES_PATH } from 'src/routes'
 import { TITLE_MAX_LENGTH } from 'src/util/recipeLimits'
 
 
@@ -50,6 +51,8 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
   const listboxId = useId()
   const optionId = (index: number) => `${listboxId}-option-${index}`
   const [searchRecipeVal, setSearchRecipeVal] = useState(defaultVal || '')
+  // Follow the search in the URL when it changes, as on Back and Forward.
+  useEffect(() => setSearchRecipeVal(defaultVal || ''), [defaultVal])
   const debouncedQuery = useDebounce(searchRecipeVal, 300)
 
   const trimmedQuery = debouncedQuery.trim()
@@ -100,6 +103,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
   const [activeIndex, setActiveIndex] = useState(-1)
 
   const navigate = useNavigate()
+  const { pathname, search } = useLocation()
 
   const wrapperRef = useRef<HTMLFormElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -212,11 +216,12 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
     // Send the text as typed. A slug round-trip used to strip hyphens, `&`,
     // apostrophes and accents, so "gluten-free" could never match its title.
     const q = searchRecipeVal.trim()
-    if (q) {
-      navigate(`/recipes?q=${encodeURIComponent(q)}`)
-    } else {
-      navigate('/recipes')
-    }
+    // On the recipes page the filters are in the URL. Keep them, so searching
+    // within a filter doesn't drop it.
+    const params = new URLSearchParams(pathname === RECIPES_PATH ? search : '')
+    params.delete('q')
+    const parts = [q && `q=${encodeURIComponent(q)}`, params.toString()].filter(Boolean)
+    navigate(parts.length ? `${RECIPES_PATH}?${parts.join('&')}` : RECIPES_PATH)
     setIsBlurred(true)
   }
 
