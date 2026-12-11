@@ -2938,3 +2938,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   when the daily quota counter errors, Vision and recipe create fail closed (`503 QUOTA_CHECK_UNAVAILABLE`, no paid
   call), and ingredient parse and nutrition fail open as before. Tests break the counter for real (a string `count`
   makes `$inc` throw); four fail on the old limiter. Not yet in prod.
+- **2026-12-11** — Merged D5 of the review fix plan, [#426](https://github.com/jclind/prepify/pull/426) (`c6477bc`):
+  saved and made lists stop at 2,000 each (`409 LIST_FULL`), checked inside the atomic push on save, the
+  collections auto-save, and made. Unsave is never capped. The made route now retries a duplicate-key upsert, and the
+  collections route no longer answers `saved: true` for a push that didn't land. Codex's one finding (the client
+  shows a generic "try again" at the cap) was skipped: about 18 recipes exist. Teardown 4f stays in Phase 4. Not yet
+  in prod.
