@@ -2934,3 +2934,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   `GET /getSingleUserReviews` runs `optionalAuth`, and a private profile's list comes back empty (the same answer as
   an unknown handle) to everyone but its owner and admins. Names on individual reviews stay. Three of six new tests
   fail on the old route. Not yet in prod.
+- **2026-12-11** — Merged D3 of the review fix plan, [#425](https://github.com/jclind/prepify/pull/425) (`c9909db`):
+  when the daily quota counter errors, Vision and recipe create fail closed (`503 QUOTA_CHECK_UNAVAILABLE`, no paid
+  call), and ingredient parse and nutrition fail open as before. Tests break the counter for real (a string `count`
+  makes `$inc` throw); four fail on the old limiter. Not yet in prod.
