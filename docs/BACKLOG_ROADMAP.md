@@ -2921,3 +2921,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2026-12-11** — Merged [#420](https://github.com/jclind/prepify/pull/420): slow first visits show an outline of the
   page instead of a spinner, the font comes from this site, and pages no longer shift as they load. It also fixes the
   phone photo overflow filed with 1.2.12. Not yet in prod.
+- **2026-12-11** — Released 1.2.13 through [#422](https://github.com/jclind/prepify/pull/422) (`7ade70e`): D1 (#417,
+  #419) and the loading outline (#420). `backfillPublicIdentity.js --apply` ran against production before the merge
+  (5 names and 4 photos approved, out of 6 users with a username) and again after (nothing left to do). One Cypress
+  test failed on `release` from a Firebase emulator outage, so Railway skipped the deploy; it passed on rerun, and
+  the server was deployed with `railway redeploy --from-source`. The API reports 1.2.13.
