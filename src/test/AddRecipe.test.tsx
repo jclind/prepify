@@ -33,7 +33,7 @@ vi.mock('react-hot-toast', () => {
 })
 
 vi.mock('src/api/recipes', () => ({
-  default: { addRecipe: vi.fn() },
+  default: { addRecipe: vi.fn(), editRecipe: vi.fn() },
   ADD_RECIPE_AUTH_ERROR: 'AUTH_ERROR',
 }))
 
@@ -719,6 +719,49 @@ describe('AddRecipe form', () => {
         expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
       )
       expect(screen.queryByText('Prep time is required')).toBeNull()
+    })
+
+    // D9 (CR-28): 0 minutes is a valid prep time, so a recipe saved with it must
+    // open in the edit form with it, not as a blank required field.
+    it('a recipe saved with 0 minutes of prep opens for editing without a prep-time error', async () => {
+      const user = userEvent.setup()
+      renderAddRecipe({
+        initialRecipe: {
+          _id: 'r0',
+          title: 'No-prep salad',
+          recipeImage: 'https://img.test/r0.png',
+          description: 'Toss and serve',
+          servings: 2,
+          prepTime: 0,
+          cookTime: 0,
+          fridgeLife: 0,
+          freezerLife: 0,
+          ingredients: [
+            {
+              id: 'row-ok',
+              parsedIngredient: {
+                ingredient: 'greens',
+                quantity: 1,
+                unit: 'cup',
+                comment: null,
+                originalIngredientString: '1 cup greens',
+              },
+              ingredientData: { totalPriceUSACents: 120, imagePath: '' },
+            },
+          ],
+          instructions: [{ id: 's1', content: 'Toss', index: 1 }],
+          cuisine: '',
+          mealTypes: ['lunch'],
+          nutritionLabels: [],
+        },
+      })
+      const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+      editRecipe.mockResolvedValue({ status: 'success', recipe: { _id: 'r0', status: 'published' } })
+      await user.click(screen.getByText('Save Changes'))
+      expect(screen.queryByText('Prep time is required')).toBeNull()
+      // The save goes through, still with 0 minutes of prep.
+      await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+      expect(editRecipe.mock.calls[0][1].prepTime).toBe(0)
     })
   })
 

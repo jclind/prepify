@@ -21,7 +21,7 @@ import {
   RecipeType,
 } from 'types'
 import { hrMinToMin } from 'src/util/hrMinToMin'
-import { minToHrMin } from 'src/util/minToHrMin'
+import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI from 'src/api/recipes'
@@ -133,7 +133,7 @@ function initFormState(initialRecipe?: RecipeType): RecipeFormState {
     existingImageUrl: initialRecipe?.recipeImage,
     description: initialRecipe?.description ?? '',
     servings: String(initialRecipe?.servings ?? ''),
-    prepTime: initialRecipe ? minToHrMin(initialRecipe.prepTime) : null,
+    prepTime: initialRecipe ? prepMinToHrMin(initialRecipe.prepTime) : null,
     cookTime: initialRecipe ? minToHrMin(initialRecipe.cookTime) : null,
     fridgeLife: initialRecipe?.fridgeLife ?? 0,
     freezerLife: initialRecipe?.freezerLife ?? 0,
@@ -336,7 +336,7 @@ export function useRecipeForm(
             title: draft.title ?? '',
             description: draft.description ?? '',
             servings: String(draft.servings ?? ''),
-            prepTime: draft.prepTime != null ? minToHrMin(draft.prepTime) : null,
+            prepTime: draft.prepTime != null ? prepMinToHrMin(draft.prepTime) : null,
             cookTime: draft.cookTime != null ? minToHrMin(draft.cookTime) : null,
             fridgeLife: draft.fridgeLife ?? 0,
             freezerLife: draft.freezerLife ?? 0,
