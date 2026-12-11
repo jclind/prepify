@@ -2872,3 +2872,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   says "Profile not found". "Load more" retries a failed page instead of skipping its recipes, and a first load
   offline keeps its skeleton until the browser reconnects. All four new tests failed on the code before it; CI
   passed on `development` after the merge; Codex review found nothing. Not yet in prod.
+- **2026-12-10** — Merged [#395](https://github.com/jclind/prepify/pull/395) (2e; CR-4). A section label no
+  longer takes a step number, so steps after one count on from the last step. Publishing or saving an edit
+  numbers the steps again, which fixes older drafts and recipes on their next save. Both new tests failed on the
+  code before it, and adding, removing, and dragging steps were checked in Chrome; Codex review found nothing.
+  The dev copy of the 18 live recipes had no wrong numbers. Not yet in prod.
