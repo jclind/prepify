@@ -24,10 +24,6 @@ const request = require('supertest')
 const app = require('../app')
 const { getDB } = require('../db')
 const { getAuth } = require('firebase-admin/auth')
-// The shared mock (server/__mocks__/firebase-admin.js) exposes the batched
-// getUsers() handle + the users-registry setters used by the /getReviews
-// avatar-enrichment tests below.
-const admin = require('firebase-admin')
 const { seedRating } = require('./helpers/seed')
 
 const TEST_UID = 'test-uid'
@@ -41,7 +37,6 @@ const AUTH_HEADER = { Authorization: 'Bearer fake-test-token' }
 const asUser = uid => {
   getAuth.mockImplementation(() => ({
     verifyIdToken: jest.fn().mockResolvedValue({ uid }),
-    getUsers: admin.__getUsers,
   }))
 }
 
@@ -61,14 +56,10 @@ beforeEach(async () => {
     recipeImage: 'https://example.com/review-test.jpg',
     rating: { rateCount: 0, rateValue: 0 },
   })
-  // Reset to default: verifyToken resolves req.uid = TEST_UID. getUsers delegates
-  // to the shared registry mock so /getReviews avatar enrichment works (the local
-  // stub would otherwise omit it, since this beforeEach replaces the whole auth
-  // instance getAuth() returns).
+  // Reset to default: verifyToken resolves req.uid = TEST_UID.
   getAuth.mockReset()
   getAuth.mockImplementation(() => ({
     verifyIdToken: jest.fn().mockResolvedValue({ uid: TEST_UID }),
-    getUsers: admin.__getUsers,
   }))
 })
 
@@ -1014,14 +1005,13 @@ describe('GET /getReviews', () => {
 
   // ── avatar + display-name enrichment (§D) ──────────────────────────────────
   describe('reviewer identity enrichment', () => {
-    // __setUsers mutates shared mock state; restore the default registry after
-    // each so it can't leak into sibling tests.
-    afterEach(() => admin.__resetUsers())
+    const seedIdentity = (uid, publicPhotoURL, publicName, rest) =>
+      getDB().collection('userProfiles').insertOne({ _id: uid, publicPhotoURL, publicName, ...rest })
+
+    afterEach(() => getDB().collection('userProfiles').deleteMany({}))
 
     it('enriches each review with the author’s photoURL and displayName', async () => {
-      admin.__setUsers([
-        { uid: 'rev-uid-1', photoURL: 'https://cdn/avatar-1.jpg', displayName: 'Reviewer One' },
-      ])
+      await seedIdentity('rev-uid-1', 'https://cdn/avatar-1.jpg', 'Reviewer One')
       await seedRating({
         userId: 'rev-uid-1',
         username: 'reviewerone',
@@ -1038,29 +1028,20 @@ describe('GET /getReviews', () => {
     })
 
     it('withholds the photo and display name of a reviewer whose profile is private', async () => {
-      admin.__setUsers([
-        { uid: 'rev-private', photoURL: 'https://cdn/private.jpg', displayName: 'Private Person' },
-        { uid: 'rev-public', photoURL: 'https://cdn/public.jpg', displayName: 'Public Person' },
-      ])
-      await getDB().collection('userProfiles').insertOne({ _id: 'rev-private', isPublic: false })
-      try {
-        await seedRating({ userId: 'rev-private', username: 'priv', recipeId: RECIPE_ID, rating: 5, reviewText: 'Quiet', reviewCreatedAt: '2000' })
-        await seedRating({ userId: 'rev-public', username: 'pub', recipeId: RECIPE_ID, rating: 4, reviewText: 'Loud', reviewCreatedAt: '1000' })
+      await seedIdentity('rev-private', 'https://cdn/private.jpg', 'Private Person', { isPublic: false })
+      await seedIdentity('rev-public', 'https://cdn/public.jpg', 'Public Person')
+      await seedRating({ userId: 'rev-private', username: 'priv', recipeId: RECIPE_ID, rating: 5, reviewText: 'Quiet', reviewCreatedAt: '2000' })
+      await seedRating({ userId: 'rev-public', username: 'pub', recipeId: RECIPE_ID, rating: 4, reviewText: 'Loud', reviewCreatedAt: '1000' })
 
-        const res = await request(app).get(`/api/getReviews?recipeId=${RECIPE_ID}`)
-        expect(res.status).toBe(200)
-        const byText = Object.fromEntries(res.body.reviews.map(r => [r.reviewText, r]))
-        expect(byText.Quiet.photoURL).toBeNull()
-        expect(byText.Quiet.displayName).toBeNull()
-        expect(byText.Loud.photoURL).toBe('https://cdn/public.jpg')
-      } finally {
-        await getDB().collection('userProfiles').deleteMany({})
-      }
+      const res = await request(app).get(`/api/getReviews?recipeId=${RECIPE_ID}`)
+      expect(res.status).toBe(200)
+      const byText = Object.fromEntries(res.body.reviews.map(r => [r.reviewText, r]))
+      expect(byText.Quiet.photoURL).toBeNull()
+      expect(byText.Quiet.displayName).toBeNull()
+      expect(byText.Loud.photoURL).toBe('https://cdn/public.jpg')
     })
 
-    it('returns null photoURL/displayName when the reviewer has no Auth record', async () => {
-      // Deleted / never-existed Auth user: getUsers finds nobody for the uid.
-      admin.__setUsers([])
+    it('returns null photoURL/displayName when the reviewer has no approved identity', async () => {
       await seedRating({
         userId: 'ghost-uid',
         username: 'ghost',
@@ -1076,8 +1057,14 @@ describe('GET /getReviews', () => {
       expect(res.body.reviews[0].displayName).toBeNull()
     })
 
-    it('still returns the reviews (null identity) when the Auth batch lookup throws', async () => {
-      admin.__getUsers.mockRejectedValueOnce(new Error('admin sdk unavailable'))
+    it('still returns the reviews (null identity) when the identity lookup throws', async () => {
+      await seedIdentity('rev-uid-1', 'https://cdn/avatar-1.jpg', 'Reviewer One')
+      const db = getDB()
+      const realCollection = db.collection.bind(db)
+      jest.spyOn(db, 'collection').mockImplementation((name, ...rest) => {
+        if (name !== 'userProfiles') return realCollection(name, ...rest)
+        return { find: () => ({ toArray: () => Promise.reject(new Error('mongo down')) }) }
+      })
       await seedRating({
         userId: 'rev-uid-1',
         username: 'reviewerone',
@@ -1088,38 +1075,31 @@ describe('GET /getReviews', () => {
       })
 
       const res = await request(app).get(`/api/getReviews?recipeId=${RECIPE_ID}`)
+      db.collection.mockRestore()
       expect(res.status).toBe(200)
       expect(res.body.reviews).toHaveLength(1)
       expect(res.body.reviews[0].photoURL).toBeNull()
       expect(res.body.reviews[0].displayName).toBeNull()
     })
 
-    it('resolves the whole page in a single deduped getUsers call', async () => {
-      admin.__setUsers([
-        { uid: 'u1', photoURL: 'p1', displayName: 'D1' },
-        { uid: 'u2', photoURL: 'p2', displayName: 'D2' },
-      ])
+    it('resolves every author on the page', async () => {
+      await seedIdentity('u1', 'p1', 'D1')
+      await seedIdentity('u2', 'p2', 'D2')
       await seedRating({ userId: 'u1', username: 'u1name', recipeId: RECIPE_ID, rating: 5, reviewText: 'A', reviewCreatedAt: '1000' })
       await seedRating({ userId: 'u2', username: 'u2name', recipeId: RECIPE_ID, rating: 4, reviewText: 'B', reviewCreatedAt: '2000' })
-      admin.__getUsers.mockClear()
 
       const res = await request(app).get(`/api/getReviews?recipeId=${RECIPE_ID}`)
-      expect(res.status).toBe(200)
-      expect(admin.__getUsers).toHaveBeenCalledTimes(1)
-      const identifiers = admin.__getUsers.mock.calls[0][0]
-      expect(identifiers).toHaveLength(2)
-      expect(identifiers.map((i) => i.uid).sort()).toEqual(['u1', 'u2'])
+      const byText = Object.fromEntries(res.body.reviews.map(r => [r.reviewText, r.displayName]))
+      expect(byText).toEqual({ A: 'D1', B: 'D2' })
     })
 
-    it('does not call getUsers when no review on the page carries a uid', async () => {
+    it('gives a review with no uid a null identity', async () => {
       // Legacy docs written before the uid backfill have only a username.
       await seedRating({ username: 'legacy', recipeId: RECIPE_ID, rating: 3, reviewText: 'Old review', reviewCreatedAt: '1000' })
-      admin.__getUsers.mockClear()
 
       const res = await request(app).get(`/api/getReviews?recipeId=${RECIPE_ID}`)
       expect(res.status).toBe(200)
       expect(res.body.reviews[0].photoURL).toBeNull()
-      expect(admin.__getUsers).not.toHaveBeenCalled()
     })
   })
 })

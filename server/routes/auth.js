@@ -7,7 +7,14 @@ const { getDB, getClient } = require('../db')
 const { verifyToken, requireActive } = require('../middleware/auth')
 const { profileWriteLimiter } = require('../middleware/writeLimiter')
 const { recordAudit } = require('../util/auditLog')
-const { deleteRecipeImage, deleteProfilePhoto, profilePhotoUrlError } = require('../util/firebaseStorage')
+const {
+  deleteRecipeImage,
+  deleteProfilePhoto,
+  deleteApprovedPhoto,
+  deleteApprovedPhotos,
+  profilePhotoUrlError,
+} = require('../util/firebaseStorage')
+const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhotoUpload } = require('../util/approvedIdentity')
 // Imported as a namespace (not a destructured binding) so tests can spy on the
 // recompute — deleteAccount's post-commit reconciliation must survive a failing
 // recompute without going silent.
@@ -19,7 +26,6 @@ const {
   recipeInternalStampsExclusion,
 } = require('../util/recipeFields')
 const { moderateText } = require('../util/textModeration')
-const { moderateImage } = require('../util/imageModeration')
 const { chargePaidQuota, VISION_QUOTA } = require('../util/paidQuota')
 const { respondBlocked } = require('../util/automod')
 
@@ -29,7 +35,6 @@ const USERNAME_MAX_LENGTH = 30
 // URL-clean character set: letters, digits, and a small set of separators
 // (. _ -). Everything else (spaces, @, /, emoji, punctuation) is rejected.
 const USERNAME_ALLOWED = /^[a-zA-Z0-9._-]+$/
-const DISPLAY_NAME_MAX_LENGTH = 50
 
 const BIO_MAX_LENGTH = 300
 const LOCATION_MAX_LENGTH = 80
@@ -260,12 +265,13 @@ router.post('/updateProfile', verifyToken, requireActive, profileWriteLimiter, a
 }))
 
 // POST /updatePhoto
-// Sets (or clears) the authenticated user's Firebase Auth photoURL, AFTER
-// screening the image. Profile photos are uploaded client-side straight to
-// Storage and the photoURL is otherwise written client-side directly to Firebase
-// Auth — there is no server upload path to intercept — so this server-owned
+// Sets (or clears) the authenticated user's photo, AFTER screening it. Profile
+// photos are uploaded client-side straight to Storage, so this server-owned
 // endpoint is the moderation hook: the client uploads the file, then POSTs the
-// resulting download URL here and the SERVER applies it only if it passes.
+// resulting download URL here. The server copies the upload somewhere its owner
+// can't change it, screens the copy, and only if that passes publishes the copy
+// (userProfiles.publicPhotoURL, what other people see) and sets it as the
+// Firebase Auth photoURL (what the user's own client shows them).
 //
 // Like a review/bio (and unlike a recipe), a photo has no owner-only "pending"
 // state to fall back to, so BOTH high and medium confidence block (422); the
@@ -278,7 +284,7 @@ router.post('/updatePhoto', verifyToken, requireActive, profileWriteLimiter, asy
   if (photoURL != null && typeof photoURL !== 'string') {
     return res.status(400).json({ error: 'photoURL must be a string' })
   }
-  const url = typeof photoURL === 'string' ? photoURL.trim() : ''
+  let url = typeof photoURL === 'string' ? photoURL.trim() : ''
 
   if (url) {
     // Only the caller's own profilePhotos/{uid} upload may become the avatar.
@@ -287,24 +293,35 @@ router.post('/updatePhoto', verifyToken, requireActive, profileWriteLimiter, asy
       return res.status(400).json({ error: urlError })
     }
     if (!(await chargePaidQuota(req, res, VISION_QUOTA))) return
-    const verdict = await moderateImage(url, 'profile.photo')
-    if (!verdict.allowed) {
-      return respondBlocked(res, { db, uid: req.uid, surface: 'profile.photo', verdict })
+    let screened
+    try {
+      screened = await screenPhotoUpload(req.uid, url)
+    } catch (err) {
+      if (err.code === 404) return res.status(400).json({ error: 'Photo upload not found' })
+      throw err
     }
+    if (!screened.url) {
+      return respondBlocked(res, { db, uid: req.uid, surface: 'profile.photo', verdict: screened.verdict })
+    }
+    url = screened.url
   }
 
-  // Admin SDK clears the avatar with null (an empty string is rejected).
-  await getAuth().updateUser(req.uid, { photoURL: url || null })
+  try {
+    // Admin SDK clears the avatar with null (an empty string is rejected).
+    await getAuth().updateUser(req.uid, { photoURL: url || null })
+  } catch (err) {
+    await deleteApprovedPhoto(url, req.uid)
+    throw err
+  }
+  const previous = await setPublicField(db, req.uid, 'publicPhotoURL', url || null)
+  await deleteApprovedPhoto(previous, req.uid)
   res.json({ success: true, photoURL: url })
 }))
 
 // POST /updateDisplayName
-// Sets the authenticated user's Firebase Auth displayName, AFTER moderation.
-// A displayName is otherwise written client-side straight to Firebase Auth
-// (updateProfile in AuthContext) — there's no server path to intercept — so,
-// exactly like updatePhoto for photoURL, this server-owned endpoint is the
-// moderation hook: the client POSTs the desired name and the SERVER applies it
-// only if it passes. Like a username (and unlike a recipe) a name has no
+// Sets the authenticated user's display name, AFTER moderation: publishes it
+// (userProfiles.publicName, what other people see) and sets the Firebase Auth
+// displayName (what the user's own client shows them). Like a username (and unlike a recipe) a name has no
 // owner-only "pending" state, so BOTH high and medium confidence block (422).
 // The 'displayName' context also applies the identity-only spam rules (no
 // URLs/domains in a name).
@@ -325,6 +342,7 @@ router.post('/updateDisplayName', verifyToken, requireActive, profileWriteLimite
   }
 
   await getAuth().updateUser(req.uid, { displayName: name })
+  await setPublicField(db, req.uid, 'publicName', name)
   res.json({ success: true, displayName: name })
 }))
 
@@ -418,6 +436,8 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
           location: profile.location ?? '',
           isPublic: profile.isPublic ?? true,
           hideLocation: profile.hideLocation ?? false,
+          publicName: profile.publicName ?? null,
+          publicPhotoURL: profile.publicPhotoURL ?? null,
         }
       : null,
     savedRecipes,
@@ -469,6 +489,7 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
   // below keys on the stable uid (ratings carry `userId` since D1).
   const usernameDoc = await db.collection('usernames').findOne({ _id: uid })
   const username = usernameDoc?.username || null
+  const profile = await db.collection('userProfiles').findOne({ _id: uid })
 
   // Read what we need BEFORE the transaction:
   //  - the user's recipe docs themselves (for the per-recipe teardown + their
@@ -563,6 +584,7 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
     await deleteRecipeImage(recipe.recipeImage, uid)
   }
   await deleteProfilePhoto(uid)
+  await deleteApprovedPhotos(uid, profile?.publicPhotoURL)
 
   // Leave a trail in the audit log (best-effort) so an admin can see that the
   // account was self-deleted rather than removed by moderation. actorType 'user'

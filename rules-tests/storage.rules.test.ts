@@ -16,7 +16,7 @@ import {
   initializeTestEnvironment,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { deleteObject, ref, uploadBytes } from 'firebase/storage'
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 
 const OWNER = 'owner-uid'
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
@@ -83,5 +83,18 @@ describe('profilePhotos/{uid}', () => {
   it('lets the owner replace their photo', async () => {
     await seed(`profilePhotos/${OWNER}`)
     await assertSucceeds(uploadBytes(ref(ownerStorage(), `profilePhotos/${OWNER}`), PNG, IMAGE))
+  })
+})
+
+describe('approvedPhotos/{uid}/{uuid}', () => {
+  // The server's copy of a photo it has screened. Nobody else may write it.
+  const path = `approvedPhotos/${OWNER}/${ID}`
+
+  it('denies the owner creating, replacing, deleting, or reading one', async () => {
+    await assertFails(uploadBytes(ref(ownerStorage(), path), PNG, IMAGE))
+    await seed(path)
+    await assertFails(uploadBytes(ref(ownerStorage(), path), PNG, IMAGE))
+    await assertFails(deleteObject(ref(ownerStorage(), path)))
+    await assertFails(getDownloadURL(ref(ownerStorage(), path)))
   })
 })

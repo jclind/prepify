@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto')
 const { getStorage } = require('firebase-admin/storage')
 
 // Firebase Storage download URLs look like:
@@ -153,6 +154,60 @@ async function deleteProfilePhoto(uid) {
   }
 }
 
+// Approved avatars: `approvedPhotos/{uid}/{uuid}`, a copy per approved photo.
+// storage.rules grants clients nothing under this prefix, so a user can't change
+// a photo after it was screened. That also makes it unreadable without the
+// download token in its URL.
+const approvedPhotoPrefix = uid => `approvedPhotos/${uid}/`
+
+// Copy a user's uploaded avatar to a fresh approved-photo path in the same
+// bucket and return the copy's download URL. `uploadUrl` must already have
+// passed profilePhotoUrlError. Throws when the copy fails.
+async function copyProfilePhoto(uploadUrl, uid) {
+  const { bucket: bucketName, path } = parseUploadUrl(uploadUrl)
+  const bucket = getStorage().bucket(bucketName)
+  const copy = bucket.file(approvedPhotoPrefix(uid) + randomUUID())
+  await bucket.file(path).copy(copy)
+  // A copy keeps the upload's token, which the owner has had; give it its own.
+  const token = randomUUID()
+  const url = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(copy.name)}?alt=media&token=${token}`
+  try {
+    await copy.setMetadata({ metadata: { firebaseStorageDownloadTokens: token } })
+  } catch (err) {
+    await deleteApprovedPhoto(url, uid)
+    throw err
+  }
+  return url
+}
+
+// Best-effort deletion of one approved copy. Never throws, and ignores a URL
+// that isn't one of this user's copies.
+async function deleteApprovedPhoto(url, uid) {
+  const parsed = parseUploadUrl(url)
+  if (!parsed || !isAllowedBucket(parsed.bucket) || !parsed.path.startsWith(approvedPhotoPrefix(uid))) return
+  try {
+    await getStorage().bucket(parsed.bucket).file(parsed.path).delete()
+  } catch (err) {
+    console.error('Failed to delete approved photo from storage:', err.message)
+  }
+}
+
+// Best-effort deletion of every approved copy a user has, for account deletion.
+// `currentUrl` (their published photo) names its own bucket; the prefix sweep
+// covers FIREBASE_STORAGE_BUCKET and any copy an earlier failure left behind.
+async function deleteApprovedPhotos(uid, currentUrl) {
+  if (!uid || typeof uid !== 'string') return
+  const buckets = new Set([parseUploadUrl(currentUrl)?.bucket, process.env.FIREBASE_STORAGE_BUCKET])
+  for (const bucket of buckets) {
+    if (!bucket || !isAllowedBucket(bucket)) continue
+    try {
+      await getStorage().bucket(bucket).deleteFiles({ prefix: approvedPhotoPrefix(uid) })
+    } catch (err) {
+      console.error('Failed to delete approved photos from storage:', err.message)
+    }
+  }
+}
+
 module.exports = {
   parseStorageUrl,
   isOwnRecipeImagePath,
@@ -161,4 +216,7 @@ module.exports = {
   profilePhotoUrlError,
   deleteRecipeImage,
   deleteProfilePhoto,
+  copyProfilePhoto,
+  deleteApprovedPhoto,
+  deleteApprovedPhotos,
 }
