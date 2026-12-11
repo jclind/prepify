@@ -2930,3 +2930,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   the name, with the @handle under it, as the owner asked after the 1.2.13 smoke test. A user with no public name
   shows only the @handle, where before the header and tab title repeated the username. Two new tests fail on the old
   component; ui-check ran at 1440 and 390 on a long two-line name and a no-name user. Not yet in prod.
+- **2026-12-11** — Merged D2 of the review fix plan, [#424](https://github.com/jclind/prepify/pull/424) (`72ecaa9`):
+  `GET /getSingleUserReviews` runs `optionalAuth`, and a private profile's list comes back empty (the same answer as
+  an unknown handle) to everyone but its owner and admins. Names on individual reviews stay. Three of six new tests
+  fail on the old route. Not yet in prod.
