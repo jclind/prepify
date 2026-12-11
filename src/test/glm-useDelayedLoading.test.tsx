@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, cleanup } from '@testing-library/react'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 
 // useDelayedLoading gates skeleton placeholders behind a delay: a query that
@@ -68,30 +68,27 @@ describe('useDelayedLoading', () => {
 // The loading shell in index.html outlines the first page, so a delay there would
 // be a blank gap between the outline and the same skeleton.
 describe('useDelayedLoading behind the loading shell', () => {
-  const freshHarness = async () => {
-    vi.resetModules()
-    const { useDelayedLoading: fresh } = await import('src/hooks/useDelayedLoading')
-    return ({ loading }: { loading: boolean }) => <i>{String(fresh(loading))}</i>
+  // The page index.html ships, with the rule in src/index.scss that hides the shell.
+  const openSite = () => {
+    document.body.innerHTML =
+      '<style>#root:not(:empty) ~ #shell { display: none }</style><div id="root"></div><div id="shell"></div>'
+    return render(<></>, { container: document.getElementById('root')! })
   }
-  const withShell = () => {
-    const shell = document.createElement('div')
-    shell.id = 'shell'
-    document.body.append(shell)
-    return () => shell.remove()
-  }
-
-  it('shows the first page at once, and only the first', async () => {
-    const removeShell = withShell()
-    const Fresh = await freshHarness()
-    const first = render(<><Fresh loading /><Fresh loading /><Fresh loading={false} /></>)
-    expect(first.container.textContent).toBe('truetruefalse')
-    const later = render(<Fresh loading />)
-    expect(later.container.textContent).toBe('false')
-    removeShell()
+  afterEach(() => {
+    cleanup()
+    document.body.innerHTML = ''
   })
 
-  it('keeps the delay where there is no shell', async () => {
-    const Fresh = await freshHarness()
-    expect(render(<Fresh loading />).container.textContent).toBe('false')
+  it('shows every skeleton on the first page at once', () => {
+    const { container, rerender } = openSite()
+    rerender(<p><Harness loading /><Harness loading /><Harness loading={false} /></p>)
+    expect(container.textContent).toBe('truetruefalse')
+  })
+
+  it('keeps the delay on the next page, even when the first had no skeletons', () => {
+    const { container, rerender } = openSite()
+    rerender(<p>Log in</p>)
+    rerender(<div><Harness loading /></div>)
+    expect(container.textContent).toBe('false')
   })
 })

@@ -15,21 +15,17 @@ import { useEffect, useState } from 'react'
 // instant on purpose — a busy button should acknowledge the click immediately.
 //
 // The page that replaces the loading shell (index.html) skips the delay: its
-// outline is already on screen, so a blank 220 ms would be the flash.
-let shellShowing = true
+// outline is still on screen as it renders, so a blank 220 ms would be the flash.
+const shellIsUp = () => {
+  const shell = document.getElementById('shell')
+  return shell !== null && getComputedStyle(shell).display !== 'none'
+}
 
 export const useDelayedLoading = (
   loading: boolean,
   delayMs = 220
 ): boolean => {
-  const [show, setShow] = useState(
-    () => loading && shellShowing && document.getElementById('shell') !== null
-  )
-
-  // Runs once the first page is on screen, so every component on it skips the delay.
-  useEffect(() => {
-    shellShowing = false
-  }, [])
+  const [show, setShow] = useState(() => loading && shellIsUp())
 
   useEffect(() => {
     if (!loading) {
