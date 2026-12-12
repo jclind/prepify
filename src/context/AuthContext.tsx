@@ -262,8 +262,15 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     password?: string
   }) => {
     if (user) {
-      const currUsername = await AuthAPI.getUsername()
       const { displayName, username, imgFile, email, password } = data
+
+      // Confirm it's the user before anything else. A Google popup has to open
+      // while the click that asked for it still counts, so no network wait can
+      // come first or the browser blocks it.
+      const emailChanged = !!email && !!user.email && email !== user.email
+      if (emailChanged) {
+        await reauthenticate(password, 'Password Is Required For Reauthentication')
+      }
 
       // The new photoURL: the uploaded image's download URL, '' to clear, or
       // undefined to leave it untouched.
@@ -292,11 +299,10 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         await user.reload()
       }
 
-      if (username && username !== currUsername) {
+      if (username && username !== (await AuthAPI.getUsername())) {
         await AuthAPI.setUsername(username)
       }
-      if (email && user.email && email !== user.email) {
-        await reauthenticate(password, 'Password Is Required For Reauthentication')
+      if (emailChanged) {
         // Sends a verification link to the NEW address; the email only actually
         // changes once the user clicks it. This is required when Firebase's
         // email-enumeration protection is on (plain updateEmail throws there),

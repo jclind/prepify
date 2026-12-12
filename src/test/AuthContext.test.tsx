@@ -247,6 +247,20 @@ describe('AuthContext — an account with Google and a password', () => {
     expect(verifyBeforeUpdateEmail).toHaveBeenCalledWith(h.authUser, 'new@example.com')
   })
 
+  it('opens the Google popup before any network wait', async () => {
+    // A popup only opens while the click still counts; a slow request first
+    // would get it blocked.
+    const result = await mountSignedInWith('google.com')
+    ;(AuthAPI.getUsername as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
+    act(() => {
+      void result.current!.updateProfileData({
+        email: 'new@example.com',
+        username: 'someone-else',
+      })
+    })
+    await waitFor(() => expect(reauthenticateWithPopup).toHaveBeenCalled())
+  })
+
   it('still asks for the password when signed in with the password', async () => {
     const result = await mountSignedInWith('password')
     await act(async () => {
