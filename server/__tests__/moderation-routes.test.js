@@ -400,11 +400,11 @@ describe('POST /updateDisplayName — display name moderation', () => {
     }
   })
 
-  it('empty/whitespace name → 400 and never scanned or applied', async () => {
+  it('empty/whitespace name → 200, never scanned, and removes the Auth name', async () => {
     const res = await request(app).post('/api/updateDisplayName').set(AUTH).send({ displayName: '   ' })
-    expect(res.status).toBe(400)
+    expect(res.status).toBe(200)
     expect(moderateText).not.toHaveBeenCalled()
-    expect(admin.__updateUser).not.toHaveBeenCalled()
+    expect(admin.__updateUser).toHaveBeenCalledWith('test-uid', { displayName: null })
   })
 })
 
