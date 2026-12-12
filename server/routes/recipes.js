@@ -15,7 +15,7 @@ const { resolveAuthorIdentities, withTimeout, IDENTITY_LOOKUP_TIMEOUT_MS } = req
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
 const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
-const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody } = require('../util/listLimits')
+const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
 const { moderateImage } = require('../util/imageModeration')
 const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe } = require('../util/automod')
@@ -799,7 +799,9 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     const held = await holdRecipeForReview(db, { recipeId, title: body.title, verdict })
     if (held) updated.status = 'pending_review'
   }
-  res.json(updated)
+  // The client puts this response straight into its recipe cache, so it carries
+  // the same author handle and photo GET /getRecipe does (D7).
+  res.json(await withAuthorIdentity(db, updated, req))
 }))
 
 // DELETE /deleteRecipe
@@ -982,8 +984,9 @@ router.patch('/admin/recipes/:id/feature', verifyToken, requireAdmin, asyncHandl
 router.post('/recipes/:id/save', verifyToken, requireActive, asyncHandler(async (req, res) => {
   const db = getDB()
   const recipeId = req.params.id
-  if (!recipeId) {
-    return res.status(400).json({ error: 'recipeId is required' })
+  const idError = recipeIdError(recipeId)
+  if (idError) {
+    return res.status(400).json({ error: idError })
   }
   const uid = req.uid
   // Add the recipe to savedRecipes in ONE atomic conditional write, and bump
@@ -1086,8 +1089,9 @@ router.delete('/recipes/:id/save', verifyToken, requireActive, asyncHandler(asyn
 router.post('/madeRecipe', verifyToken, requireActive, asyncHandler(async (req, res) => {
   const db = getDB()
   const { recipeId } = req.query
-  if (!recipeId) {
-    return res.status(400).json({ error: 'recipeId is required' })
+  const idError = recipeIdError(recipeId)
+  if (idError) {
+    return res.status(400).json({ error: idError })
   }
   const uid = req.uid
   // Record the made-recipe first and only bump the global counter when this is

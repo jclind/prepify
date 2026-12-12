@@ -6,7 +6,7 @@ const { verifyToken, requireActive } = require('../middleware/auth')
 const { collectionWriteLimiter } = require('../middleware/writeLimiter')
 const { recipeIdQuery, recipeIdInQuery } = require('../util/recipeIdQuery')
 const { RECIPE_VISIBLE } = require('../util/moderation')
-const { MAX_SAVED_RECIPES, belowCap, listFullBody } = require('../util/listLimits')
+const { MAX_SAVED_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 
 const router = Router()
 
@@ -316,6 +316,10 @@ router.patch(
   asyncHandler(async (req, res) => {
     const db = getDB()
     const { recipeId } = req.params
+    const idError = recipeIdError(recipeId)
+    if (idError) {
+      return res.status(400).json({ error: idError })
+    }
     const requested = req.body?.collectionIds
     if (!Array.isArray(requested)) {
       return res.status(400).json({ error: 'collectionIds must be an array' })
