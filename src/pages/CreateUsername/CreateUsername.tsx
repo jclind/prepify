@@ -122,6 +122,9 @@ const CreateUsername: FC = () => {
         toast.success('Welcome to Prepify!')
         navigate(doneTo, { replace: true })
       } catch (err: unknown) {
+        // Some steps may have saved (a removed photo is gone from the account),
+        // so show the account as it now is before the user tries again.
+        await user.reload().catch(() => {})
         setLoadingCreateUsername(false)
         // Prefer the server's reason (e.g. a 422 moderation block on the
         // username) over axios's generic "Request failed with status code 422".

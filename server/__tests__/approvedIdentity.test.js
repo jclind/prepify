@@ -399,12 +399,29 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     expect(await published()).toBeNull()
   })
 
-  it('checks nothing on a later rename', async () => {
+  it('checks nothing on a later rename (Settings never sends keepPhoto)', async () => {
     await seedUser(UID, 'before')
     arriveWith('Changed Since', GOOGLE)
-    await setUsername()
+    await setUsername({ keepPhoto: false })
     expect(approveSignupPhoto).not.toHaveBeenCalled()
     expect(await published()).toBeNull()
+  })
+
+  // The create-username page sends the username again when a later step failed.
+  it('a retry with keepPhoto still publishes the kept photo', async () => {
+    await seedUser(UID, 'chef')
+    arriveWith(null, GOOGLE)
+    await setUsername()
+    expect((await published()).publicPhotoURL).toContain(encodeURIComponent(`approvedPhotos/${UID}/`))
+  })
+
+  it('a retry publishes nothing once the user removed the photo', async () => {
+    await seedUser(UID, 'chef')
+    await profiles().insertOne({ _id: UID, publicPhotoURL: null })
+    arriveWith(null, GOOGLE)
+    await setUsername()
+    expect(fetch).not.toHaveBeenCalled()
+    expect((await published()).publicPhotoURL).toBeNull()
   })
 
   it('skips the photo, without fetching it, when the Vision quota is spent', async () => {

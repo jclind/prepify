@@ -217,9 +217,11 @@ router.post('/setUsername', verifyToken, requireActive, profileWriteLimiter, asy
 
   res.json({ success: true })
 
-  // A new account that chose to keep the photo it came with (a Google photo):
-  // check it after the response. Its name is never published from here.
-  if (!prevDoc && req.query.keepPhoto === '1') void approvedIdentity.approveSignupPhoto(db, uid)
+  // The create-username page kept the photo the account came with (a Google
+  // photo): check it after the response. Not only on the first username, so a
+  // retry after a failed save still works; it publishes nothing once the user
+  // has a photo or removed one. The name is never published from here.
+  if (req.query.keepPhoto === '1') void approvedIdentity.approveSignupPhoto(db, uid)
 }))
 
 // GET /getProfile

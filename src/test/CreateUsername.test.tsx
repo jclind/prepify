@@ -208,6 +208,24 @@ describe('CreateUsername (onboarding)', () => {
       expect(updatePhotoMock).not.toHaveBeenCalled()
     })
 
+    // A removed photo is gone from the account once updatePhoto ran, so after a
+    // later step fails the page must not offer an Undo that can't restore it.
+    it('drops the photo row after a failed save that already removed the photo', async () => {
+      updateDisplayNameMock.mockRejectedValue(new Error('blocked'))
+      authUser.reload.mockImplementation(async () => {
+        if (updatePhotoMock.mock.calls.length) authUser.photoURL = null
+      })
+      renderOnboarding()
+      await screen.findByText('Finish your profile')
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+      fireEvent.click(await pickAvailableUsername())
+
+      await waitFor(() => expect(document.querySelector('.error')).not.toBeNull())
+      expect(updatePhotoMock).toHaveBeenCalledWith('')
+      expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+      expect(navigateMock).not.toHaveBeenCalled()
+    })
+
     it('publishes the edited name, not the Google one', async () => {
       renderOnboarding()
       await screen.findByText('Finish your profile')
