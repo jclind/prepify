@@ -2963,3 +2963,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   client cache. The save, made, and collections routes refuse a `recipeId` over 64 characters with 400, so 2,000
   huge ids can't bloat a user document past what D5 meant to bound. Codex round 2 was clean, and a live check on
   dev passed 60/60. Not yet in prod.
+- **2026-12-12** — Released 1.2.14 through [#432](https://github.com/jclind/prepify/pull/432) (`51fcf03`): #423
+  (profile header), D2 to D9 (#424 to #429), the two adversarial-review fixes (#430), and the bump (#431). CI on
+  `release` passed and Railway deployed on its own. The API reports 1.2.14 at `51fcf03`, and the site bundle is
+  1.2.14. One Cypress flake on the `development` push run (the add-recipe double-click test timed out in setup)
+  passed on rerun. Phase 3 of the review fix plan is in prod.
