@@ -115,6 +115,20 @@ describe('POST /updateDisplayName', () => {
     expect((await getProfile()).displayName).toBe('Approved')
   })
 
+  it('a blank name removes the published one and the Auth one, unscanned', async () => {
+    await profiles().insertOne({ _id: UID, publicName: 'Jane Cook' })
+    expect((await updateDisplayName('   ')).status).toBe(200)
+    expect((await getProfile()).displayName).toBe('chef')
+    expect((await profiles().findOne({ _id: UID })).publicName).toBeNull()
+    expect(admin.__updateUser).toHaveBeenCalledWith(UID, { displayName: null })
+    expect(moderateText).not.toHaveBeenCalled()
+  })
+
+  it('refuses a name that is not a string', async () => {
+    expect((await updateDisplayName(null)).status).toBe(400)
+    expect(admin.__updateUser).not.toHaveBeenCalled()
+  })
+
   // Settings only sends a name that differs from the Auth one. If Auth changed
   // and publishing didn't, the user could never save that name again.
   it('leaves Auth alone when publishing fails', async () => {
@@ -320,20 +334,23 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
   const jpeg = (body = 'jpeg', headers = { 'content-type': 'image/jpeg' }, init) =>
     new Response(body, { headers, ...init })
   const arriveWith = (displayName, photoURL) => admin.__setUsers([{ uid: UID, displayName, photoURL }])
-  const setUsername = async () => {
-    const res = await request(app).post('/api/setUsername?username=chef').set(AUTH)
+  // The create-username page sends keepPhoto=1 when the user kept the photo it showed.
+  const setUsername = async ({ keepPhoto = true } = {}) => {
+    const res = await request(app)
+      .post(`/api/setUsername?username=chef${keepPhoto ? '&keepPhoto=1' : ''}`)
+      .set(AUTH)
     expect(res.status).toBe(200)
     // The check runs after the response.
-    await approveSignupIdentity.mock.results.at(-1)?.value
+    await approveSignupPhoto.mock.results.at(-1)?.value
     return res
   }
   const published = () => profiles().findOne({ _id: UID })
   const realFetch = globalThis.fetch
-  let approveSignupIdentity
+  let approveSignupPhoto
 
   beforeEach(async () => {
     await getDB().collection('usernames').deleteMany({})
-    approveSignupIdentity = jest.spyOn(approvedIdentity, 'approveSignupIdentity')
+    approveSignupPhoto = jest.spyOn(approvedIdentity, 'approveSignupPhoto')
     globalThis.fetch = jest.fn(async () => jpeg())
     jest.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -344,11 +361,12 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     delete process.env.PAID_QUOTA_VISION_USER_DAILY
   })
 
-  it('publishes a Google name and a copy of the Google photo', async () => {
+  it('publishes a copy of a kept Google photo, and never the Google name', async () => {
     arriveWith('Jane Cook', GOOGLE)
     await setUsername()
     const doc = await published()
-    expect(doc.publicName).toBe('Jane Cook')
+    expect(doc).not.toHaveProperty('publicName')
+    expect(moderateText).not.toHaveBeenCalledWith('Jane Cook', expect.anything())
     const [path, data, options] = admin.__saveFile.mock.calls[0]
     expect(path).toMatch(new RegExp(`^approvedPhotos/${UID}/`))
     expect(String(data)).toBe('jpeg')
@@ -358,9 +376,16 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ href: GOOGLE }), expect.objectContaining({ redirect: 'error' }))
   })
 
+  it('publishes and checks nothing when the user removed the photo', async () => {
+    arriveWith('Jane Cook', GOOGLE)
+    await setUsername({ keepPhoto: false })
+    expect(approveSignupPhoto).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(await published()).toBeNull()
+  })
+
   it('publishes nothing that was blocked, and tells and records nothing', async () => {
-    arriveWith('bad', GOOGLE)
-    moderateText.mockImplementation(async (_, context) => (context === 'displayName' ? BLOCKED : CLEAN))
+    arriveWith('Jane Cook', GOOGLE)
     moderateImage.mockResolvedValue(BLOCKED)
     await setUsername()
     expect(await published()).toBeNull()
@@ -374,12 +399,29 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     expect(await published()).toBeNull()
   })
 
-  it('checks nothing on a later rename', async () => {
+  it('checks nothing on a later rename (Settings never sends keepPhoto)', async () => {
     await seedUser(UID, 'before')
     arriveWith('Changed Since', GOOGLE)
-    await setUsername()
-    expect(approveSignupIdentity).not.toHaveBeenCalled()
+    await setUsername({ keepPhoto: false })
+    expect(approveSignupPhoto).not.toHaveBeenCalled()
     expect(await published()).toBeNull()
+  })
+
+  // The create-username page sends the username again when a later step failed.
+  it('a retry with keepPhoto still publishes the kept photo', async () => {
+    await seedUser(UID, 'chef')
+    arriveWith(null, GOOGLE)
+    await setUsername()
+    expect((await published()).publicPhotoURL).toContain(encodeURIComponent(`approvedPhotos/${UID}/`))
+  })
+
+  it('a retry publishes nothing once the user removed the photo', async () => {
+    await seedUser(UID, 'chef')
+    await profiles().insertOne({ _id: UID, publicPhotoURL: null })
+    arriveWith(null, GOOGLE)
+    await setUsername()
+    expect(fetch).not.toHaveBeenCalled()
+    expect((await published()).publicPhotoURL).toBeNull()
   })
 
   it('skips the photo, without fetching it, when the Vision quota is spent', async () => {
@@ -389,9 +431,7 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     await getDB().collection('paidQuota').insertOne({ _id: `${day}:vision:u:${UID}`, count: 1 })
     arriveWith('Jane Cook', GOOGLE)
     await setUsername()
-    const doc = await published()
-    expect(doc.publicName).toBe('Jane Cook')
-    expect(doc.publicPhotoURL).toBeUndefined()
+    expect(await published()).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
     expect(moderateImage).not.toHaveBeenCalled()
   })
@@ -403,9 +443,7 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     await getDB().collection('paidQuota').insertOne({ _id: `${day}:vision:u:${UID}`, count: 'broken' })
     arriveWith('Jane Cook', GOOGLE)
     await setUsername()
-    const doc = await published()
-    expect(doc.publicName).toBe('Jane Cook')
-    expect(doc.publicPhotoURL).toBeUndefined()
+    expect(await published()).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
     expect(moderateImage).not.toHaveBeenCalled()
   })

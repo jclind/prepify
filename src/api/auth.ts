@@ -39,8 +39,12 @@ class AuthAPIClass {
     )
     return result.data
   }
-  async setUsername(username: string) {
-    await http.post(`api/setUsername?username=${encodeURIComponent(username)}`)
+  // keepPhoto: on the first username, publish the photo the account arrived with
+  // (a Google photo) after the server screens it. Otherwise it stays private.
+  async setUsername(username: string, { keepPhoto = false } = {}) {
+    await http.post(
+      `api/setUsername?username=${encodeURIComponent(username)}${keepPhoto ? '&keepPhoto=1' : ''}`
+    )
   }
   // The server resolves the profile from the auth token, so this returns the
   // current user's own bio/location. Skip the request when nobody is signed in.

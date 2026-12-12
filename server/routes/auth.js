@@ -14,7 +14,7 @@ const {
   deleteApprovedPhotos,
   profilePhotoUrlError,
 } = require('../util/firebaseStorage')
-// A namespace import too, so tests can wait on approveSignupIdentity.
+// A namespace import too, so tests can wait on approveSignupPhoto.
 const approvedIdentity = require('../util/approvedIdentity')
 const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhoto } = approvedIdentity
 // Imported as a namespace (not a destructured binding) so tests can spy on the
@@ -217,8 +217,11 @@ router.post('/setUsername', verifyToken, requireActive, profileWriteLimiter, asy
 
   res.json({ success: true })
 
-  // A new account: check the name and photo it came with, after the response.
-  if (!prevDoc) void approvedIdentity.approveSignupIdentity(db, uid)
+  // The create-username page kept the photo the account came with (a Google
+  // photo): check it after the response. Not only on the first username, so a
+  // retry after a failed save still works; it publishes nothing once the user
+  // has a photo or removed one. The name is never published from here.
+  if (req.query.keepPhoto === '1') void approvedIdentity.approveSignupPhoto(db, uid)
 }))
 
 // GET /getProfile
@@ -332,26 +335,30 @@ router.post('/updatePhoto', verifyToken, requireActive, profileWriteLimiter, asy
 // displayName (what the user's own client shows them). Like a username (and unlike a recipe) a name has no
 // owner-only "pending" state, so BOTH high and medium confidence block (422).
 // The 'displayName' context also applies the identity-only spam rules (no
-// URLs/domains in a name).
+// URLs/domains in a name). A blank name removes it from both.
 router.post('/updateDisplayName', verifyToken, requireActive, profileWriteLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
   const { displayName } = req.body || {}
-  if (typeof displayName !== 'string' || !displayName.trim()) {
-    return res.status(400).json({ error: 'displayName is required' })
+  if (typeof displayName !== 'string') {
+    return res.status(400).json({ error: 'displayName must be a string' })
   }
   const name = displayName.trim()
   if (name.length > DISPLAY_NAME_MAX_LENGTH) {
     return res.status(400).json({ error: `Display name must be at most ${DISPLAY_NAME_MAX_LENGTH} characters` })
   }
 
-  const verdict = await moderateText(name, 'displayName')
-  if (!verdict.allowed) {
-    return respondBlocked(res, { db, uid: req.uid, surface: 'displayName', verdict })
+  // A blank name removes it: the public profile falls back to the @username.
+  if (name) {
+    const verdict = await moderateText(name, 'displayName')
+    if (!verdict.allowed) {
+      return respondBlocked(res, { db, uid: req.uid, surface: 'displayName', verdict })
+    }
   }
 
   // Publish first, as in /updatePhoto: Settings won't resend a name Auth has.
-  await setPublicField(db, req.uid, 'publicName', name)
-  await getAuth().updateUser(req.uid, { displayName: name })
+  await setPublicField(db, req.uid, 'publicName', name || null)
+  // Admin SDK removes the name with null (an empty string is rejected).
+  await getAuth().updateUser(req.uid, { displayName: name || null })
   res.json({ success: true, displayName: name })
 }))
 

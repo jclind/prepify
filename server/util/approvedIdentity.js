@@ -106,14 +106,18 @@ async function approveAuthRecord(db, { uid, displayName, photoURL }, options = {
   }
 }
 
-// A Google account arrives with a name and photo its owner never sent through the
-// API, and Settings can't save a value that hasn't changed. So screen both when a
-// new account picks its username. Never throws: the user isn't waiting on this.
-async function approveSignupIdentity(db, uid) {
+// A Google account arrives with a photo its owner never sent through the API.
+// The create-username page shows it with a Remove button, and when the user keeps
+// it, screen it and publish a copy. The Google name is never published from
+// here: the page puts it in the display name box, and only what the user submits
+// from that box goes public, through /updateDisplayName. Never throws: the user
+// isn't waiting on this.
+async function approveSignupPhoto(db, uid) {
   try {
-    await approveAuthRecord(db, await getAuth().getUser(uid), { chargeQuota: true })
+    const { photoURL } = await getAuth().getUser(uid)
+    await approveAuthRecord(db, { uid, photoURL }, { chargeQuota: true })
   } catch (err) {
-    console.error(`approveSignupIdentity failed for ${uid}:`, err.message)
+    console.error(`approveSignupPhoto failed for ${uid}:`, err.message)
   }
 }
 
@@ -122,5 +126,5 @@ module.exports = {
   setPublicField,
   screenPhoto,
   approveAuthRecord,
-  approveSignupIdentity,
+  approveSignupPhoto,
 }
