@@ -281,7 +281,9 @@ describe('Profile settings — save validation gates', () => {
     expect(mockUpdateProfileData).not.toHaveBeenCalled()
   })
 
-  it('blocks a save when the display name has been cleared', async () => {
+  // The name is optional: a blank one removes it, and the profile shows the
+  // @username alone (#423).
+  it('saves a cleared display name, which removes it', async () => {
     renderProfile()
     await screen.findByDisplayValue('John')
     fireEvent.change(screen.getByLabelText('Display name'), {
@@ -289,8 +291,10 @@ describe('Profile settings — save validation gates', () => {
     })
     fireEvent.click(screen.getByText('Save changes'))
 
-    expect(mockToastError).toHaveBeenCalledWith('Display name is required.')
-    expect(mockUpdateProfileData).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ displayName: '' })
+    )
+    expect(mockToastError).not.toHaveBeenCalled()
   })
 })
 

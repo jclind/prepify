@@ -183,11 +183,9 @@ const ProfileSection: FC = () => {
   const handleSave = () => {
     if (!dirty) return
     // Identity fields are only validated when the account side is actually being
-    // written. A bio/location-only edit routes through updateProfile alone, so an
-    // empty display name (which it never touches) shouldn't block it.
+    // written. The display name is optional: a blank one removes it, and the
+    // public profile shows the @username alone.
     if (accountFieldsChanged) {
-      if (displayNameChanged && !displayName)
-        return toast.error('Display name is required.')
       if (!username) return toast.error('Username is required.')
       if (usernameError) return toast.error(usernameError)
     }
