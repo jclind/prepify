@@ -917,6 +917,29 @@ describe('PUT /editRecipe', () => {
     expect(res.status).toBe(400)
   })
 
+  // The client writes this response straight into the recipe cache, so it must
+  // carry the same author identity GET /getRecipe does (D7): the current
+  // handle, not the one saved at creation, and the approved photo.
+  it("answers with the author's current handle and photo", async () => {
+    const db = getDB()
+    await db.collection('recipes').updateOne({ _id: RECIPE_ID }, { $set: { authorUsername: 'oldname' } })
+    await db
+      .collection('usernames')
+      .updateOne({ _id: TEST_UID }, { $set: { username: 'NewName', username_lower: 'newname' } }, { upsert: true })
+    await db.collection('userProfiles').insertOne({ _id: TEST_UID, publicPhotoURL: 'https://img.example/me.jpg' })
+    try {
+      const res = await request(server)
+        .put(`/api/editRecipe?recipeId=${RECIPE_ID}`)
+        .set(AUTH_HEADER)
+        .send(validEdit())
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+      expect(res.body.authorPhotoURL).toBe('https://img.example/me.jpg')
+    } finally {
+      await db.collection('userProfiles').deleteMany({})
+    }
+  })
+
   it('returns 404 if the recipe does not exist', async () => {
     const res = await request(server)
       .put('/api/editRecipe?recipeId=nonexistent')
@@ -1357,6 +1380,73 @@ describe('GET /getRecipe', () => {
     expect(res.status).toBe(200)
     expect(res.body._id).toBe(RECIPE_ID)
     expect(res.body.views).toBe(6)
+  })
+
+  // D7 (CR-18, AC-10): the byline shows the author's current handle, resolved
+  // from the recipe's userId on read, not the handle saved at creation. A rename
+  // otherwise left old recipes linking to a handle someone else could take.
+  describe('authorUsername (D7)', () => {
+    const seedHandle = (uid, username) =>
+      getDB()
+        .collection('usernames')
+        .updateOne({ _id: uid }, { $set: { username, username_lower: username.toLowerCase() } }, { upsert: true })
+
+    it("shows the author's current handle after a rename", async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'renamed', userId: 'author-r', authorUsername: 'oldname' })
+      await seedHandle('author-r', 'NewName')
+      const res = await request(server).get('/api/getRecipe?id=renamed')
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+    })
+
+    it('keeps the saved handle when the author has none on record', async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'no-handle', userId: 'legacy-uid', authorUsername: 'legacy' })
+      const res = await request(server).get('/api/getRecipe?id=no-handle')
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('legacy')
+    })
+
+    it('resolves it for the owner viewing their held recipe', async () => {
+      await seedRecipe({
+        ...BASE_RECIPE,
+        _id: 'held',
+        userId: TEST_UID,
+        authorUsername: 'oldname',
+        status: 'pending_review',
+      })
+      await seedHandle(TEST_UID, 'NewName')
+      const res = await request(server).get('/api/getRecipe?id=held').set(AUTH_HEADER)
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+    })
+
+    it('resolves it for an admin preview', async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'admin-view', userId: 'author-a', authorUsername: 'oldname' })
+      await seedHandle('author-a', 'NewName')
+      admin.__setClaims({ admin: true })
+      try {
+        const res = await request(server).get('/api/getRecipe?id=admin-view').set(AUTH_HEADER)
+        expect(res.status).toBe(200)
+        expect(res.body.authorUsername).toBe('NewName')
+      } finally {
+        admin.__resetClaims()
+      }
+    })
+
+    it('keeps the saved handle when the lookup fails', async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'handle-fails', userId: 'author-f', authorUsername: 'saved' })
+      await seedHandle('author-f', 'NewName')
+      const db = getDB()
+      const realCollection = db.collection.bind(db)
+      const spy = jest.spyOn(db, 'collection').mockImplementation((name, ...rest) => {
+        if (name !== 'usernames') return realCollection(name, ...rest)
+        return { findOne: () => Promise.reject(new Error('mongo down')) }
+      })
+      const res = await request(server).get('/api/getRecipe?id=handle-fails')
+      spy.mockRestore()
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('saved')
+    })
   })
 
   describe('authorPhotoURL', () => {

@@ -88,6 +88,28 @@ describe('PublicProfile', () => {
     expect(screen.getByText('Garlic Pasta')).toBeInTheDocument()
   })
 
+  it('leads with the name, with the @handle under it', async () => {
+    mockGet.mockResolvedValue(sampleProfile)
+    renderAt()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cool Cook' })
+    ).toBeInTheDocument()
+    expect(document.querySelector('.pp-handle')?.textContent).toBe('@CoolUser')
+  })
+
+  it('shows only the @handle when the user has no name', async () => {
+    // The server sends the username as displayName when no name is set.
+    mockGet.mockResolvedValue({ ...sampleProfile, displayName: 'CoolUser' })
+    renderAt()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '@CoolUser' })
+    ).toBeInTheDocument()
+    expect(document.querySelector('.pp-handle')).toBeNull()
+    expect(screen.queryByText('CoolUser')).not.toBeInTheDocument()
+  })
+
   it('falls back to the default avatar when the avatar image fails to load', async () => {
     mockGet.mockResolvedValue({
       ...sampleProfile,

@@ -57,7 +57,7 @@ const PpTileSkeleton: FC = () => (
 // docs/design/loading-states.md).
 const ProfileSkeleton: FC = () => (
   <>
-    {/* Each bar sits INSIDE the real element (`.pp-handle`, `.pp-name`, `b`,
+    {/* Each bar sits INSIDE the real element (`.pp-title`, `.pp-handle`, `b`,
         `span`, `.pp-loc`) so it inherits that element's font-size/line-height —
         the line-box that sets the row's height. A free-floating bar with a fixed
         pixel height reserves a shorter line than the real text and the row below
@@ -68,13 +68,13 @@ const ProfileSkeleton: FC = () => (
         containerClassName='pp-avatar-sk'
         baseColor={skeletonColor}
       />
-      <div className='pp-handle-row'>
-        <h1 className='pp-handle'>
+      <div className='pp-title-row'>
+        <h1 className='pp-title'>
           <Skeleton inline width={150} baseColor={skeletonColor} />
         </h1>
         <Skeleton inline circle width={30} height={30} baseColor={skeletonColor} />
       </div>
-      <p className='pp-name'>
+      <p className='pp-handle'>
         <Skeleton inline width={120} baseColor={skeletonColor} />
       </p>
       <div className='pp-counts'>
@@ -299,8 +299,14 @@ const PublicProfile: FC = () => {
   const shownRecipes = [...profile.recipes, ...extraRecipes]
   const hasMore = shownRecipes.length < profile.recipesTotalCount
 
+  // The server sends the username as displayName when no name is set, so the
+  // header shows only the @handle then instead of the same word twice.
+  const hasName = profile.displayName !== profile.username
+
   // Social/meta values for this profile.
-  const profileTitle = `${profile.displayName} (@${profile.username}) · Prepify`
+  const profileTitle = hasName
+    ? `${profile.displayName} (@${profile.username}) · Prepify`
+    : `@${profile.username} · Prepify`
   const profileUrl = `${SITE_URL}/u/${profile.username}`
   const profileDescription =
     profile.bio?.trim() ||
@@ -343,8 +349,10 @@ const PublicProfile: FC = () => {
           />
         )}
 
-        <div className='pp-handle-row'>
-          <h1 className='pp-handle'>@{profile.username}</h1>
+        <div className='pp-title-row'>
+          <h1 className='pp-title'>
+            {hasName ? profile.displayName : `@${profile.username}`}
+          </h1>
           <button
             type='button'
             className='pp-share btn btn--icon btn--ghost'
@@ -365,7 +373,7 @@ const PublicProfile: FC = () => {
             />
           )}
         </div>
-        <p className='pp-name'>{profile.displayName}</p>
+        {hasName && <p className='pp-handle'>@{profile.username}</p>}
 
         <div className='pp-counts'>
           <div>

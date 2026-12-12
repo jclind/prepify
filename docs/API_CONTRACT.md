@@ -239,7 +239,8 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 - **Response:** `200` public detail shape (see intro). Admin callers instead get the **raw, unprojected** document regardless of moderation state, with `automodClassifier` attached (from the open automod report) when `status === 'pending_review'`. `404 { error: 'Not found' }` when missing — or, for non-admins, when the recipe is hidden/unpublished/pending (unless the caller is the owner and the recipe is only `pending_review`, in which case the owner gets their own recipe back).
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.getRecipe()` — used by `src/pages/SingleRecipe/SingleRecipe.tsx`, `src/pages/EditRecipe/EditRecipe.tsx`
 - **Notes:** the public read atomically increments `views` (and fire-and-forgets a global `stats.totalRecipeViews` bump); admin previews and owner pending-review views do **not** count a view.
-- **`authorPhotoURL`:** every 200 (public, owner and admin) carries `authorPhotoURL`, the author's approved photo (`userProfiles.publicPhotoURL`) by the stored `userId` (`withAuthorPhoto`), so a changed profile photo shows on all their recipes. It is never read from Firebase Auth, which a client can write directly. It is `null` when the author has no approved photo, the account is gone, the lookup fails or takes over 1.5s (`IDENTITY_LOOKUP_TIMEOUT_MS`), or the author's profile is private (`userProfiles.isPublic === false`), except to the author and admins; the byline then falls back to `DefaultAvatar`. Shared with `/getReviews` through `resolveAuthorIdentities` (server/util/authorIdentity.js).
+- **`authorPhotoURL`:** every 200 (public, owner and admin) carries `authorPhotoURL`, the author's approved photo (`userProfiles.publicPhotoURL`) by the stored `userId` (`withAuthorIdentity`), so a changed profile photo shows on all their recipes. It is never read from Firebase Auth, which a client can write directly. It is `null` when the author has no approved photo, the account is gone, the lookup fails or takes over 1.5s (`IDENTITY_LOOKUP_TIMEOUT_MS`), or the author's profile is private (`userProfiles.isPublic === false`), except to the author and admins; the byline then falls back to `DefaultAvatar`. Shared with `/getReviews` through `resolveAuthorIdentities` (server/util/authorIdentity.js).
+- **`authorUsername`:** every 200 carries the author's current handle, looked up from `usernames` by the stored `userId` in the same `withAuthorIdentity` call (D7 of the 2026-11-06 review fix plan), so a rename shows on all their recipes. The handle saved at creation stays when the author has no handle on record, or the lookup fails or takes over 1.5s. A private profile doesn't hide it, since the handle was already public on the recipe.
 
 ### Create / edit / delete
 
@@ -259,7 +260,7 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 - **Handler:** `server/routes/recipes.js:597`
 - **Middleware:** `verifyToken`, `requireActive`, `recipeWriteLimiter`
 - **Request:** query — `recipeId` (required; `400 { error: 'recipeId is required' }`); body — same required-fields + bounds validation as addRecipe (same 400s). Only `EDITABLE_RECIPE_FIELDS` are `$set` (content fields + `recipeImage`, `nutritionData`, `servingPrice`, `totalTime`); server stamps `editedAt`.
-- **Response:** `200` the full updated recipe document (raw `findOneAndUpdate` result, **no** public projection); `404 { error: 'Recipe not found' }` (before ownership check, and again if deleted mid-request); `403 { error: 'Forbidden' }` when `recipe.userId !== req.uid`; `422 CONTENT_BLOCKED` on a high automod verdict (previous version stays); `401`/`403`/`429` per middleware
+- **Response:** `200` the full updated recipe document (raw `findOneAndUpdate` result, **no** public projection), with `authorUsername` set to the author's current handle and `authorPhotoURL` added through `withAuthorIdentity`, the same as `GET /getRecipe`, because the client writes it straight into its recipe cache; `404 { error: 'Recipe not found' }` (before ownership check, and again if deleted mid-request); `403 { error: 'Forbidden' }` when `recipe.userId !== req.uid`; `422 CONTENT_BLOCKED` on a high automod verdict (previous version stays); `401`/`403`/`429` per middleware
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.editRecipe()` — used by `src/pages/AddRecipe/useRecipeForm.ts` (via `src/pages/EditRecipe/EditRecipe.tsx`)
 - **Notes:** image is only re-moderated when the URL changed. A medium verdict re-holds as `pending_review` — but never downgrades an existing `hidden`/`unpublished` takedown; a clean edit does **not** clear an existing hold. Busts the facets cache. Because the response is unprojected, internal admin stamps (`moderatedBy` etc.), if present, are returned to the owner here (recipes.js:668–685).
 
@@ -310,8 +311,8 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 ### POST /api/recipes/:id/save
 - **Handler:** `server/routes/recipes.js:865`
 - **Middleware:** `verifyToken`, `requireActive`
-- **Request:** params — `id` (recipe id; the `400 'recipeId is required'` branch is unreachable since Express won't match an empty param)
-- **Response:** `200 { saved: true }`; `409 { error: 'Recipe already saved' }`; `401`/`403`
+- **Request:** params — `id` (recipe id; `400 { error: 'recipeId is too long' }` past 64 characters, `MAX_RECIPE_ID_LENGTH` in `server/util/listLimits.js`; the required branch is unreachable since Express won't match an empty param)
+- **Response:** `200 { saved: true }`; `409 { error: 'Recipe already saved' }`; `409 { error, code: 'LIST_FULL' }` when the saved list already holds 2,000 recipes (D5; unsave is never capped); `401`/`403`
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.saveRecipe()` — used by `src/hooks/useSaveRecipe.ts`
 - **Notes:** single atomic conditional write (`savedRecipes.recipeId $ne` filter + `$push {recipeId, dateSaved}`, upsert with dup-key retry) closes the double-save TOCTOU; `numTimesSaved` is incremented only when the push actually landed. Does not verify the recipe id exists.
 
@@ -342,8 +343,8 @@ All routes live in `server/routes/recipes.js`, mounted at `/api` (server/app.js)
 ### POST /api/madeRecipe
 - **Handler:** `server/routes/recipes.js:957`
 - **Middleware:** `verifyToken`, `requireActive`
-- **Request:** query — `recipeId` (required; `400 { error: 'recipeId is required' }`); no body
-- **Response:** `200 { made: true }` — always, including repeat calls (unlike save there is no 409); `401`/`403`
+- **Request:** query — `recipeId` (required, one string of at most 64 characters; `400 { error: 'recipeId is required' }` or `400 { error: 'recipeId is too long' }`); no body
+- **Response:** `200 { made: true }` on a first or repeat mark; `409 { error, code: 'LIST_FULL' }` when the made list already holds 2,000 recipes and this one isn't in it (D5); `401`/`403`
 - **Client:** `src/api/recipes.ts` → `RecipeAPI.madeRecipe()` — used by `src/pages/SingleRecipe/Buttons/MadeRecipeBtn.tsx` (client no-ops to `undefined` when signed out)
 - **Notes:** `$addToSet { madeRecipes: { recipeId } }` (idempotent, no date stored); the recipe's `numTimesMade` counter is bumped only on the user's first make, keyed off the atomic write result.
 
@@ -447,10 +448,11 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 
 ### GET /api/getSingleUserReviews
 - **Handler:** `server/routes/reviews.js:311`
-- **Middleware:** none (public)
+- **Middleware:** `optionalAuth` (public; a valid token sets `req.uid`/`req.isAdmin`), since D2 of the 2026-11-06 review fix plan.
 - **Request:** query `username` (required — `400 {error:'username is required'}`; only truthiness checked, no type check), `page` (int, default 0), `reviewsPerPage` (int, default 5, floored at 1 since [#306](https://github.com/jclind/prepify/pull/306), capped at 50), `filter` (`'new'`/`'top'` as above), `returnRecipeData` (string; recipe join only when exactly `'true'`).
 - **Response:** `200 {reviews: [...], totalCount: number}`.
   - Unknown handle → `200 {reviews: [], totalCount: 0}` (not a 404).
+  - Private profile (`userProfiles.isPublic === false`) → the same empty `200`, so the response doesn't reveal the account exists, except to the owner (`req.uid` is the handle's uid) and admins, who get the list (D2, AC-11). Names on individual reviews elsewhere are unchanged.
   - With `returnRecipeData=true`, each review gains `recipeImage`, `recipeTitle`, and full `recipeData`, and ratings whose recipe is soft-hidden (`RECIPE_VISIBLE` statuses `hidden`/`unpublished`/`pending_review`) are filtered INSIDE the aggregation before paging, so `totalCount` counts only rows the list can actually show (the Load-More fix, reviews.js:379-387). The `$lookup` normalizes recipe `_id` via `$toString` to span native-ObjectId and legacy-string ids.
   - Without it, a plain find/count over `{userId, ...REVIEW_VISIBLE}` — note this variant includes rating-only docs (no `reviewText $ne ''` filter, unlike /getReviews), which is what the account "Ratings" list wants.
 - **Client:** `src/api/recipes.ts:575` → `RecipeAPI.getSingleUserReviews(page, reviewsPerPage, filter, returnRecipeData)` — used by `src/pages/Account/UserRatings/UserRatings.tsx:121`. The client always resolves `username` from `AuthAPI.getUsername()` (own handle) and returns `null` if signed out.
@@ -471,7 +473,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - ~~**`editReview` interpolates raw review text into the URL query string without encoding**~~ **[fixed with this regeneration]** — the client built `` `api/editReview?recipeId=${recipeId}&text=${text}` `` with no encoding, so any `&`, `#`, `%`, or `+` in the edited text truncated or corrupted what the server received. `RecipeAPI.editReview` now passes both values via axios `params`, which URL-encodes them. (The remaining asymmetry — create sends body `reviewText`, edit sends query `text` — stands, below.)
 - **Create/edit field-name asymmetry** — the review text is body `reviewText` on create (reviews.js:99) but body `text` on edit (reviews.js:164). As of §D PR-A both accept a JSON body (edit also still honors the legacy `?text=` query form as a fallback), so the transport is aligned; only the field name differs.
 - ~~**Missing-doc status inconsistency between the two delete routes**~~ **[fixed]** — `/deleteReview` and `/editReview` used to return `403` for "you have no doc for this recipe" while `/removeRating` returned `404` for the identical case. Both routes key the lookup on `req.uid`, so a miss is purely not-found, never a permissions failure (house convention per `drafts.js`: 404 = no such doc, 403 = exists but not yours). All three now return `404 {error: 'Review not found'}` / `404 {error: 'Rating not found'}` respectively.
-- **`getSingleUserReviews` is a public any-username endpoint whose only client caller queries the caller's own handle** — the route takes arbitrary `username` with no auth, but `src/api/recipes.ts:581` hardwires `AuthAPI.getUsername()`. The public-profile surface does not use this endpoint (no other call sites in `src/`), so the arbitrary-username capability is currently reachable only by direct request.
+- **`getSingleUserReviews` is a public any-username endpoint whose only client caller queries the caller's own handle** — the route takes arbitrary `username` with no auth, but `src/api/recipes.ts:581` hardwires `AuthAPI.getUsername()`. The public-profile surface does not use this endpoint (no other call sites in `src/`), so the arbitrary-username capability is currently reachable only by direct request. **[D2, 2026-12-11]** A private profile's list now comes back empty to anyone but its owner and admins; a public profile's list stays readable by handle.
 - **Raw ratings docs leak internal fields to anonymous callers** — `/getReviews` (reviews.js:297-305) and `/getSingleUserReviews` spread the stored doc verbatim, exposing each author's Firebase `userId`, Mongo `_id`, and (on moderated-then-restored docs) `moderatedBy`/`moderatedAt`. Nothing secret-critical, but there is no projection layer.
 
 > **[Reconciled 2026-08-27]:** Stale: this item says there is no projection layer on the public review reads. Truth: fixed by audit M1 in fafceaf (PR #317); `reviewPublicProjection` and `pickFields` over `REVIEW_PUBLIC_FIELDS` keep `userId`, `moderationHidden`, and the moderation stamps out of both /getReviews and /getSingleUserReviews responses, reviews.js:358-387 and 477-500. Checked: the handlers as cited.
@@ -653,7 +655,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Handler:** `server/routes/collections.js:311`
 - **Middleware:** `verifyToken`, `requireActive`
 - **Request:** param `recipeId`; body `{ collectionIds: string[] }`. Non-array → `400 { error: 'collectionIds must be an array' }`. Unknown/stale collection ids are silently dropped and the array is de-duplicated (collections.js:325); an empty array clears membership.
-- **Response:** `200 { recipeId, collectionIds (the filtered set actually stored), saved: true }`. `401`/`403` per middleware.
+- **Response:** `200 { recipeId, collectionIds (the filtered set actually stored), saved: true }`. `409 { error, code: 'LIST_FULL' }` when filing a not-yet-saved recipe would push the saved list past 2,000 (D5). `401`/`403` per middleware.
 - **Client:** `src/api/collections.ts` → `setRecipeCollections(recipeId, collectionIds)` — used by `src/Components/AddToCollection/AddToCollectionPopover.tsx:53,91`.
 - **Notes:** Sets the recipe's *entire* membership in one call (drives the checkbox popover). Filing a not-yet-saved recipe auto-saves it first via an atomic `$ne`-guarded push (duplicate-key race swallowed as no-op), and only the request that actually pushed increments the recipe's `numTimesSaved` (collections.js:333-361). The route does not verify the recipe exists — an arbitrary `recipeId` string is pushed into `savedRecipes` and still answers `saved: true` (collections.js:317-362).
 

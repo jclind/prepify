@@ -11,10 +11,11 @@ const { loadInteractions, buildSeenProfile } = require('../util/tasteContext')
 const { RECIPE_VISIBLE, RECIPE_OWNER_VISIBLE } = require('../util/moderation')
 const { fuzzyRankTitles, toTextSearch } = require('../util/recipeTitleMatch')
 const { recordAudit } = require('../util/auditLog')
-const { resolveAuthorIdentities } = require('../util/authorIdentity')
+const { resolveAuthorIdentities, withTimeout, IDENTITY_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
 const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
+const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
 const { moderateImage } = require('../util/imageModeration')
 const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe } = require('../util/automod')
@@ -457,12 +458,41 @@ router.get('/recipes/random', optionalAuth, asyncHandler(async (req, res) => {
 // and respects a private profile (see util/authorIdentity); a slow or failed
 // lookup gives null, the client falls back to DefaultAvatar, and it never fails
 // the request.
-async function withAuthorPhoto(db, recipe, req) {
-  const identities = await resolveAuthorIdentities(db, [recipe.userId], {
-    viewerUid: req.uid ?? null,
-    isAdmin: Boolean(req.isAdmin),
-  })
-  return { ...recipe, authorPhotoURL: identities.get(recipe.userId)?.photoURL ?? null }
+//
+// The byline handle works the same way (D7 of the 2026-11-06 review fix plan):
+// authorUsername is saved at creation and goes stale on a rename, so the
+// author's current handle replaces it here. A handle is already public on every
+// recipe, so a private profile doesn't hide it. A missing record (legacy data;
+// deleting an account deletes its recipes too), a failed lookup, or a slow one
+// keeps the saved handle.
+async function withAuthorIdentity(db, recipe, req) {
+  const [identities, currentHandle] = await Promise.all([
+    resolveAuthorIdentities(db, [recipe.userId], {
+      viewerUid: req.uid ?? null,
+      isAdmin: Boolean(req.isAdmin),
+    }),
+    currentAuthorHandle(db, recipe.userId),
+  ])
+  return {
+    ...recipe,
+    authorUsername: currentHandle ?? recipe.authorUsername,
+    authorPhotoURL: identities.get(recipe.userId)?.photoURL ?? null,
+  }
+}
+
+async function currentAuthorHandle(db, uid) {
+  if (!uid) return null
+  try {
+    const doc = await withTimeout(
+      db.collection('usernames').findOne({ _id: uid }, { projection: { username: 1 } }),
+      IDENTITY_LOOKUP_TIMEOUT_MS,
+      'author handle lookup'
+    )
+    return doc?.username ?? null
+  } catch (err) {
+    console.warn('currentAuthorHandle: lookup failed, keeping the saved handle:', err?.message || err)
+    return null
+  }
 }
 
 // GET /getRecipe — fetch single recipe and increment view count.
@@ -488,7 +518,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
       )
       recipe.automodClassifier = report?.classifier || null
     }
-    return res.json(await withAuthorPhoto(db, recipe, req))
+    return res.json(await withAuthorIdentity(db, recipe, req))
   }
 
   // Public: a soft-hidden/unpublished recipe is "not found" — and the
@@ -516,7 +546,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
           // notice) + their own userId, but not the admin moderation stamps.
           { projection: publicRecipeProjection }
         )
-      if (own) return res.json(await withAuthorPhoto(db, own, req))
+      if (own) return res.json(await withAuthorIdentity(db, own, req))
     }
     return res.status(404).json({ error: 'Not found' })
   }
@@ -527,7 +557,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
     { $inc: { totalRecipeViews: 1 } }
   )
 
-  res.json(await withAuthorPhoto(db, recipe, req))
+  res.json(await withAuthorIdentity(db, recipe, req))
 }))
 
 // Daily spend ceiling on recipe CREATES (audit H1): every create runs a paid
@@ -538,11 +568,13 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
 // / PAID_QUOTA_RECIPE_GLOBAL_DAILY. (editRecipe re-scans the image only when it
 // actually changes, so it charges the separate 'vision' quota in the handler.)
 // Charged after validation and the username check, so a request that fails
-// those is never counted (review fix 1e).
+// those is never counted (review fix 1e). Fails closed on a counter error, since
+// every create runs Vision and OpenAI (D3).
 const RECIPE_CREATE_QUOTA = {
   surface: 'recipe',
   perUserDaily: 50,
   globalDaily: 2000,
+  failClosed: true,
   message: 'Daily recipe-creation limit reached — please try again tomorrow.',
 }
 
@@ -767,7 +799,9 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     const held = await holdRecipeForReview(db, { recipeId, title: body.title, verdict })
     if (held) updated.status = 'pending_review'
   }
-  res.json(updated)
+  // The client puts this response straight into its recipe cache, so it carries
+  // the same author handle and photo GET /getRecipe does (D7).
+  res.json(await withAuthorIdentity(db, updated, req))
 }))
 
 // DELETE /deleteRecipe
@@ -950,8 +984,9 @@ router.patch('/admin/recipes/:id/feature', verifyToken, requireAdmin, asyncHandl
 router.post('/recipes/:id/save', verifyToken, requireActive, asyncHandler(async (req, res) => {
   const db = getDB()
   const recipeId = req.params.id
-  if (!recipeId) {
-    return res.status(400).json({ error: 'recipeId is required' })
+  const idError = recipeIdError(recipeId)
+  if (idError) {
+    return res.status(400).json({ error: idError })
   }
   const uid = req.uid
   // Add the recipe to savedRecipes in ONE atomic conditional write, and bump
@@ -966,13 +1001,25 @@ router.post('/recipes/:id/save', verifyToken, requireActive, asyncHandler(async 
   // member ⇒ modifiedCount 1). upsertWithDupRetry covers the first-ever save
   // racing a concurrent insert of this user's doc (unique _id ⇒ E11000 ⇒ retry
   // as a plain update against the doc that now exists).
+  // The filter also requires the list to be under its cap (D5), checked under
+  // the same lock, so a full list refuses the push the same way.
   const addResult = await upsertWithDupRetry(
     db.collection('userRecipeData'),
-    { _id: uid, 'savedRecipes.recipeId': { $ne: recipeId } },
+    {
+      _id: uid,
+      'savedRecipes.recipeId': { $ne: recipeId },
+      ...belowCap('savedRecipes', MAX_SAVED_RECIPES),
+    },
     { $push: { savedRecipes: { recipeId, dateSaved: Date.now().toString() } } }
   )
   const newlySaved = addResult.upsertedCount > 0 || addResult.modifiedCount > 0
   if (!newlySaved) {
+    const alreadySaved = await db
+      .collection('userRecipeData')
+      .findOne({ _id: uid, 'savedRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+    if (!alreadySaved) {
+      return res.status(409).json(listFullBody('saved recipes', MAX_SAVED_RECIPES))
+    }
     return res.status(409).json({ error: 'Recipe already saved' })
   }
   await db.collection('recipes').updateOne(
@@ -1042,8 +1089,9 @@ router.delete('/recipes/:id/save', verifyToken, requireActive, asyncHandler(asyn
 router.post('/madeRecipe', verifyToken, requireActive, asyncHandler(async (req, res) => {
   const db = getDB()
   const { recipeId } = req.query
-  if (!recipeId) {
-    return res.status(400).json({ error: 'recipeId is required' })
+  const idError = recipeIdError(recipeId)
+  if (idError) {
+    return res.status(400).json({ error: idError })
   }
   const uid = req.uid
   // Record the made-recipe first and only bump the global counter when this is
@@ -1053,11 +1101,25 @@ router.post('/madeRecipe', verifyToken, requireActive, asyncHandler(async (req, 
   // the dedup the save route gets from its alreadySaved guard, off the atomic
   // write result (a fresh user doc shows as an upsert; a new set member as a
   // modifiedCount of 1) so there's no read-then-write race.
-  const addResult = await db.collection('userRecipeData').updateOne(
-    { _id: uid },
-    { $addToSet: { madeRecipes: { recipeId } } },
-    { upsert: true }
+  //
+  // The filter also requires the list to be under its cap (D5). A full list
+  // makes the upsert try to insert a second doc with this _id; the retry turns
+  // that into a plain update that matches nothing.
+  const addResult = await upsertWithDupRetry(
+    db.collection('userRecipeData'),
+    { _id: uid, ...belowCap('madeRecipes', MAX_MADE_RECIPES) },
+    { $addToSet: { madeRecipes: { recipeId } } }
   )
+  if (addResult.matchedCount === 0 && addResult.upsertedCount === 0) {
+    // Full. Marking a recipe that's already in the list is still a success.
+    const alreadyMade = await db
+      .collection('userRecipeData')
+      .findOne({ _id: uid, 'madeRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+    if (!alreadyMade) {
+      return res.status(409).json(listFullBody('recipes marked as made', MAX_MADE_RECIPES))
+    }
+    return res.json({ made: true })
+  }
   const newlyMade = addResult.upsertedCount > 0 || addResult.modifiedCount > 0
   if (newlyMade) {
     await db.collection('recipes').updateOne(

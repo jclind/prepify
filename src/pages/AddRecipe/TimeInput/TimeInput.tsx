@@ -43,7 +43,9 @@ const TimeInput: React.FC<TimeInputProps> = ({
     // `val` is an object, so the old `Number(val)` produced NaN and blanked the
     // fields — read the members directly instead.
     if (val && !minutes && !hours) {
-      setMinutes(val.minutes ? String(val.minutes) : '')
+      // A zero time is a real answer (D9), so it shows as 0 minutes, not empty.
+      const zero = !val.hours && !val.minutes
+      setMinutes(val.minutes || zero ? String(val.minutes || 0) : '')
       setHours(val.hours ? String(val.hours) : '')
     }
     if (!val) {

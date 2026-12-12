@@ -7,7 +7,7 @@
 const { getAuth } = require('firebase-admin/auth')
 const { moderateText } = require('./textModeration')
 const { moderateImage } = require('./imageModeration')
-const { takePaidQuota, VISION_QUOTA } = require('./paidQuota')
+const { checkPaidQuota, VISION_QUOTA } = require('./paidQuota')
 const {
   copyProfilePhoto,
   copyGooglePhoto,
@@ -71,7 +71,11 @@ async function approveAuthName(db, uid, displayName, { dryRun }) {
 async function approveAuthPhoto(db, uid, photoURL, { dryRun, chargeQuota }) {
   if (!isGooglePhotoUrl(photoURL) && profilePhotoUrlError(photoURL, uid)) return 'unsupported'
   if (dryRun) return 'to check'
-  if (chargeQuota && !(await takePaidQuota(uid, VISION_QUOTA))) return 'over quota'
+  if (chargeQuota) {
+    const quota = await checkPaidQuota(uid, VISION_QUOTA)
+    if (quota === 'over') return 'over quota'
+    if (quota === 'unavailable') return 'failed'
+  }
   const { verdict, url } = await screenPhoto(uid, photoURL)
   if (!url) return verdict.source === 'error' ? 'failed' : 'rejected'
   if (await setPublicFieldIfUnset(db, uid, 'publicPhotoURL', url)) return 'approved'

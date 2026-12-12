@@ -2921,3 +2921,45 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2026-12-11** — Merged [#420](https://github.com/jclind/prepify/pull/420): slow first visits show an outline of the
   page instead of a spinner, the font comes from this site, and pages no longer shift as they load. It also fixes the
   phone photo overflow filed with 1.2.12. Not yet in prod.
+- **2026-12-11** — Released 1.2.13 through [#422](https://github.com/jclind/prepify/pull/422) (`7ade70e`): D1 (#417,
+  #419) and the loading outline (#420). `backfillPublicIdentity.js --apply` ran against production before the merge
+  (5 names and 4 photos approved, out of 6 users with a username) and again after (nothing left to do). One Cypress
+  test failed on `release` from a Firebase emulator outage, so Railway skipped the deploy; it passed on rerun, and
+  the server was deployed with `railway redeploy --from-source`. The API reports 1.2.13.
+- **2026-12-11** — Merged [#423](https://github.com/jclind/prepify/pull/423) (`fe86f15`): a public profile leads with
+  the name, with the @handle under it, as the owner asked after the 1.2.13 smoke test. A user with no public name
+  shows only the @handle, where before the header and tab title repeated the username. Two new tests fail on the old
+  component; ui-check ran at 1440 and 390 on a long two-line name and a no-name user. Not yet in prod.
+- **2026-12-11** — Merged D2 of the review fix plan, [#424](https://github.com/jclind/prepify/pull/424) (`72ecaa9`):
+  `GET /getSingleUserReviews` runs `optionalAuth`, and a private profile's list comes back empty (the same answer as
+  an unknown handle) to everyone but its owner and admins. Names on individual reviews stay. Three of six new tests
+  fail on the old route. Not yet in prod.
+- **2026-12-11** — Merged D3 of the review fix plan, [#425](https://github.com/jclind/prepify/pull/425) (`c9909db`):
+  when the daily quota counter errors, Vision and recipe create fail closed (`503 QUOTA_CHECK_UNAVAILABLE`, no paid
+  call), and ingredient parse and nutrition fail open as before. Tests break the counter for real (a string `count`
+  makes `$inc` throw); four fail on the old limiter. Not yet in prod.
+- **2026-12-11** — Merged D5 of the review fix plan, [#426](https://github.com/jclind/prepify/pull/426) (`c6477bc`):
+  saved and made lists stop at 2,000 each (`409 LIST_FULL`), checked inside the atomic push on save, the
+  collections auto-save, and made. Unsave is never capped. The made route now retries a duplicate-key upsert, and the
+  collections route no longer answers `saved: true` for a push that didn't land. Codex's one finding (the client
+  shows a generic "try again" at the cap) was skipped: about 18 recipes exist. Teardown 4f stays in Phase 4. Not yet
+  in prod.
+- **2026-12-11** — Merged D7 of the review fix plan, [#427](https://github.com/jclind/prepify/pull/427) (`cf73c14`):
+  `GET /getRecipe` shows the author's current handle, looked up from `usernames` by `userId` in parallel with the
+  photo (`withAuthorIdentity`), on the public, owner and admin paths. A missing record, error or timeout keeps the
+  saved handle. Three of five new tests fail on the old route. Not yet in prod.
+- **2026-12-11** — Merged D8 of the review fix plan, [#428](https://github.com/jclind/prepify/pull/428) (`d29d355`):
+  the recipe page saves a serving size only when the reader changes it, with the recipe's base servings
+  (`src/util/servingsMemory.ts`); a changed base or stepping back to the base forgets it, and old entries with no
+  base are ignored. Checked in headless Chrome against the dev API. Not yet in prod.
+- **2026-12-11** — Merged D9 of the review fix plan, [#429](https://github.com/jclind/prepify/pull/429) (`95f4848`),
+  which closes CR-28: a 0-minute prep time loads back as 0 when editing a recipe or resuming a draft
+  (`prepMinToHrMin`, and `TimeInput` shows a zero time as `0`), so saving again no longer fails "Prep time is
+  required". Cook time is unchanged. The first CI run failed on an unhandled rejection from the new test's unmocked
+  `editRecipe`; fixed in the PR. Phase 3 of the plan (D1 to D9) is now merged. Not yet in prod.
+- **2026-12-11** — Merged [#430](https://github.com/jclind/prepify/pull/430) (`3adec55`), two fixes from an
+  adversarial Codex review of the whole 1.2.14 release (7ade70e..eb48364). `PUT /editRecipe` now answers through
+  `withAuthorIdentity`, so after a rename the edit response no longer puts the old handle (and no photo) into the
+  client cache. The save, made, and collections routes refuse a `recipeId` over 64 characters with 400, so 2,000
+  huge ids can't bloat a user document past what D5 meant to bound. Codex round 2 was clean, and a live check on
+  dev passed 60/60. Not yet in prod.
