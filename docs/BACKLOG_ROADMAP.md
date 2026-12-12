@@ -2957,3 +2957,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   (`prepMinToHrMin`, and `TimeInput` shows a zero time as `0`), so saving again no longer fails "Prep time is
   required". Cook time is unchanged. The first CI run failed on an unhandled rejection from the new test's unmocked
   `editRecipe`; fixed in the PR. Phase 3 of the plan (D1 to D9) is now merged. Not yet in prod.
+- **2026-12-11** — Merged [#430](https://github.com/jclind/prepify/pull/430) (`3adec55`), two fixes from an
+  adversarial Codex review of the whole 1.2.14 release (7ade70e..eb48364). `PUT /editRecipe` now answers through
+  `withAuthorIdentity`, so after a rename the edit response no longer puts the old handle (and no photo) into the
+  client cache. The save, made, and collections routes refuse a `recipeId` over 64 characters with 400, so 2,000
+  huge ids can't bloat a user document past what D5 meant to bound. Codex round 2 was clean, and a live check on
+  dev passed 60/60. Not yet in prod.
