@@ -2968,3 +2968,10 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   `release` passed and Railway deployed on its own. The API reports 1.2.14 at `51fcf03`, and the site bundle is
   1.2.14. One Cypress flake on the `development` push run (the add-recipe double-click test timed out in setup)
   passed on rerun. Phase 3 of the review fix plan is in prod.
+- **2026-12-12** — Merged [#433](https://github.com/jclind/prepify/pull/433), from Jesse's 1.2.14 smoke test: a
+  Google sign-up's name and photo went public at signup (#419's background approval) though the create-username
+  page showed an empty, optional name box and no photo, and Settings refused a blank display name. Now the page
+  fills the box with the Google name and shows the photo with Remove/Undo, and only what the user leaves in place
+  is published (`setUsername?keepPhoto=1`, `/updateDisplayName`); a blank name removes it. Codex round 1 found a
+  failed-save Undo that couldn't restore a removed photo (fixed in the PR), round 2 clean. Live check on dev 19/19,
+  and the same script reproduced both bugs on development's code. Existing users unchanged. Not yet in prod.
