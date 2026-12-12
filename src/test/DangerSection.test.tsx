@@ -125,6 +125,67 @@ describe('Danger Zone — delete account gate (Google account)', () => {
   })
 })
 
+// The bug: an account with Google and a password linked, signed in through
+// Google, was asked for a password it may never have set.
+describe('Danger Zone — Google and password account', () => {
+  const both = [{ providerId: 'google.com' }, { providerId: 'password' }]
+  beforeEach(() => {
+    mockDeleteAccount.mockReset()
+    mockDeleteAccount.mockResolvedValue(undefined)
+    mockToastError.mockClear()
+  })
+
+  it('asks no password when signed in with Google and deletes through the popup', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { providerData: both },
+      signInProvider: 'google.com',
+      deleteAccount: mockDeleteAccount,
+    })
+    render(<DangerSection />)
+    openModal()
+    expect(screen.queryByLabelText('Your password')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/type DELETE to confirm/i), {
+      target: { value: 'DELETE' },
+    })
+    expect(modalDeleteButton()).toBeEnabled()
+    fireEvent.click(modalDeleteButton())
+    await waitFor(() => expect(mockDeleteAccount).toHaveBeenCalledWith(undefined))
+  })
+
+  it('still asks for the password when signed in with it', () => {
+    mockUseAuth.mockReturnValue({
+      user: { providerData: both },
+      signInProvider: 'password',
+      deleteAccount: mockDeleteAccount,
+    })
+    render(<DangerSection />)
+    openModal()
+    expect(screen.getByLabelText('Your password')).toBeInTheDocument()
+  })
+
+  it('explains a Google account mismatch', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { providerData: both },
+      signInProvider: 'google.com',
+      deleteAccount: mockDeleteAccount,
+    })
+    mockDeleteAccount.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { code: 'auth/user-mismatch' })
+    )
+    render(<DangerSection />)
+    openModal()
+    fireEvent.change(screen.getByLabelText(/type DELETE to confirm/i), {
+      target: { value: 'DELETE' },
+    })
+    fireEvent.click(modalDeleteButton())
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        "That Google account isn't the one you're signed in with. Pick the same account and try again."
+      )
+    )
+  })
+})
+
 describe('Danger Zone — delete error mapping', () => {
   beforeEach(() => {
     mockDeleteAccount.mockReset()

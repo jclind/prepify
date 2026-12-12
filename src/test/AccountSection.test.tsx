@@ -260,6 +260,65 @@ describe('Account & Security — federated (Google) account', () => {
   })
 })
 
+// An account with Google and a password linked, signed in through Google, may
+// not know the password, so it confirms changes through the Google popup.
+describe('Account & Security — Google and password account signed in with Google', () => {
+  beforeEach(() => {
+    mockChangePassword.mockClear()
+    mockUpdateProfileData.mockClear()
+    mockToastError.mockClear()
+    mockUseAuth.mockReturnValue({
+      user: {
+        email: 'john@example.com',
+        emailVerified: true,
+        providerData: [{ providerId: 'google.com' }, { providerId: 'password' }],
+      },
+      signInProvider: 'google.com',
+      changePassword: mockChangePassword,
+      updateProfileData: mockUpdateProfileData,
+    })
+  })
+
+  it('changes the password without asking for the current one', async () => {
+    render(<AccountSection />)
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument()
+    fill('New password', 'newpass1')
+    fill('Confirm new password', 'newpass1')
+    fireEvent.click(screen.getByText('Update password'))
+    await waitFor(() =>
+      expect(mockChangePassword).toHaveBeenCalledWith(undefined, 'newpass1')
+    )
+  })
+
+  it('changes the email without asking for the password', async () => {
+    render(<AccountSection />)
+    fill(/Email address/, 'new@example.com')
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Update email'))
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({
+        email: 'new@example.com',
+        password: undefined,
+      })
+    )
+  })
+
+  it('explains a blocked Google window', async () => {
+    mockChangePassword.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { code: 'auth/popup-blocked' })
+    )
+    render(<AccountSection />)
+    fill('New password', 'newpass1')
+    fill('Confirm new password', 'newpass1')
+    fireEvent.click(screen.getByText('Update password'))
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
+      )
+    )
+  })
+})
+
 describe('Account & Security — no providers', () => {
   it('shows the empty state when there are no sign-in methods', () => {
     mockUseAuth.mockReturnValue({

@@ -34,6 +34,7 @@ import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
 import { ErrorWithData } from 'src/util/ErrorWithData'
 import { setSentryUser } from 'src/util/sentry'
 import { authErrorMessage } from 'src/util/authErrors'
+import { pickReauthMethod } from 'src/util/reauthMethod'
 
 export function useAuth() {
   return useContext(AuthContext)
@@ -42,6 +43,10 @@ export function useAuth() {
 type AuthContextValueType = {
   user: UserCredential['user'] | null
   isAdmin: boolean
+  // How this session signed in ('google.com', 'password', ...), from the ID
+  // token, or null before it's known. Pick the reauth method with
+  // pickReauthMethod(providerIds, signInProvider).
+  signInProvider: string | null
   logout: () => void
   signInWithGoogle: (setError: (val: string) => void) => void
   signInDefault: (
@@ -71,10 +76,12 @@ type AuthContextValueType = {
     email?: string
     password?: string
   }) => Promise<void>
-  changePassword: (oldPass: string, newPass: string) => Promise<void>
+  // `oldPass` is needed only when the reauth method is 'password'; a Google
+  // reauth confirms through a popup instead.
+  changePassword: (oldPass: string | undefined, newPass: string) => Promise<void>
   // Reauthenticates, then deletes the user's data + Firebase account (server
-  // cascade) and signs out. `password` is required for password-based accounts;
-  // Google-only accounts reauthenticate via a popup and ignore it.
+  // cascade) and signs out. `password` is needed only when the reauth method is
+  // 'password'; otherwise the user confirms through a Google popup.
   deleteAccount: (password?: string) => Promise<void>
 }
 
@@ -95,6 +102,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   const auth = useMemo(() => getAuth(), [])
   const [user, setUser] = useState<UserCredential['user'] | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [signInProvider, setSignInProvider] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   const navigate = useNavigate()
@@ -216,6 +224,32 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       })
   }, [auth])
 
+  // Confirms it's really the user before a sensitive change, with the method
+  // pickReauthMethod chooses: the password, or a Google popup. The password is
+  // checked here rather than by the caller so every path enforces it.
+  const reauthenticate = useCallback(async (
+    password: string | undefined,
+    missingPasswordMessage: string
+  ) => {
+    if (!user) return
+    const providers = user.providerData.map(p => p.providerId)
+    if (pickReauthMethod(providers, signInProvider) === 'google') {
+      await reauthenticateWithPopup(user, new GoogleAuthProvider())
+      return
+    }
+    if (!password) {
+      throw new ErrorWithData('password-required', missingPasswordMessage)
+    }
+    if (!user.email) {
+      throw new ErrorWithData(
+        'no-email',
+        'This account has no email to reauthenticate with.'
+      )
+    }
+    const credential = EmailAuthProvider.credential(user.email, password)
+    await reauthenticateWithCredential(user, credential)
+  }, [user, signInProvider])
+
   // Avatar intent is encoded in imgFile: a File uploads + sets a new photo,
   // `null` explicitly clears it, and `undefined` (the key omitted) leaves the
   // existing photo untouched. Likewise an omitted displayName is left as-is. This
@@ -262,14 +296,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         await AuthAPI.setUsername(username)
       }
       if (email && user.email && email !== user.email) {
-        if (!password) {
-          throw new ErrorWithData(
-            'password-required',
-            'Password Is Required For Reauthentication'
-          )
-        }
-        const credential = EmailAuthProvider.credential(user.email, password)
-        await reauthenticateWithCredential(user, credential)
+        await reauthenticate(password, 'Password Is Required For Reauthentication')
         // Sends a verification link to the NEW address; the email only actually
         // changes once the user clicks it. This is required when Firebase's
         // email-enumeration protection is on (plain updateEmail throws there),
@@ -286,38 +313,17 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         await user.reload()
       }
     }
-  }, [user])
-  const changePassword = useCallback(async (oldPass: string, newPass: string) => {
+  }, [user, reauthenticate])
+  const changePassword = useCallback(async (oldPass: string | undefined, newPass: string) => {
     if (user && user.email) {
-      const credential = EmailAuthProvider.credential(user.email, oldPass)
-      await reauthenticateWithCredential(user, credential)
+      await reauthenticate(oldPass, 'Current Password Is Required')
       await updatePassword(user, newPass)
     }
-  }, [user])
+  }, [user, reauthenticate])
   const deleteAccount = useCallback(async (password?: string) => {
     if (!user) return
-    // Firebase requires a recent login before a destructive op. Reauthenticate
-    // with the method the account actually uses: password accounts re-enter
-    // their password; Google accounts re-consent via a popup.
-    const providers = user.providerData.map(p => p.providerId)
-    if (providers.includes('password')) {
-      if (!password) {
-        throw new ErrorWithData(
-          'password-required',
-          'Password Is Required To Delete Your Account'
-        )
-      }
-      if (!user.email) {
-        throw new ErrorWithData(
-          'no-email',
-          'This account has no email to reauthenticate with.'
-        )
-      }
-      const credential = EmailAuthProvider.credential(user.email, password)
-      await reauthenticateWithCredential(user, credential)
-    } else {
-      await reauthenticateWithPopup(user, new GoogleAuthProvider())
-    }
+    // Firebase requires a recent login before a destructive op.
+    await reauthenticate(password, 'Password Is Required To Delete Your Account')
 
     // Server cascades the Mongo data and deletes the Firebase auth account. The
     // request goes out while the (just-refreshed) token is still valid.
@@ -326,7 +332,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     // The auth account no longer exists; clear local state and leave.
     await signOut(auth)
     navigate('/')
-  }, [user, auth, navigate])
+  }, [user, auth, navigate, reauthenticate])
 
   // Check for auth status on page load
   useEffect(() => {
@@ -350,12 +356,15 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         try {
           const tokenResult = await userInstance.getIdTokenResult()
           setIsAdmin(tokenResult.claims.admin === true)
+          setSignInProvider(tokenResult.signInProvider)
         } catch {
           setIsAdmin(false)
+          setSignInProvider(null)
         }
       } else {
         setUser(null)
         setIsAdmin(false)
+        setSignInProvider(null)
       }
       setLoading(false)
     })
@@ -428,6 +437,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     () => ({
       user,
       isAdmin,
+      signInProvider,
       logout,
       signInWithGoogle,
       signInDefault,
@@ -441,6 +451,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     [
       user,
       isAdmin,
+      signInProvider,
       loading,
       logout,
       signInWithGoogle,

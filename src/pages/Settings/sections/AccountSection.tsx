@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { useAuth } from 'src/context/AuthContext'
 import { TextField, SettingRow } from '../components/controls'
 import { EMAIL_IN_USE, PASSWORD_INCORRECT } from 'src/util/toastMessages'
+import { googleReauthError, pickReauthMethod } from 'src/util/reauthMethod'
 import './sections.scss'
 
 type PassErrors = { currPass: string; newPass: string; confirmPass: string }
@@ -22,6 +23,16 @@ const providerMeta = (providerId: string) => {
 const AccountSection: FC = () => {
   const authRes = useAuth()
   const user = authRes?.user
+  const providers = user?.providerData ?? []
+  const hasPasswordProvider = providers.some(p => p.providerId === 'password')
+  // A user who signed in with Google confirms an email or password change
+  // through a Google popup, so the "Current password" fields only show when
+  // the password is how they confirm.
+  const needsPassword =
+    pickReauthMethod(
+      providers.map(p => p.providerId),
+      authRes?.signInProvider ?? null
+    ) === 'password'
 
   // ── Email ──────────────────────────────────────────────────────────────────
   const [email, setEmail] = useState(user?.email || '')
@@ -33,7 +44,10 @@ const AccountSection: FC = () => {
     if (!email) return toast.error('Email is required.')
     setEmailLoading(true)
     authRes
-      ?.updateProfileData({ email, password: reauthPass })
+      ?.updateProfileData({
+        email,
+        password: needsPassword ? reauthPass : undefined,
+      })
       .then(() => {
         setEmailLoading(false)
         setReauthPass('')
@@ -43,6 +57,7 @@ const AccountSection: FC = () => {
       })
       .catch(err => {
         setEmailLoading(false)
+        const popupError = googleReauthError(err.code)
         if (err.code === 'password-required') {
           toast.error(err.message)
         } else if (
@@ -52,6 +67,8 @@ const AccountSection: FC = () => {
           toast.error(PASSWORD_INCORRECT)
         } else if (err.code === 'auth/email-already-in-use') {
           toast.error(EMAIL_IN_USE)
+        } else if (popupError) {
+          toast.error(popupError)
         } else {
           toast.error(err.message || 'Could not update email.')
         }
@@ -75,9 +92,9 @@ const AccountSection: FC = () => {
     setPassErrors(NO_PASS_ERRORS)
     if (!authRes?.user) return
 
-    if (!currPass || !newPass || !confirmPass) {
+    if ((needsPassword && !currPass) || !newPass || !confirmPass) {
       return setPassErrors({
-        currPass: currPass ? '' : 'Current password required',
+        currPass: currPass || !needsPassword ? '' : 'Current password required',
         newPass: newPass ? '' : 'New password required',
         confirmPass: confirmPass ? '' : 'Confirmation password required',
       })
@@ -95,7 +112,7 @@ const AccountSection: FC = () => {
         newPass: 'Password must be at least 6 characters',
       })
     }
-    if (currPass === newPass) {
+    if (needsPassword && currPass === newPass) {
       return setPassErrors({
         ...NO_PASS_ERRORS,
         newPass: 'New password must differ from the current one',
@@ -104,7 +121,7 @@ const AccountSection: FC = () => {
 
     setPassLoading(true)
     authRes
-      .changePassword(currPass, newPass)
+      .changePassword(needsPassword ? currPass : undefined, newPass)
       .then(() => {
         setPassLoading(false)
         clearPasswords()
@@ -112,6 +129,7 @@ const AccountSection: FC = () => {
       })
       .catch(err => {
         setPassLoading(false)
+        const popupError = googleReauthError(err.code)
         if (
           err.code === 'auth/wrong-password' ||
           err.code === 'auth/invalid-credential'
@@ -120,14 +138,13 @@ const AccountSection: FC = () => {
             ...NO_PASS_ERRORS,
             currPass: 'Incorrect password, try again.',
           })
+        } else if (popupError) {
+          toast.error(popupError)
         } else {
           toast.error(err.message || 'Could not change password.')
         }
       })
   }
-
-  const providers = user?.providerData ?? []
-  const hasPasswordProvider = providers.some(p => p.providerId === 'password')
 
   return (
     <div className='sr-form'>
@@ -161,7 +178,7 @@ const AccountSection: FC = () => {
       </div>
       {emailChanged && (
         <>
-          {hasPasswordProvider && (
+          {needsPassword && (
             <TextField
               label='Current password'
               value={reauthPass}
@@ -186,15 +203,19 @@ const AccountSection: FC = () => {
       {hasPasswordProvider && (
         <div className='sr-subsection'>
           <div className='sr-grid-2'>
-            <TextField
-              label='Current password'
-              value={currPass}
-              onChange={setCurrPass}
-              type='password'
-              autoComplete='current-password'
-              error={passErrors.currPass}
-            />
-            <div />
+            {needsPassword && (
+              <>
+                <TextField
+                  label='Current password'
+                  value={currPass}
+                  onChange={setCurrPass}
+                  type='password'
+                  autoComplete='current-password'
+                  error={passErrors.currPass}
+                />
+                <div />
+              </>
+            )}
             <TextField
               label='New password'
               value={newPass}

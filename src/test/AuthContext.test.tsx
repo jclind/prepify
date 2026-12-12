@@ -202,6 +202,76 @@ describe('AuthContext — deleteAccount (Google account)', () => {
   })
 })
 
+// ─── Google + password account ────────────────────────────────────────────────
+
+// An account with both sign-in methods linked confirms with the one used this
+// session. Signed in through Google, it may not know the password at all.
+describe('AuthContext — an account with Google and a password', () => {
+  const bothUser = (signInProvider: string) =>
+    makeUser({
+      providerData: [{ providerId: 'google.com' }, { providerId: 'password' }],
+      getIdTokenResult: vi.fn().mockResolvedValue({ claims: {}, signInProvider }),
+    })
+  const mountSignedInWith = async (signInProvider: string) => {
+    const result = await mountAuth(bothUser(signInProvider))
+    await waitFor(() => expect(result.current!.signInProvider).toBe(signInProvider))
+    return result
+  }
+
+  it('deletes through the Google popup when signed in with Google, no password', async () => {
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await result.current!.deleteAccount()
+    })
+    expect(reauthenticateWithPopup).toHaveBeenCalled()
+    expect(reauthenticateWithCredential).not.toHaveBeenCalled()
+    expect(AuthAPI.deleteAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes the password through the Google popup when signed in with Google', async () => {
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await result.current!.changePassword(undefined, 'newpass1')
+    })
+    expect(reauthenticateWithPopup).toHaveBeenCalled()
+    expect(reauthenticateWithCredential).not.toHaveBeenCalled()
+    expect(updatePassword).toHaveBeenCalledWith(h.authUser, 'newpass1')
+  })
+
+  it('changes the email through the Google popup when signed in with Google', async () => {
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await result.current!.updateProfileData({ email: 'new@example.com' })
+    })
+    expect(reauthenticateWithPopup).toHaveBeenCalled()
+    expect(verifyBeforeUpdateEmail).toHaveBeenCalledWith(h.authUser, 'new@example.com')
+  })
+
+  it('still asks for the password when signed in with the password', async () => {
+    const result = await mountSignedInWith('password')
+    await act(async () => {
+      await expect(result.current!.deleteAccount()).rejects.toMatchObject({
+        code: 'password-required',
+      })
+    })
+    expect(reauthenticateWithPopup).not.toHaveBeenCalled()
+    expect(AuthAPI.deleteAccount).not.toHaveBeenCalled()
+  })
+
+  it('does not update the password when the Google popup is closed', async () => {
+    ;(reauthenticateWithPopup as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })
+    )
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await expect(
+        result.current!.changePassword(undefined, 'newpass1')
+      ).rejects.toMatchObject({ code: 'auth/popup-closed-by-user' })
+    })
+    expect(updatePassword).not.toHaveBeenCalled()
+  })
+})
+
 // ─── updateProfileData ────────────────────────────────────────────────────────
 
 describe('AuthContext — updateProfileData', () => {
