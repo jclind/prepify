@@ -43,7 +43,7 @@ const Reports: FC = () => {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
 
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, isSuccess, isPlaceholderData } = useQuery({
     queryKey: ['admin-reports', statusFilter, page],
     queryFn: () =>
       ReportAPI.listReports({
@@ -59,12 +59,15 @@ const Reports: FC = () => {
   const totalPages = Math.max(1, Math.ceil(totalCount / PER_PAGE))
 
   // Step back if the last page empties out (e.g. its only report was closed).
+  // Only from a real answer for this page: a failed fetch has no count, and
+  // stepping back on it would hide the error behind page 1.
   useEffect(() => {
+    if (!isSuccess || isPlaceholderData) return
     if (page > 0 && page >= totalPages) {
       setPage(totalPages - 1)
       setSelected(new Set())
     }
-  }, [page, totalPages])
+  }, [page, totalPages, isSuccess, isPlaceholderData])
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['admin-reports'] })

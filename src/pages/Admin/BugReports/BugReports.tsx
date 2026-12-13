@@ -48,7 +48,7 @@ const BugReports: FC = () => {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
 
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, isSuccess, isPlaceholderData } = useQuery({
     queryKey: ['admin-bug-reports', statusFilter, categoryFilter, page],
     queryFn: () =>
       BugReportAPI.listBugReports({
@@ -74,12 +74,15 @@ const BugReports: FC = () => {
 
   // If reports drain off the last page (e.g. the admin resolved the only item on
   // it), step back so they aren't stranded on an empty page.
+  // Only from a real answer for this page: a failed fetch has no count, and
+  // stepping back on it would hide the error behind page 1.
   useEffect(() => {
+    if (!isSuccess || isPlaceholderData) return
     if (page > 0 && page >= totalPages) {
       setPage(totalPages - 1)
       setSelected(new Set())
     }
-  }, [page, totalPages])
+  }, [page, totalPages, isSuccess, isPlaceholderData])
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['admin-bug-reports'] })

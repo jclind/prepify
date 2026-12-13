@@ -205,11 +205,13 @@ async function ensureIndexes() {
   // recipeId), and the one-open-report-per-target rate-limit lookup on POST.
   try {
     const reports = db.collection('reports')
-    await reports.createIndex({ status: 1, createdAt: -1 })
+    // The queue sorts newest first with an `_id` tiebreaker, so `_id` ends the
+    // key too and the index still supplies the whole order.
+    await reports.createIndex({ status: 1, createdAt: -1, _id: -1 })
     await reports.createIndex({ reportedUsername: 1 })
     await reports.createIndex({ recipeId: 1 })
     // Backs the admin analytics reportsOverTime series (createdAt range bucketing).
-    await reports.createIndex({ createdAt: -1 })
+    await reports.createIndex({ createdAt: -1, _id: -1 })
   } catch (err) {
     console.error('Failed to create indexes on reports:', err.message)
   }

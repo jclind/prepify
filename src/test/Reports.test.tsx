@@ -226,4 +226,21 @@ describe('Admin Reports paging', () => {
     expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
     expect(screen.getByText(/select all 10 open on this page/i)).toBeInTheDocument()
   })
+
+  it('keeps a failed later page on screen instead of jumping back to page 1', async () => {
+    const page0 = Array.from({ length: 50 }, (_, i) => openReport(`r${i + 1}`, `rec${i + 1}`))
+    mockedList.mockImplementation(({ page }: { page?: number }) =>
+      page === 1
+        ? Promise.reject(new Error('network'))
+        : Promise.resolve({ reports: page0, totalCount: 60, openCount: 60 })
+    )
+    renderReports()
+    await screen.findByText('Dish r1')
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(await screen.findByText(/failed to load reports/i)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Dish r1')).not.toBeInTheDocument()
+    expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+  })
 })
