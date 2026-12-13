@@ -1,6 +1,11 @@
-import React, { FC, useState } from 'react'
+import React, { FC, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+} from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { AdminReportType, ReportStatus } from 'types'
 import ReportAPI from 'src/api/reports'
@@ -27,28 +32,51 @@ const STATUS_TABS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'All' },
 ]
 
+// The server caps perPage at 50 for this route.
+const PER_PAGE = 50
+
 const Reports: FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('open')
+  const [page, setPage] = useState(0)
   // Ids of reports ticked for a bulk resolve/dismiss sweep. Only open reports
-  // are selectable; switching tabs clears the selection.
+  // are selectable; switching tabs or pages clears the selection.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
 
   const { data, isPending, isError } = useQuery({
-    queryKey: ['admin-reports', statusFilter],
+    queryKey: ['admin-reports', statusFilter, page],
     queryFn: () =>
       ReportAPI.listReports({
         status: statusFilter === 'all' ? undefined : statusFilter,
-        perPage: 50,
+        page,
+        perPage: PER_PAGE,
       }),
+    // Keep the current page on screen while the next one loads.
+    placeholderData: keepPreviousData,
   })
+
+  const totalCount = data?.totalCount ?? 0
+  const totalPages = Math.max(1, Math.ceil(totalCount / PER_PAGE))
+
+  // Step back if the last page empties out (e.g. its only report was closed).
+  useEffect(() => {
+    if (page > 0 && page >= totalPages) {
+      setPage(totalPages - 1)
+      setSelected(new Set())
+    }
+  }, [page, totalPages])
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['admin-reports'] })
 
+  const goToPage = (next: number) => {
+    setPage(next)
+    setSelected(new Set())
+  }
+
   const changeTab = (value: StatusFilter) => {
     setStatusFilter(value)
-    setSelected(new Set())
+    goToPage(0)
   }
 
   const toggleSelect = (id: string) =>
@@ -74,22 +102,20 @@ const Reports: FC = () => {
   )
   const allOpenSelected =
     openReports.length > 0 && openReports.every(r => selected.has(r._id))
+  const selectedIds = openReports.filter(r => selected.has(r._id)).map(r => r._id)
 
   const toggleSelectAll = () =>
     setSelected(
       allOpenSelected ? new Set() : new Set(openReports.map(r => r._id))
     )
 
-  // Resolve/dismiss every selected report in one request. Re-derive the ids from
+  // Resolve/dismiss every selected report in one request. selectedIds comes from
   // the CURRENT selectable set rather than the raw `selected` snapshot: a report
   // selected while active but auto-held since (its checkbox is now hidden) would
   // otherwise still ride along and let a bulk dismiss strand the held recipe.
   const bulkMutation = useMutation({
     mutationFn: ({ status }: { status: 'resolved' | 'dismissed' }) =>
-      ReportAPI.bulkResolve(
-        openReports.filter(r => selected.has(r._id)).map(r => r._id),
-        status
-      ),
+      ReportAPI.bulkResolve(selectedIds, status),
     onSuccess: (res, vars) => {
       toast.success(reportsBulkUpdated(res.updated, vars.status))
       setSelected(new Set())
@@ -291,11 +317,13 @@ const Reports: FC = () => {
               checked={allOpenSelected}
               onChange={toggleSelectAll}
             />
-            {selected.size > 0
-              ? `${selected.size} selected`
-              : `Select all ${openReports.length} open`}
+            {selectedIds.length > 0
+              ? `${selectedIds.length} selected`
+              : `Select all ${openReports.length} open${
+                  totalPages > 1 ? ' on this page' : ''
+                }`}
           </label>
-          {selected.size > 0 && (
+          {selectedIds.length > 0 && (
             <div className='bulk-actions'>
               <button
                 className='action resolve'
@@ -437,6 +465,34 @@ const Reports: FC = () => {
             </li>
           ))}
         </ul>
+      )}
+
+      {data && !isError && totalPages > 1 && (
+        <div className='reports-pagination'>
+          <span className='page-info'>
+            Showing {page * PER_PAGE + 1}–
+            {Math.min((page + 1) * PER_PAGE, totalCount)} of {totalCount}
+          </span>
+          <div className='page-controls'>
+            <button
+              className='page-btn'
+              disabled={page === 0}
+              onClick={() => goToPage(Math.max(0, page - 1))}
+            >
+              Previous
+            </button>
+            <span className='page-indicator'>
+              Page {page + 1} of {totalPages}
+            </span>
+            <button
+              className='page-btn'
+              disabled={page >= totalPages - 1}
+              onClick={() => goToPage(page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
       )}
     </div>
   )

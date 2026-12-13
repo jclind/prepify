@@ -215,8 +215,9 @@ router.get('/reports', verifyToken, requireAdmin, asyncHandler(async (req, res) 
   // MongoDB rejects, surfacing as a 500 instead of a clean first page).
   const skip = Math.max(0, parseInt(page) || 0) * limit
 
+  // _id breaks createdAt ties so a report never shows on two pages or on none.
   const [reports, totalCount, openCount] = await Promise.all([
-    db.collection('reports').find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+    db.collection('reports').find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).toArray(),
     db.collection('reports').countDocuments(filter),
     db.collection('reports').countDocuments({ status: 'open' }),
   ])

@@ -538,6 +538,30 @@ describe('GET /api/reports', () => {
     // Reports should be different
     expect(res2.body.reports[0]._id).not.toBe(res1.body.reports[0]._id)
   })
+
+  // CR-32: 60 reports with the same createdAt. The two pages must split them
+  // cleanly, newest _id first, so the queue can reach the 51st and later.
+  it('pages past 50 with _id as the tiebreaker on equal createdAt', async () => {
+    admin.__setClaims({ admin: true })
+    const createdAt = new Date()
+    const docs = Array.from({ length: 60 }, (_, i) => ({
+      _id: new ObjectId(),
+      targetType: 'recipe',
+      recipeId: `r-${i}`,
+      reporterUid: 'u1',
+      reason: 'spam',
+      status: 'open',
+      createdAt,
+    }))
+    await getDB().collection('reports').insertMany(docs)
+
+    const res1 = await request(app).get('/api/reports?page=0&perPage=50').set(AUTH_HEADER)
+    const res2 = await request(app).get('/api/reports?page=1&perPage=50').set(AUTH_HEADER)
+    expect(res1.body.totalCount).toBe(60)
+    const ids = [...res1.body.reports, ...res2.body.reports].map(r => r._id)
+    const expected = docs.map(d => d._id.toHexString()).reverse()
+    expect(ids).toEqual(expected)
+  })
 })
 
 describe('PATCH /api/reports/:id', () => {
