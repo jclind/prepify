@@ -57,8 +57,10 @@ const AccountSection: FC = () => {
       })
       .catch(err => {
         setEmailLoading(false)
-        const popupError = googleReauthError(err.code)
-        if (err.code === 'password-required') {
+        const popupError = needsPassword ? undefined : googleReauthError(err.code)
+        if (popupError) {
+          toast.error(popupError)
+        } else if (err.code === 'password-required') {
           toast.error(err.message)
         } else if (
           err.code === 'auth/wrong-password' ||
@@ -67,8 +69,6 @@ const AccountSection: FC = () => {
           toast.error(PASSWORD_INCORRECT)
         } else if (err.code === 'auth/email-already-in-use') {
           toast.error(EMAIL_IN_USE)
-        } else if (popupError) {
-          toast.error(popupError)
         } else {
           toast.error(err.message || 'Could not update email.')
         }
@@ -129,8 +129,10 @@ const AccountSection: FC = () => {
       })
       .catch(err => {
         setPassLoading(false)
-        const popupError = googleReauthError(err.code)
-        if (
+        const popupError = needsPassword ? undefined : googleReauthError(err.code)
+        if (popupError) {
+          toast.error(popupError)
+        } else if (
           err.code === 'auth/wrong-password' ||
           err.code === 'auth/invalid-credential'
         ) {
@@ -138,8 +140,6 @@ const AccountSection: FC = () => {
             ...NO_PASS_ERRORS,
             currPass: 'Incorrect password, try again.',
           })
-        } else if (popupError) {
-          toast.error(popupError)
         } else {
           toast.error(err.message || 'Could not change password.')
         }

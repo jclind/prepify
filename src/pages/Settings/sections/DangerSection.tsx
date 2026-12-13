@@ -78,16 +78,16 @@ const DangerSection: FC = () => {
       })
       .catch(err => {
         setDeleting(false)
-        const popupError = googleReauthError(err.code)
-        if (err.code === 'password-required') {
+        const popupError = needsPassword ? undefined : googleReauthError(err.code)
+        if (popupError) {
+          toast.error(popupError)
+        } else if (err.code === 'password-required') {
           toast.error(err.message)
         } else if (
           err.code === 'auth/wrong-password' ||
           err.code === 'auth/invalid-credential'
         ) {
           toast.error(PASSWORD_INCORRECT)
-        } else if (popupError) {
-          toast.error(popupError)
         } else {
           toast.error(err.message || 'Could not delete your account.')
         }

@@ -303,6 +303,21 @@ describe('Account & Security — Google and password account signed in with Goog
     )
   })
 
+  it('shows a Google rejection as a toast, not on the hidden password field', async () => {
+    mockChangePassword.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { code: 'auth/invalid-credential' })
+    )
+    render(<AccountSection />)
+    fill('New password', 'newpass1')
+    fill('Confirm new password', 'newpass1')
+    fireEvent.click(screen.getByText('Update password'))
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Google couldn't confirm it's you. Try again."
+      )
+    )
+  })
+
   it('explains a blocked Google window', async () => {
     mockChangePassword.mockRejectedValueOnce(
       Object.assign(new Error('x'), { code: 'auth/popup-blocked' })

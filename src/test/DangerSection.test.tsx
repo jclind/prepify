@@ -163,6 +163,28 @@ describe('Danger Zone — Google and password account', () => {
     expect(screen.getByLabelText('Your password')).toBeInTheDocument()
   })
 
+  it('does not call a Google rejection a wrong password', async () => {
+    mockUseAuth.mockReturnValue({
+      user: { providerData: both },
+      signInProvider: 'google.com',
+      deleteAccount: mockDeleteAccount,
+    })
+    mockDeleteAccount.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { code: 'auth/invalid-credential' })
+    )
+    render(<DangerSection />)
+    openModal()
+    fireEvent.change(screen.getByLabelText(/type DELETE to confirm/i), {
+      target: { value: 'DELETE' },
+    })
+    fireEvent.click(modalDeleteButton())
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Google couldn't confirm it's you. Try again."
+      )
+    )
+  })
+
   it('explains a Google account mismatch', async () => {
     mockUseAuth.mockReturnValue({
       user: { providerData: both },
@@ -221,10 +243,20 @@ describe('Danger Zone — delete error mapping', () => {
   })
 
   it('maps a cancelled reauth popup to a friendly toast', async () => {
+    // Only a Google reauth has a popup to cancel.
+    mockUseAuth.mockReturnValue({
+      user: { providerData: [{ providerId: 'google.com' }] },
+      deleteAccount: mockDeleteAccount,
+    })
     mockDeleteAccount.mockRejectedValueOnce(
       Object.assign(new Error('x'), { code: 'auth/popup-closed-by-user' })
     )
-    confirmAndDelete()
+    render(<DangerSection />)
+    openModal()
+    fireEvent.change(screen.getByLabelText(/type DELETE to confirm/i), {
+      target: { value: 'DELETE' },
+    })
+    fireEvent.click(modalDeleteButton())
     await waitFor(() =>
       expect(mockToastError).toHaveBeenCalledWith(
         'Reauthentication was cancelled.'

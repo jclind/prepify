@@ -23,7 +23,8 @@ export function pickReauthMethod(
 }
 
 // The message for a Google reauth popup that didn't confirm, or undefined when
-// the error isn't one of those.
+// the error isn't one of those. Only for a Google reauth: from a password
+// reauth, 'auth/invalid-credential' means a wrong password.
 export function googleReauthError(code: string | undefined): string | undefined {
   switch (code) {
     case 'auth/popup-closed-by-user':
@@ -31,6 +32,9 @@ export function googleReauthError(code: string | undefined): string | undefined 
       return 'Reauthentication was cancelled.'
     case 'auth/popup-blocked':
       return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
+    // Google's answer didn't check out (an expired or bad sign-in).
+    case 'auth/invalid-credential':
+      return "Google couldn't confirm it's you. Try again."
     case 'auth/user-mismatch':
       return "That Google account isn't the one you're signed in with. Pick the same account and try again."
     default:
