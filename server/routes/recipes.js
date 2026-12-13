@@ -686,9 +686,11 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // the TTL. (Held/pending recipes count too — the facets distinct is unfiltered
   // by status.)
   facetsCache.invalidate()
+  // List references are stored as the string id, like savedRecipes and
+  // madeRecipes (CR-23).
   await db.collection('userRecipeData').updateOne(
     { _id: uid },
-    { $push: { userRecipes: { recipeId: newId } } },
+    { $push: { userRecipes: { recipeId: String(newId) } } },
     { upsert: true }
   )
   let pendingReview = false
