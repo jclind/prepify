@@ -88,6 +88,18 @@ function validateRequiredRecipeFields(body) {
     : null
 }
 
+// Returns an error string when an ingredient row isn't a plain object, or null.
+// A string or number row made the servingPrice recompute throw (a 500), and a
+// null or array row was stored as is (CR-21), so the routes run this before the
+// recompute. Only checks the row type; the full row schema is still loose.
+function validateIngredientRows(body) {
+  if (!Array.isArray(body.ingredients)) return null
+  const badRow = body.ingredients.some(
+    ing => ing === null || typeof ing !== 'object' || Array.isArray(ing)
+  )
+  return badRow ? 'Each ingredient must be an object' : null
+}
+
 // Normalizes user-supplied recipe input in place before persistence. Trims the
 // title so surrounding whitespace can't be stored — mirroring the client's
 // submit-time trim (useRecipeForm.handleSubmit) so a direct API call can't
@@ -183,6 +195,7 @@ function validateRecipeBounds(body) {
 
 module.exports = {
   validateRequiredRecipeFields,
+  validateIngredientRows,
   normalizeRecipeInput,
   validateRecipeBounds,
   TITLE_MAX_LENGTH,

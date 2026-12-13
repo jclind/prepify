@@ -679,6 +679,22 @@ describe('POST /addRecipe', () => {
       await expectRejected({ ingredients }, /ingredient cannot exceed/i)
     })
 
+    // CR-21: a string row used to throw inside the price recompute (a 500)
+    // before the bounds check ever saw it.
+    it.each([
+      ['a string', 'eggs'],
+      ['a number', 5],
+      ['null', null],
+      ['an array', ['eggs']],
+    ])('rejects %s ingredient row with a 400, not a 500', async (_label, badRow) => {
+      await expectRejected(
+        { servings: 2, ingredients: [{ id: 'i1', name: 'salt' }, badRow] },
+        /Each ingredient must be an object/
+      )
+      const db = getDB()
+      expect(await db.collection('recipes').countDocuments({ title: 'Test Recipe' })).toBe(0)
+    })
+
     it('rejects a negative prep time', async () => {
       await expectRejected({ prepTime: -5 }, /Prep time must be between/)
     })
@@ -980,6 +996,25 @@ describe('PUT /editRecipe', () => {
       .send({ ...validEdit(), title: 'A'.repeat(51) })
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/Title cannot exceed/)
+  })
+
+  // CR-21: same as addRecipe, a non-object row is a 400 and the stored recipe
+  // is left alone.
+  it.each([
+    ['a string', 'eggs'],
+    ['a number', 5],
+    ['null', null],
+    ['an array', ['eggs']],
+  ])('rejects %s ingredient row with a 400, not a 500', async (_label, badRow) => {
+    const res = await request(server)
+      .put(`/api/editRecipe?recipeId=${RECIPE_ID}`)
+      .set(AUTH_HEADER)
+      .send({ ...validEdit(), servings: 2, ingredients: [{ id: 'i1', name: 'chicken' }, badRow] })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Each ingredient must be an object/)
+    const stored = await getDB().collection('recipes').findOne({ _id: RECIPE_ID })
+    expect(stored.title).toBe(OWNED_RECIPE.title)
+    expect(stored.editedAt).toBeNull()
   })
 
   it('updates editable fields and stamps editedAt', async () => {
