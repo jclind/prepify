@@ -45,8 +45,8 @@ const RECIPE_BODY = {
   title: 'Tuscan Chicken Skillet',
   description: 'A great dish',
   cuisine: 'Italian',
-  mealTypes: ['dinner'],
-  nutritionLabels: ['low-carb'],
+  mealTypes: ['Dinner'],
+  nutritionLabels: ['Low-Carb'],
   rating: { rateCount: 0, rateValue: 0 },
   createdAt: '1000000',
   // Real client shapes (src/types.ts): parsed-ingredient row + step row.

@@ -141,6 +141,7 @@ function gatherRecipeText(body = {}) {
       push(ing.parsedIngredient.originalIngredientString) // the verbatim typed line
       push(ing.parsedIngredient.ingredient)
       push(ing.parsedIngredient.comment)
+      push(ing.parsedIngredient.unit) // shown next to each ingredient
     }
     push(ing.ingredient) // defensive (older/alternate shapes)
     push(ing.name)

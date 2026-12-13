@@ -30,8 +30,8 @@ const RECIPE_BODY = {
   title: 'Tuscan Chicken Skillet',
   description: 'A great dish',
   cuisine: 'Italian',
-  mealTypes: ['dinner'],
-  nutritionLabels: ['low-carb'],
+  mealTypes: ['Dinner'],
+  nutritionLabels: ['Low-Carb'],
   ingredients: [
     {
       id: 'i1',

@@ -219,7 +219,9 @@ authoritative validator: `validateRequiredRecipeFields` + `validateRecipeBounds`
 counts, **per-element caps**, and numeric type+range (`{ min, max, integer }` per field). Shared between
 create and edit so requirements can't drift. String/count limits mirror the client
 (`src/util/recipeLimits.ts`); numeric ranges are server-only. A failed check returns the error string as
-`{ error }` with a 4xx.
+`{ error }` with a 4xx. The nested shape (ingredient and instruction rows, `nutritionData`, tag allow-lists) lives in
+[`server/util/recipeSchema.js`](../server/util/recipeSchema.js), which drops unknown nested keys the way `pickFields`
+drops unknown top-level ones.
 
 ### 3.6 Atomic writes — conditional filter, no read-then-write
 
