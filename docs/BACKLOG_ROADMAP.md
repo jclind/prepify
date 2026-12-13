@@ -2988,3 +2988,15 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Google path 12/12 with the sign-in provider stubbed (a real Google sign-in can't run headless).
 - **2026-12-12** — Released 1.2.16 through [#438](https://github.com/jclind/prepify/pull/438) (`3bc2511`): #436 and
   the bump (#437). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.16.
+- **2026-12-12** — Phase 4 of the review fix plan, first group, merged into `development` (each with a test shown
+  failing on `development` first, green CI, and a Codex review with no findings):
+  [#439](https://github.com/jclind/prepify/pull/439) 4a (CR-11, an automod hold no longer overwrites an admin
+  takedown that lands during the moderation calls), [#440](https://github.com/jclind/prepify/pull/440) 4b (CR-21,
+  a non-object ingredient row is a 400, not a 500 or a stored bad row),
+  [#441](https://github.com/jclind/prepify/pull/441) 4c (AC-P3, ingredient parse rejects strings over 200 characters
+  before the quota, proxy, telemetry, and logs), [#442](https://github.com/jclind/prepify/pull/442) 4m (AC-19 and
+  CR-33, reports need an existing recipe; a repeated admin `query` param is a 400), and
+  [#443](https://github.com/jclind/prepify/pull/443) 4n (CR-37, review sorts end in `_id`; the two `getReviews`
+  indexes now end in `_id: -1`, and the old two-key ones stay on existing databases as unused prefixes). Full server
+  suite on the merged `development`: 1,149 of 1,149. Noticed, not fixed: the reports, bug-reports, and audit-log
+  admin lists also page on `createdAt` alone; a review report isn't checked against a real review.
