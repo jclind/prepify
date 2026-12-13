@@ -6,7 +6,9 @@
 // description, the typed ingredient line, instruction text) stay there.
 const { CUISINES, MEAL_TYPES, DIET_LABELS } = require('./recipeTags')
 
-const LABEL_MAX_LENGTH = 200 // ingredient and instruction section labels
+// Section labels share the instruction cap: the instruction label box allows
+// 1000 characters, and a lower server cap would fail draft autosaves silently.
+const LABEL_MAX_LENGTH = 1000 // ingredient and instruction section labels
 const PARSED_TEXT_MAX_LENGTH = 200 // parsed name and comment, cut from a 200-char line
 const UNIT_MAX_LENGTH = 50
 const ROW_ID_MAX_LENGTH = 100 // the client sends a 36-char uuid

@@ -161,7 +161,7 @@ const REJECTED = {
     withIngredient(parsedRow('x', '1 egg', { parsedIngredient: { originalIngredientString: '1 egg', unit: 'u'.repeat(51) } })),
     /An ingredient unit cannot exceed 50/,
   ],
-  'a long section label': [withIngredient({ label: 'L'.repeat(201), id: 'x' }), /A section label cannot exceed 200/],
+  'a long section label': [withIngredient({ label: 'L'.repeat(1001), id: 'x' }), /A section label cannot exceed 1000/],
   'a row that is neither a line nor a label': [withIngredient({ id: 'x', name: 'salt' }), /ingredient line or a section label/],
   'an unknown price basis': [
     withIngredient(parsedRow('x', '1 egg', { ingredientData: { name: 'egg', priceBasis: 'free!' } })),
