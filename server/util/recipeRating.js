@@ -47,11 +47,26 @@ async function computeRecipeRating(db, recipeId) {
 // whenever ratings change (new rating) or a review is hidden/restored, so a
 // moderated rating no longer influences the recipe's score. Returns the new
 // aggregate. count === 0 yields rateValue 0 (avoids divide-by-zero).
+//
+// Two recomputes can race (CR-10). Each one first bumps `ratingRevision` on the
+// recipe, then reads the ratings, then writes only if the revision is still the
+// one it took. A newer recompute bumped after this one, so its read already sees
+// every rating this one saw, and it does the write instead. A recipe that has no
+// `ratingRevision` yet gets 1 from the $inc, so its first write goes through.
 async function recomputeRecipeRating(db, recipeId) {
+  const recipes = db.collection('recipes')
+  const claimed = await recipes.findOneAndUpdate(
+    recipeIdQuery(recipeId),
+    { $inc: { ratingRevision: 1 } },
+    { returnDocument: 'after', projection: { ratingRevision: 1 } }
+  )
   const agg = await computeRecipeRating(db, recipeId)
-  await db
-    .collection('recipes')
-    .updateOne(recipeIdQuery(recipeId), { $set: { rating: agg } })
+  if (claimed) {
+    await recipes.updateOne(
+      { _id: claimed._id, ratingRevision: claimed.ratingRevision },
+      { $set: { rating: agg } }
+    )
+  }
   return agg
 }
 

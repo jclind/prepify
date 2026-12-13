@@ -125,4 +125,58 @@ describe('recomputeRecipeRating (persisting)', () => {
     const recipe = await getDB().collection('recipes').findOne({ _id: RECIPE_ID })
     expect(recipe.rating.breakdown).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 2 })
   })
+
+  it('a recipe with no ratingRevision field still gets its first write', async () => {
+    await seed([{ recipeId: RECIPE_ID, userId: 'a', rating: 3 }], { rateCount: 0, rateValue: 0 })
+
+    await recomputeRecipeRating(getDB(), RECIPE_ID)
+
+    const recipe = await getDB().collection('recipes').findOne({ _id: RECIPE_ID })
+    expect(recipe.rating.rateCount).toBe(1)
+    expect(recipe.ratingRevision).toBe(1)
+  })
+
+  // CR-10: two recomputes race. A reads the ratings, then stalls; a new rating
+  // lands and recompute B writes the fresh aggregate; then A resumes. A's older
+  // snapshot must not overwrite B's newer aggregate.
+  it('never lets an older snapshot overwrite a newer aggregate', async () => {
+    await seed([{ recipeId: RECIPE_ID, userId: 'a', rating: 5 }], { rateCount: 0, rateValue: 0 })
+    const db = getDB()
+
+    // Wrap the db so recompute A pauses right after its ratings read.
+    let signalRead
+    const readDone = new Promise((resolve) => { signalRead = resolve })
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    const stalledDb = {
+      collection(name) {
+        const coll = db.collection(name)
+        if (name !== 'ratings') return coll
+        return {
+          find: (...args) => ({
+            toArray: async () => {
+              const docs = await coll.find(...args).toArray()
+              signalRead()
+              await gate
+              return docs
+            },
+          }),
+        }
+      },
+    }
+
+    const stale = recomputeRecipeRating(stalledDb, RECIPE_ID)
+    await readDone
+    await db.collection('ratings').insertOne({ recipeId: RECIPE_ID, userId: 'b', rating: 1 })
+    await recomputeRecipeRating(db, RECIPE_ID)
+    release()
+    await stale
+
+    const recipe = await db.collection('recipes').findOne({ _id: RECIPE_ID })
+    expect(recipe.rating).toEqual({
+      rateCount: 2,
+      rateValue: 3,
+      breakdown: { 1: 1, 2: 0, 3: 0, 4: 0, 5: 1 },
+    })
+  })
 })
