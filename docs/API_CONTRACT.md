@@ -786,6 +786,7 @@ None found. Client paths, methods, request bodies, and typed response shapes (`R
   - `details` (string, optional): max 1000 chars — non-string or over limit → `400 {error: 'details must be a string under 1000 chars'}`; stored as `''` when omitted
 - **Response:** `201` the inserted report doc **minus `reportedUid`** (`_id`, `targetType`, `recipeId` (recipe/review only), `reportedUsername` (review/user only), `reporterUid`, `reason`, `details`, `status: 'open'`, `createdAt`) — the uid is stripped so the endpoint can't be used as a username→uid oracle (reports.js:178-183). Other statuses:
   - `400` validation errors above; also `400 {error: "You can't report yourself." | "You can't report your own review."}` when the resolved `reportedUid === req.uid`
+  - `404 {error: 'Recipe not found'}` — `recipe` or `review` target whose `recipeId` matches no recipe (ObjectId and legacy string ids both match, via `recipeIdQuery`). Nothing is written. A review report is checked against its recipe only, not against an existing review.
   - `404 {error: 'No user with that username exists.'}` — `user` target naming a nonexistent handle (a `review` target with a missing handle is allowed; `reportedUid` stays null)
   - `409 {code: 'ALREADY_REPORTED', error: 'You already have an open report for this content.'}` — reporter already has an OPEN report for the same target; handle matching is case-insensitive (anchored escaped regex, reports.js:77) so casing variants can't sidestep it
   - `401` (verifyToken), `403` (requireActive, `ACCOUNT_BANNED`/`ACCOUNT_SUSPENDED`), `429 {error, code: 'RATE_LIMITED'}` (reportLimiter)
@@ -878,6 +879,7 @@ The six routes below (`server/routes/admin.js`) are the admin console's user-mod
 - **Response:**
   - `200` `{ users: AdminUserType[], totalCount: number }`. Each user: `{ uid, username: string|null, status: 'active'|'suspended'|'banned' (default 'active'), statusReason: string|null, statusUpdatedAt: Date|null, statusUpdatedBy: string|null, counts: { recipes, reviews, openReports } }`. `reviews` counts only written reviews (non-empty `reviewText`), not bare star ratings (line 99–104). `openReports` tallies open reports targeting the user's reviews (by username) plus reports on recipes they authored (line 124–148). The email branch additionally returns `email` on the single user and hard-codes `totalCount: 1`, ignoring pagination (line 194).
   - Email branch: any Firebase lookup failure (including "no such email") returns `200 {users: [], totalCount: 0}` — never an error status (line 195–197).
+  - `400 {error: 'query must be a single string'}` — `query` repeated (`?query=a&query=b` parses as an array).
   - `401` (verifyToken), `403 {error:'Admin access required'}` (requireAdmin).
 - **Client:** `src/api/admin.ts` → `searchUsers(params?)` — used by `src/pages/Admin/Users/Users.tsx:104` (react-query, `perPage: PER_PAGE`).
 

@@ -128,6 +128,16 @@ describe('GET /api/admin/users', () => {
     expect(res.body.users[0].username).toBe('beta')
     expect(res.body.totalCount).toBe(3)
   })
+
+  // CR-33: a repeated ?query= parses as an array, and calling .trim() on it threw a 500.
+  it('400s a repeated query param instead of 500ing', async () => {
+    admin.__setClaims({ admin: true })
+    const res = await request(app)
+      .get('/api/admin/users?query=a&query=b')
+      .set(AUTH_HEADER)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('query must be a single string')
+  })
 })
 
 describe('GET /api/admin/users/:uid', () => {

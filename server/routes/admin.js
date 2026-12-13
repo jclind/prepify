@@ -172,6 +172,10 @@ async function enrichUsers(db, usernameDocs) {
 // is also honored. Empty query lists all users alphabetically.
 router.get('/admin/users', verifyToken, requireAdmin, asyncHandler(async (req, res) => {
   const db = getDB()
+  // A repeated ?query= arrives as an array; reject it instead of 500ing on .trim().
+  if (req.query.query !== undefined && typeof req.query.query !== 'string') {
+    return res.status(400).json({ error: 'query must be a single string' })
+  }
   const query = (req.query.query || '').trim()
   const page = Math.max(parseInt(req.query.page) || 1, 1)
   // Floor at 1 so a negative ?perPage can't sneak past the Math.min cap and

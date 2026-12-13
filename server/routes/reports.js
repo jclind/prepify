@@ -114,6 +114,17 @@ router.post('/reports', verifyToken, requireActive, reportLimiter, asyncHandler(
     return res.status(400).json({ error: `details must be a string under ${MAX_DETAILS_LEN} chars` })
   }
 
+  // Recipe and review reports must name a recipe that exists, or the queue fills
+  // with reports nobody can act on (AC-19). recipeIdQuery matches both ObjectId
+  // and legacy string ids. A review report still isn't checked against a real
+  // review, only its recipe.
+  if (targetType !== 'user') {
+    const recipe = await db
+      .collection('recipes')
+      .findOne(recipeIdQuery(recipeId), { projection: { _id: 1 } })
+    if (!recipe) return res.status(404).json({ error: 'Recipe not found' })
+  }
+
   // Resolve the reported account up front for review/user reports. The lookup
   // does triple duty: reject reports against a handle that doesn't exist, block
   // self-reports, and snapshot the stable uid (D1) so the report survives a
