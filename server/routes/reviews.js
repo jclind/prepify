@@ -541,6 +541,11 @@ router.patch('/admin/reviews/moderation', verifyToken, requireAdmin, asyncHandle
   if (result.matchedCount === 0) {
     return res.status(404).json({ error: 'Review not found' })
   }
+  // A restored doc the author emptied while it was hidden has nothing left to
+  // show, so drop it instead of listing a blank review.
+  if (!moderationHidden) {
+    await db.collection('ratings').deleteOne({ userId, recipeId, ...DELETABLE_EMPTY_DOC })
+  }
   // A takedown/restore changes which ratings count toward the recipe's score.
   await recomputeRecipeRating(db, recipeId)
   await recordAudit(db, {

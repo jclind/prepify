@@ -47,6 +47,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   jest.restoreAllMocks()
+  require('firebase-admin').__resetClaims()
   const db = getDB()
   await Promise.all(['usernames', 'recipes', 'ratings'].map((c) => db.collection(c).deleteMany({})))
 })
@@ -113,6 +114,19 @@ describe('taken-down review (AC-9)', () => {
 
     expect(res.status).toBe(200)
     expect(await ownDoc()).toMatchObject({ moderationHidden: true, reviewText: '' })
+  })
+
+  it('restoring a takedown the author emptied removes the empty doc', async () => {
+    await seed({ ...takenDown, reviewText: '', rating: null })
+    require('firebase-admin').__setClaims({ admin: true })
+
+    const res = await request(app)
+      .patch('/api/admin/reviews/moderation')
+      .set(AUTH)
+      .send({ recipeId: RECIPE_ID, userId: TEST_UID, moderationHidden: false })
+
+    expect(res.status).toBe(200)
+    expect(await ownDoc()).toBeNull()
   })
 })
 
