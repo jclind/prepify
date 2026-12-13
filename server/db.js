@@ -188,9 +188,13 @@ async function ensureIndexes() {
   // `reviewText` predicates stay FETCH residuals). Both are needed because a single
   // recipeId-prefixed index can only order by one trailing key. (In startup, not the
   // migration script — same hot-path rationale as the browse-popular index above.)
+  // Both sorts end in an `_id: -1` tiebreaker (CR-37), so `_id` is the last index
+  // key too; without it the index can't supply the full sort and the query falls
+  // back to an in-memory SORT. The older two-key versions of these indexes are
+  // now unused prefixes on databases that already have them.
   try {
-    await db.collection('ratings').createIndex({ recipeId: 1, reviewCreatedAt: -1 })
-    await db.collection('ratings').createIndex({ recipeId: 1, rating: -1 })
+    await db.collection('ratings').createIndex({ recipeId: 1, reviewCreatedAt: -1, _id: -1 })
+    await db.collection('ratings').createIndex({ recipeId: 1, rating: -1, _id: -1 })
   } catch (err) {
     console.error('Failed to create getReviews indexes on ratings:', err.message)
   }
