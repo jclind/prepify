@@ -164,6 +164,10 @@ function gatherRecipeText(body = {}) {
   return parts.filter(Boolean).join('\n')
 }
 
+// Admin takedowns. Only an admin clears these, so an automated hold never
+// overwrites them.
+const TAKEDOWN_STATUSES = ['hidden', 'unpublished']
+
 // The single OPEN automated-moderation report for a recipe — the queue entry that
 // represents an active hold. holdRecipeForReview keeps at most one (it upserts on
 // the system reporter), so this both reads "why is it held" (admin.js) and clears
@@ -275,8 +279,20 @@ async function holdRecipeForReview(db, { recipeId, title, verdict }) {
   // The queue entry now exists, so it is safe to withhold the recipe from public
   // reads. A failure here leaves the report in place (an admin can still act), so
   // it's logged but not fatal.
+  //
+  // The status filter keeps an admin takedown in place. The edit route decides to
+  // hold from a read made before the moderation calls, so an admin can hide the
+  // recipe in between, and the hold must not swap that for the weaker,
+  // owner-visible 'pending_review'. Mongo checks the filter at write time.
   try {
-    await db.collection('recipes').updateOne(recipeIdQuery(id), { $set: { status: 'pending_review' } })
+    const result = await db.collection('recipes').updateOne(
+      { ...recipeIdQuery(id), status: { $nin: TAKEDOWN_STATUSES } },
+      { $set: { status: 'pending_review' } }
+    )
+    // Taken down (or deleted) since the caller read it: nothing was held. The
+    // open report stays; approving it is a no-op, since restoreHeldRecipe only
+    // touches 'pending_review' recipes.
+    if (result.matchedCount === 0) return false
   } catch (err) {
     console.error('holdRecipeForReview: report filed but failed to set pending_review:', err.message)
   }
@@ -294,4 +310,4 @@ async function holdRecipeForReview(db, { recipeId, title, verdict }) {
   return true
 }
 
-module.exports = { BLOCKED_MESSAGE, BLOCKED_CODE, respondBlocked, auditContentBlock, gatherRecipeText, holdRecipeForReview, worstVerdict, openAutomodReportQuery, restoreHeldRecipe }
+module.exports = { BLOCKED_MESSAGE, BLOCKED_CODE, respondBlocked, auditContentBlock, gatherRecipeText, holdRecipeForReview, worstVerdict, openAutomodReportQuery, restoreHeldRecipe, TAKEDOWN_STATUSES }
