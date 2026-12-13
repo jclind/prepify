@@ -140,9 +140,9 @@ describe('POST /addRecipe created-list reference', () => {
       .set(AUTH)
       .send({
         title: 'Fresh',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', parsedIngredient: { originalIngredientString: '1 tsp salt' } }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
       })
     expect(res.status).toBe(201)
 
