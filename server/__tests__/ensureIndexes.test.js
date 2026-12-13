@@ -73,3 +73,20 @@ describe('getReviews sorts are served by an index', () => {
     expect(stages).not.toContain('SORT')
   })
 })
+
+describe('the admin report queue sort is served by an index', () => {
+  it.each([
+    ['one status', { status: 'open' }],
+    ['all statuses', {}],
+  ])('%s uses the index walk, with no SORT stage', async (_label, filter) => {
+    const explain = await getDB()
+      .collection('reports')
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(5)
+      .explain('queryPlanner')
+    const stages = planStages(explain.queryPlanner.winningPlan)
+    expect(stages).toContain('IXSCAN')
+    expect(stages).not.toContain('SORT')
+  })
+})

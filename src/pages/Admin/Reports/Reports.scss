@@ -330,6 +330,51 @@
       }
     }
   }
+
+  .reports-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 1.5rem;
+
+    .page-info {
+      font-size: s.$text-sm;
+      color: s.$admin-slate-500;
+    }
+
+    .page-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+
+      .page-indicator {
+        font-size: s.$text-sm;
+        color: s.$admin-slate-700;
+      }
+
+      .page-btn {
+        cursor: pointer;
+        border: 1px solid s.$admin-slate-300;
+        background: s.$white;
+        color: s.$admin-slate-700;
+        border-radius: s.$radius-sm;
+        padding: 0.4rem 0.8rem;
+        font-size: s.$text-sm;
+        font-weight: 600;
+
+        &:hover:not(:disabled) {
+          border-color: s.$admin-slate-400;
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+      }
+    }
+  }
 }
 
 @include s.below(s.$bp-xl) {

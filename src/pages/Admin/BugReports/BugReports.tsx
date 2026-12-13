@@ -44,11 +44,11 @@ const BugReports: FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
   const [page, setPage] = useState(0)
   // Ids ticked for a bulk resolve/dismiss sweep. Only open reports are
-  // selectable; changing any filter clears the selection.
+  // selectable; changing any filter or page clears the selection.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const queryClient = useQueryClient()
 
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, isSuccess, isPlaceholderData } = useQuery({
     queryKey: ['admin-bug-reports', statusFilter, categoryFilter, page],
     queryFn: () =>
       BugReportAPI.listBugReports({
@@ -65,11 +65,24 @@ const BugReports: FC = () => {
   const totalCount = data?.totalCount ?? 0
   const totalPages = Math.max(1, Math.ceil(totalCount / PER_PAGE))
 
+  // Moving to another page drops the selection, so a bulk action can only
+  // touch reports the admin can see.
+  const goToPage = (next: number) => {
+    setPage(next)
+    setSelected(new Set())
+  }
+
   // If reports drain off the last page (e.g. the admin resolved the only item on
   // it), step back so they aren't stranded on an empty page.
+  // Only from a real answer for this page: a failed fetch has no count, and
+  // stepping back on it would hide the error behind page 1.
   useEffect(() => {
-    if (page > 0 && page >= totalPages) setPage(totalPages - 1)
-  }, [page, totalPages])
+    if (!isSuccess || isPlaceholderData) return
+    if (page > 0 && page >= totalPages) {
+      setPage(totalPages - 1)
+      setSelected(new Set())
+    }
+  }, [page, totalPages, isSuccess, isPlaceholderData])
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['admin-bug-reports'] })
@@ -97,6 +110,8 @@ const BugReports: FC = () => {
   const openReports = (data?.reports || []).filter(r => r.status === 'open')
   const allOpenSelected =
     openReports.length > 0 && openReports.every(r => selected.has(r._id))
+  // Send only ticked reports that are still open on this page, never a stale id.
+  const selectedIds = openReports.filter(r => selected.has(r._id)).map(r => r._id)
 
   const toggleSelectAll = () =>
     setSelected(
@@ -105,7 +120,7 @@ const BugReports: FC = () => {
 
   const bulkMutation = useMutation({
     mutationFn: ({ status }: { status: 'resolved' | 'dismissed' }) =>
-      BugReportAPI.bulkResolve(Array.from(selected), status),
+      BugReportAPI.bulkResolve(selectedIds, status),
     onSuccess: (res, vars) => {
       toast.success(reportsBulkUpdated(res.updated, vars.status))
       setSelected(new Set())
@@ -182,13 +197,13 @@ const BugReports: FC = () => {
               checked={allOpenSelected}
               onChange={toggleSelectAll}
             />
-            {selected.size > 0
-              ? `${selected.size} selected`
+            {selectedIds.length > 0
+              ? `${selectedIds.length} selected`
               : `Select all ${openReports.length} open${
                   totalPages > 1 ? ' on this page' : ''
                 }`}
           </label>
-          {selected.size > 0 && (
+          {selectedIds.length > 0 && (
             <div className='bulk-actions'>
               <button
                 className='action resolve'
@@ -296,7 +311,7 @@ const BugReports: FC = () => {
             <button
               className='page-btn'
               disabled={page === 0}
-              onClick={() => setPage(p => Math.max(0, p - 1))}
+              onClick={() => goToPage(Math.max(0, page - 1))}
             >
               Previous
             </button>
@@ -306,7 +321,7 @@ const BugReports: FC = () => {
             <button
               className='page-btn'
               disabled={page >= totalPages - 1}
-              onClick={() => setPage(p => p + 1)}
+              onClick={() => goToPage(page + 1)}
             >
               Next
             </button>
