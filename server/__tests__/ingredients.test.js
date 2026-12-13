@@ -103,6 +103,40 @@ describe('POST /api/ingredients/parse', () => {
     expect(ingredientParser).not.toHaveBeenCalled()
   })
 
+  // AC-P3: an over-long line must never reach the paid proxy, the
+  // ingredientMisses telemetry, or the logs. The client caps lines at the same
+  // 200 characters, so only a hand-made request gets here.
+  it('returns 400 for an ingredientString over 200 characters, before any upstream call or log', async () => {
+    const { getDB } = require('../db')
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    ingredientParser.mockResolvedValue({ parsed: {}, data: null })
+    try {
+      const res = await request(app)
+        .post('/api/ingredients/parse')
+        .set(AUTH_HEADER)
+        .send({ ingredientString: 'x'.repeat(201) })
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('ingredientString cannot exceed 200 characters')
+      expect(ingredientParser).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
+      expect(error).not.toHaveBeenCalled()
+      expect(await getDB().collection('ingredientMisses').countDocuments()).toBe(0)
+    } finally {
+      warn.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  it('accepts an ingredientString of exactly 200 characters', async () => {
+    const res = await request(app)
+      .post('/api/ingredients/parse')
+      .set(AUTH_HEADER)
+      .send({ ingredientString: 'x'.repeat(200) })
+    expect(res.status).toBe(200)
+    expect(ingredientParser).toHaveBeenCalledTimes(1)
+  })
+
   // ── Happy path / mapping ──────────────────────────────────────────────────────
 
   it('returns 200 with the v2 result mapped onto Prepify\'s stable shape', async () => {

@@ -7,7 +7,7 @@ const { chargePaidQuota } = require('../util/paidQuota')
 const { GENERIC_500_MESSAGE } = require('../util/respondServerError')
 const { asyncHandler } = require('../util/asyncHandler')
 const { getDB } = require('../db')
-const { MAX_INGREDIENTS } = require('../util/recipeLimits')
+const { MAX_INGREDIENTS, INGREDIENT_MAX_LENGTH } = require('../util/recipeLimits')
 const { withTimeout: sharedWithTimeout } = require('../util/authorIdentity')
 
 const router = Router()
@@ -164,6 +164,14 @@ router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(asy
   const { ingredientString } = req.body
   if (!ingredientString || typeof ingredientString !== 'string') {
     return res.status(400).json({ error: 'ingredientString must be a non-empty string' })
+  }
+  // Same cap as a saved ingredient line, which the add and edit forms already
+  // enforce. Checked before the quota, the proxy call, telemetry, and logging,
+  // so a hand-made request can't push a huge string into any of them (AC-P3).
+  if (ingredientString.length > INGREDIENT_MAX_LENGTH) {
+    return res
+      .status(400)
+      .json({ error: `ingredientString cannot exceed ${INGREDIENT_MAX_LENGTH} characters` })
   }
   if (!(await chargePaidQuota(req, res, PARSE_QUOTA))) return
   try {
