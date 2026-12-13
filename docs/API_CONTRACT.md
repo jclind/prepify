@@ -652,12 +652,12 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Notes:** Also `$pull`s the collection id out of every saved entry's `collectionIds`; the recipes themselves stay in the master saved list.
 
 ### PATCH /api/recipes/:recipeId/collections
-- **Handler:** `server/routes/collections.js:311`
+- **Handler:** `server/routes/collections.js:312`
 - **Middleware:** `verifyToken`, `requireActive`
 - **Request:** param `recipeId`; body `{ collectionIds: string[] }`. Non-array → `400 { error: 'collectionIds must be an array' }`. Unknown/stale collection ids are silently dropped and the array is de-duplicated (collections.js:325); an empty array clears membership.
-- **Response:** `200 { recipeId, collectionIds (the filtered set actually stored), saved: true }`. `409 { error, code: 'LIST_FULL' }` when filing a not-yet-saved recipe would push the saved list past 2,000 (D5). `401`/`403` per middleware.
+- **Response:** `200 { recipeId, collectionIds (the filtered set actually stored), saved: true }`. `409 { error, code: 'LIST_FULL' }` when filing a not-yet-saved recipe would push the saved list past 2,000 (D5). `409 { error, code: 'SAVE_CONFLICT' }` when a concurrent save or unsave of the same recipe keeps the filing from landing; retrying is safe (CR-20). `401`/`403` per middleware.
 - **Client:** `src/api/collections.ts` → `setRecipeCollections(recipeId, collectionIds)` — used by `src/Components/AddToCollection/AddToCollectionPopover.tsx:53,91`.
-- **Notes:** Sets the recipe's *entire* membership in one call (drives the checkbox popover). Filing a not-yet-saved recipe auto-saves it first via an atomic `$ne`-guarded push (duplicate-key race swallowed as no-op), and only the request that actually pushed increments the recipe's `numTimesSaved` (collections.js:333-361). The route does not verify the recipe exists — an arbitrary `recipeId` string is pushed into `savedRecipes` and still answers `saved: true` (collections.js:317-362).
+- **Notes:** Sets the recipe's *entire* membership in one call (drives the checkbox popover). Filing a not-yet-saved recipe auto-saves it first via an atomic `$ne`-guarded push, and only the request that actually pushed increments the recipe's `numTimesSaved`. If a concurrent save wins that push, the route tags the entry the other request pushed; if a concurrent unsave pulls the entry first, the route saves it again and files it. It never answers `200` without writing `collectionIds` (CR-20, collections.js:332-395). The route does not verify the recipe exists — an arbitrary `recipeId` string is pushed into `savedRecipes` and still answers `saved: true` (collections.js:317-395).
 
 ## Recipe Drafts
 
@@ -720,7 +720,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Notes:** Idempotent — `$addToSet` into `userProfiles.seenAchievements`, upserting the profile doc if absent.
 
 #### DRIFT — collections/drafts/gamification
-None found. Client paths, methods, request bodies, and typed response shapes (`RecipeCollection` at `src/types.ts:619`, `RecipeDraftContent`/`RecipeDraftType` at `src/types.ts:182/197`, `Gamification` at `src/types.ts:639`) all match the server handlers field-for-field, including the null-to-clear draft-field convention and the `DRAFT_LIMIT` 409 code. One server-side edge behavior worth knowing (not a client mismatch): PATCH /api/recipes/:recipeId/collections never validates that the recipe exists (collections.js:317-362). (An earlier note here about PUT /api/drafts/:id returning `200 null` on a delete race described pre-[#286](https://github.com/jclind/prepify/pull/286) behavior — the route now re-checks on a failed conditional update and returns 404 for a deleted draft; see the endpoint entry.)
+None found. Client paths, methods, request bodies, and typed response shapes (`RecipeCollection` at `src/types.ts:619`, `RecipeDraftContent`/`RecipeDraftType` at `src/types.ts:182/197`, `Gamification` at `src/types.ts:639`) all match the server handlers field-for-field, including the null-to-clear draft-field convention and the `DRAFT_LIMIT` 409 code. One server-side edge behavior worth knowing (not a client mismatch): PATCH /api/recipes/:recipeId/collections never validates that the recipe exists (collections.js:317-395). (An earlier note here about PUT /api/drafts/:id returning `200 null` on a delete race described pre-[#286](https://github.com/jclind/prepify/pull/286) behavior — the route now re-checks on a failed conditional update and returns 404 for a deleted draft; see the endpoint entry.)
 ## Ingredient Enrichment
 
 ### POST /api/ingredients/parse
