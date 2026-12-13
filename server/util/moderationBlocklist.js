@@ -16,7 +16,10 @@
 //                        2. concatenation/embedding ("shitfuck", "niggerlover") —
 //                           a substring scan, applied carefully to avoid the
 //                           Scunthorpe problem (see SUBSTRING_SLURS / BENIGN_ALLOWLIST
-//                           and the per-surface strictness below).
+//                           and the per-surface strictness below);
+//                        3. on usernames and display names only, a word split into
+//                           fragments ("ab.cd", "ab_cd") is rejoined (splitWordHit).
+//                      Invisible format characters are stripped first on every surface.
 //   - `SPAM_PATTERNS` — regexes for promotional / link-dropping abuse. Some only
 //                      apply to short identity fields (username/displayName), where
 //                      a URL or "buy now" is never legitimate.
@@ -41,6 +44,13 @@ const CONFUSABLES_MAP = {
   Α: 'a', Β: 'b', Ε: 'e', Ζ: 'z', Η: 'h', Ι: 'i', Κ: 'k', Μ: 'm', Ν: 'n', Ο: 'o', Ρ: 'p', Τ: 't', Υ: 'y', Χ: 'x',
 }
 
+// Unicode format characters (category Cf) draw nothing: zero-width space and
+// joiners, soft hyphen, word joiner, byte order mark, bidi controls. Dropped
+// before matching, so one hidden inside a word can't split it in two.
+function stripInvisible(str) {
+  return String(str).replace(/\p{Cf}/gu, '')
+}
+
 // NFKC-normalize (folds compatibility/fullwidth forms — e.g. fullwidth
 // "ｓｈｉｔ" — down to their canonical ASCII form) and swap curated confusable
 // characters for the Latin letter they mimic. Applied to the RAW text/token
@@ -49,7 +59,7 @@ const CONFUSABLES_MAP = {
 // separator, silently splitting "fuсk" into the harmless tokens "fu" + "k"
 // rather than normalizing it to "fuck".
 function foldUnicode(str) {
-  const nfkc = String(str).normalize('NFKC')
+  const nfkc = stripInvisible(str).normalize('NFKC')
   let out = ''
   for (const ch of nfkc) out += CONFUSABLES_MAP[ch] || ch
   return out
@@ -178,6 +188,23 @@ function spacedRuns(tokens) {
   return runs
 }
 
+// Identity fields only: rejoin every run of two or more neighboring fragments
+// ("fu.ck", "ab_c-d", "Ab Cd") and check it against the stems. The run must equal
+// a stem exactly. A substring check here would refuse ordinary names whose words
+// happen to meet across the gap, such as a first name ending in "s" before a
+// surname starting with "lut". Prose skips this pass for the same reason.
+function splitWordHit(tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    let joined = tokens[i]
+    for (let j = i + 1; j < tokens.length; j++) {
+      joined += tokens[j]
+      const normalized = normalizeToken(joined)
+      if (SLUR_TERMS.has(normalized)) return normalized
+    }
+  }
+  return null
+}
+
 /**
  * Scan `text` for a blocklist hit. Returns the first match as
  * `{ term, kind }` (kind: 'slur' | 'spam'), or null when clean.
@@ -187,7 +214,15 @@ function spacedRuns(tokens) {
  */
 function checkBlocklist(text, context = '') {
   if (!text || typeof text !== 'string') return null
+  // Stripping an invisible character can also join two words that were caught
+  // apart ("word1<ZWSP>word2" in prose, or a spam phrase losing its word
+  // boundary), so scan once more with each one read as a space.
+  const hit = scanBlocklist(text, context)
+  if (hit || !/\p{Cf}/u.test(text)) return hit
+  return scanBlocklist(text.replace(/\p{Cf}/gu, ' '), context)
+}
 
+function scanBlocklist(text, context) {
   const isIdentity = IDENTITY_CONTEXTS.has(context)
   // Unicode-fold BEFORE tokenizing (not just inside normalizeToken): tokenize()
   // splits on any non-ASCII-alphanumeric character, so an un-folded homoglyph
@@ -207,9 +242,15 @@ function checkBlocklist(text, context = '') {
     if (hit) return { term: hit, kind: 'slur' }
   }
 
+  if (isIdentity) {
+    const hit = splitWordHit(tokens)
+    if (hit) return { term: hit, kind: 'slur' }
+  }
+
+  const visible = stripInvisible(text)
   for (const { re, label, identityOnly } of SPAM_PATTERNS) {
     if (identityOnly && !isIdentity) continue
-    if (re.test(text)) return { term: label, kind: 'spam' }
+    if (re.test(visible)) return { term: label, kind: 'spam' }
   }
 
   return null
