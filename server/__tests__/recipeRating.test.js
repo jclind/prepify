@@ -179,4 +179,51 @@ describe('recomputeRecipeRating (persisting)', () => {
       breakdown: { 1: 1, 2: 0, 3: 0, 4: 0, 5: 1 },
     })
   })
+
+  // A newer recompute can bump the revision and then fail before writing. The
+  // older one must not just drop its write, or nobody persists an aggregate.
+  it('retries from a fresh read when a newer recompute bumped and died', async () => {
+    await seed([{ recipeId: RECIPE_ID, userId: 'a', rating: 5 }], { rateCount: 0, rateValue: 0 })
+    const db = getDB()
+
+    let signalRead
+    const readDone = new Promise((resolve) => { signalRead = resolve })
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    let stalled = false
+    const stalledDb = {
+      collection(name) {
+        const coll = db.collection(name)
+        if (name !== 'ratings') return coll
+        return {
+          find: (...args) => ({
+            toArray: async () => {
+              const docs = await coll.find(...args).toArray()
+              if (!stalled) {
+                stalled = true
+                signalRead()
+                await gate
+              }
+              return docs
+            },
+          }),
+        }
+      },
+    }
+
+    const pending = recomputeRecipeRating(stalledDb, RECIPE_ID)
+    await readDone
+    await db.collection('ratings').insertOne({ recipeId: RECIPE_ID, userId: 'b', rating: 1 })
+    // Recompute B claims a revision, then dies before reading or writing.
+    await db.collection('recipes').updateOne({ _id: RECIPE_ID }, { $inc: { ratingRevision: 1 } })
+    release()
+    await pending
+
+    const recipe = await db.collection('recipes').findOne({ _id: RECIPE_ID })
+    expect(recipe.rating).toEqual({
+      rateCount: 2,
+      rateValue: 3,
+      breakdown: { 1: 1, 2: 0, 3: 0, 4: 0, 5: 1 },
+    })
+  })
 })
