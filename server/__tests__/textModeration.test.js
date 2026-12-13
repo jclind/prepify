@@ -141,6 +141,13 @@ describe('moderationBlocklist.checkBlocklist', () => {
     expect(checkBlocklist(text, context)).toMatchObject({ kind: 'slur' })
   })
 
+  it('still catches what an invisible character used to separate', () => {
+    // Stripping joins the two sides, which must not hide a match the space-like
+    // reading caught before.
+    expect(checkBlocklist('fuck\u200Byou', 'review')).toMatchObject({ kind: 'slur' })
+    expect(checkBlocklist('a\u200Bbuy now', 'review')).toMatchObject({ kind: 'spam' })
+  })
+
   it('strips invisible characters before the URL rule too', () => {
     expect(checkBlocklist('spam\u200B.com', 'displayName')).toMatchObject({ kind: 'spam' })
   })

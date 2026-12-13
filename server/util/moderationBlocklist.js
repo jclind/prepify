@@ -214,7 +214,15 @@ function splitWordHit(tokens) {
  */
 function checkBlocklist(text, context = '') {
   if (!text || typeof text !== 'string') return null
+  // Stripping an invisible character can also join two words that were caught
+  // apart ("word1<ZWSP>word2" in prose, or a spam phrase losing its word
+  // boundary), so scan once more with each one read as a space.
+  const hit = scanBlocklist(text, context)
+  if (hit || !/\p{Cf}/u.test(text)) return hit
+  return scanBlocklist(text.replace(/\p{Cf}/gu, ' '), context)
+}
 
+function scanBlocklist(text, context) {
   const isIdentity = IDENTITY_CONTEXTS.has(context)
   // Unicode-fold BEFORE tokenizing (not just inside normalizeToken): tokenize()
   // splits on any non-ASCII-alphanumeric character, so an un-folded homoglyph
