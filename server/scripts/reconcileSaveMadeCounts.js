@@ -17,6 +17,10 @@
  * read at the start, so a save or unsave during the run is left for the next
  * run instead of being undone. Safe to rerun; a clean catalog writes nothing.
  *
+ * Run --apply when traffic is quiet. A save paused between its list write and
+ * its counter bump passes that check: the script counts the new entry, then the
+ * save adds one more, so that recipe ends one high. A second run corrects it.
+ *
  * Usage:
  *   node server/scripts/reconcileSaveMadeCounts.js            # dry run
  *   node server/scripts/reconcileSaveMadeCounts.js --apply    # write
