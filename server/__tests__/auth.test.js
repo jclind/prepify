@@ -3,6 +3,7 @@ const admin = require('firebase-admin')
 const app = require('../app')
 const { getDB } = require('../db')
 const { seedUser } = require('./helpers/seed')
+const approvedIdentity = require('../util/approvedIdentity')
 
 const TEST_UID = 'test-uid'
 const AUTH_HEADER = { Authorization: 'Bearer fake-test-token' }
@@ -223,6 +224,36 @@ describe('POST /setUsername', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: true })
     await getDB().collection('usernames').deleteMany({})
+  })
+
+  // AC-17: a blocked word split by the allowed separators.
+  it.each(['fu.ck', 'nig_ger', 'sh-it'])('blocks a split blocked word: %s (422)', async (username) => {
+    const res = await request(app)
+      .post(`/api/setUsername?username=${encodeURIComponent(username)}`)
+      .set(AUTH_HEADER)
+
+    expect(res.status).toBe(422)
+    expect(await getDB().collection('usernames').findOne({ _id: TEST_UID })).toBeNull()
+  })
+
+  it.each(['chris.luther', 'hiroshi_tanaka', 'pierre-tardieu', 'shi.tao'])(
+    'accepts a handle whose words only meet into a blocked word: %s',
+    async (username) => {
+      const res = await request(app)
+        .post(`/api/setUsername?username=${encodeURIComponent(username)}`)
+        .set(AUTH_HEADER)
+
+      expect(res.status).toBe(200)
+      await getDB().collection('usernames').deleteMany({})
+    }
+  )
+
+  it('rejects a handle with an invisible character (400), so none is ever stored', async () => {
+    const res = await request(app)
+      .post(`/api/setUsername?username=${encodeURIComponent('john\u200Bsmith')}`)
+      .set(AUTH_HEADER)
+
+    expect(res.status).toBe(400)
   })
 
   it('updates an existing username entry', async () => {
@@ -539,6 +570,32 @@ describe('POST /updateProfile', () => {
 })
 
 // ─── POST /updatePrivacy ─────────────────────────────────────────────────────
+
+// AC-17: every way a public name is set goes through the same identity check.
+describe('display names: split and invisible-character words', () => {
+  const updateDisplayName = (displayName) =>
+    request(app).post('/api/updateDisplayName').set(AUTH_HEADER).send({ displayName })
+
+  it.each(['Fu\u200Bck', 'Fu Ck', 'nig.ger'])('blocks %j (422)', async (displayName) => {
+    await seedUser(TEST_UID, 'chef')
+    expect((await updateDisplayName(displayName)).status).toBe(422)
+    expect((await getDB().collection('userProfiles').findOne({ _id: TEST_UID }))?.publicName).toBeUndefined()
+  })
+
+  it.each(['Hiroshi Tanaka', 'Chris Luther', 'Shi Tao'])('accepts %j', async (displayName) => {
+    await seedUser(TEST_UID, 'chef')
+    expect((await updateDisplayName(displayName)).status).toBe(200)
+  })
+
+  it('rejects a split word in a Google account name at sign-up', async () => {
+    await seedUser(TEST_UID, 'chef')
+    const db = getDB()
+    const result = await approvedIdentity.approveAuthRecord(db, { uid: TEST_UID, displayName: 'Sh 1t' })
+    expect(result.name).toBe('rejected')
+    const ok = await approvedIdentity.approveAuthRecord(db, { uid: TEST_UID, displayName: 'Pierre Tardieu' })
+    expect(ok.name).toBe('approved')
+  })
+})
 
 describe('POST /updatePrivacy', () => {
   it('rejects request with no auth token (401)', async () => {
