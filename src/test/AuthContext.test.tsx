@@ -90,6 +90,7 @@ const makeUser = (overrides: Record<string, any> = {}) => ({
   providerData: [{ providerId: 'password' }],
   reload: vi.fn().mockResolvedValue(undefined),
   getIdTokenResult: vi.fn().mockResolvedValue({ claims: {} }),
+  getIdToken: vi.fn().mockResolvedValue('fresh-token'),
   ...overrides,
 })
 
@@ -169,6 +170,26 @@ describe('AuthContext — deleteAccount (password account)', () => {
     expect(navigateMock).toHaveBeenCalledWith('/')
   })
 
+  // The server refuses a token from an old sign-in (REAUTH_REQUIRED), so the
+  // token sent with the delete has to be minted after the reauth.
+  it('forces a fresh ID token after reauth and before the delete request', async () => {
+    const user = makeUser()
+    const result = await mountAuth(user)
+
+    await act(async () => {
+      await result.current!.deleteAccount('hunter2')
+    })
+
+    expect(user.getIdToken).toHaveBeenCalledWith(true)
+    const reauthAt = (reauthenticateWithCredential as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    const refreshAt = user.getIdToken.mock.invocationCallOrder[0]
+    const deleteAt = (AuthAPI.deleteAccount as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    expect(reauthAt).toBeLessThan(refreshAt)
+    expect(refreshAt).toBeLessThan(deleteAt)
+  })
+
   it('does not delete server-side if reauthentication fails', async () => {
     ;(reauthenticateWithCredential as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       Object.assign(new Error('wrong'), { code: 'auth/wrong-password' })
@@ -199,6 +220,24 @@ describe('AuthContext — deleteAccount (Google account)', () => {
     expect(reauthenticateWithCredential).not.toHaveBeenCalled()
     expect(AuthAPI.deleteAccount).toHaveBeenCalledTimes(1)
     expect(navigateMock).toHaveBeenCalledWith('/')
+  })
+
+  it('forces a fresh ID token after the popup and before the delete request', async () => {
+    const user = googleUser()
+    const result = await mountAuth(user)
+
+    await act(async () => {
+      await result.current!.deleteAccount()
+    })
+
+    expect(user.getIdToken).toHaveBeenCalledWith(true)
+    const popupAt = (reauthenticateWithPopup as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    const refreshAt = user.getIdToken.mock.invocationCallOrder[0]
+    const deleteAt = (AuthAPI.deleteAccount as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    expect(popupAt).toBeLessThan(refreshAt)
+    expect(refreshAt).toBeLessThan(deleteAt)
   })
 })
 
