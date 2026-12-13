@@ -276,23 +276,6 @@ describe('Danger Zone — delete error mapping', () => {
     )
   })
 
-  // The server's recent sign-in check (REAUTH_REQUIRED) arrives as an axios
-  // error whose own message is generic.
-  it('explains a REAUTH_REQUIRED refusal instead of the raw status', async () => {
-    mockDeleteAccount.mockRejectedValueOnce(
-      Object.assign(new Error('Request failed with status code 401'), {
-        code: 'ERR_BAD_REQUEST',
-        response: { status: 401, data: { code: 'REAUTH_REQUIRED' } },
-      })
-    )
-    confirmAndDelete()
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        "We couldn't confirm it's you. Try again."
-      )
-    )
-  })
-
   it('falls back to a generic toast for an unknown error', async () => {
     mockDeleteAccount.mockRejectedValueOnce(new Error('boom'))
     confirmAndDelete()

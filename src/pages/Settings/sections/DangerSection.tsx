@@ -81,10 +81,6 @@ const DangerSection: FC = () => {
         const popupError = needsPassword ? undefined : googleReauthError(err.code)
         if (popupError) {
           toast.error(popupError)
-        } else if (err.response?.data?.code === 'REAUTH_REQUIRED') {
-          // The server wants a more recent sign-in. Another try reauthenticates
-          // again, so a retry is the fix.
-          toast.error("We couldn't confirm it's you. Try again.")
         } else if (err.code === 'password-required') {
           toast.error(err.message)
         } else if (
