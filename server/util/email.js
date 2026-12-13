@@ -1,5 +1,6 @@
 const { getAuth } = require('firebase-admin/auth')
 const { recipeIdQuery } = require('./recipeIdQuery')
+const { claimAlertSend } = require('./alertThrottle')
 
 // Transactional email for moderation outcomes, behind one thin Resend wrapper so
 // the provider can be swapped (SES/Postmark) without touching the call sites.
@@ -237,11 +238,15 @@ const templates = {
 
   // Admin-facing: a new user bug report landed. No appeal line (internal); the
   // CTA button drops the admin at Prepify, and the body carries the triage bits.
-  bugReportFiled({ category, description, url, reporterLabel }) {
+  // `count` is how many reports came in since the last alert, this one included.
+  bugReportFiled({ category, description, url, reporterLabel, count = 1 }) {
     const subject = `New bug report: ${category}`
     const paragraphs = [
       `A new ${category} report was submitted by ${reporterLabel || 'a user'}.`,
     ]
+    if (count > 1) {
+      paragraphs.push(`${count} reports came in since the last alert. This email shows the latest one.`)
+    }
     if (url) paragraphs.push(`Page: ${url}`)
     paragraphs.push(`Description: ${description}`)
     paragraphs.push('Open the admin bug-reports queue to triage it.')
@@ -324,15 +329,44 @@ function adminNotifyAddress() {
   return process.env.ADMIN_NOTIFY_EMAIL || DEFAULT_ADMIN_EMAIL
 }
 
+// At most one bug-report alert per window across all server processes (AC-14),
+// so a script filing reports from rotating IPs can't flood the inbox or spend
+// the provider's daily quota that user-facing emails also need. Default 15 min,
+// env-overridable (0 turns the throttle off).
+const BUG_REPORT_ALERT_WINDOW_MS = 15 * 60 * 1000
+function bugReportAlertThrottleMs() {
+  const v = Number(process.env.BUG_REPORT_ALERT_THROTTLE_MS)
+  return process.env.BUG_REPORT_ALERT_THROTTLE_MS && Number.isFinite(v) && v >= 0
+    ? v
+    : BUG_REPORT_ALERT_WINDOW_MS
+}
+
 // New bug report → email the admin so the queue isn't only pull-based. Unlike the
 // moderation events this notifies a fixed internal address, not the actor.
-function notifyBugReportFiled({ category, description, url, reporterLabel }) {
-  if (!emailEnabled()) return Promise.resolve()
+// Throttled through Mongo; a held-back report is still in the queue and is
+// counted in the next alert. If the throttle claim errors, the email is skipped
+// (fail closed): the report is already saved, and sending on error would reopen
+// the flood whenever the claim keeps failing.
+async function notifyBugReportFiled(db, { category, description, url, reporterLabel }) {
+  if (!emailEnabled()) return
   const to = adminNotifyAddress()
-  if (!to) return Promise.resolve()
-  return deliver(
+  if (!to) return
+  const windowMs = bugReportAlertThrottleMs()
+  // A zero window is the off switch: one email per report, no shared claim
+  // (racing claims could still hold one back).
+  let count = 1
+  if (windowMs > 0) {
+    try {
+      count = await claimAlertSend(db, 'bugReportFiled', windowMs)
+    } catch (err) {
+      console.error('Bug-report alert throttle failed, skipping the email:', err.message)
+      return
+    }
+    if (count == null) return
+  }
+  await deliver(
     () => to,
-    () => templates.bugReportFiled({ category, description, url, reporterLabel })
+    () => templates.bugReportFiled({ category, description, url, reporterLabel, count })
   )
 }
 

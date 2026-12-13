@@ -830,7 +830,7 @@ None found. Client paths, methods, request bodies, and typed response shapes (`R
   - `url`, `appVersion` (optional): trimmed/capped at 500 chars each; `userAgent` is taken from the request header server-side, not the body
 - **Response:** `201` the inserted doc: `{_id, reporterUid (null when anonymous), reporterEmail (null when absent), category, description, url, userAgent, appVersion, status: 'open', createdAt}`. Other statuses: `400` as above, `429` (submitLimiter).
 - **Client:** `src/api/bugReports.ts` → `createBugReport()` — used by `src/Components/BugReport/BugReportModal.tsx:63` (global feedback modal; sends `url` = current SPA path+search, `appVersion` = build version, and `email` only when logged out).
-- **Notes:** Fires a background best-effort admin notification email (`notifyBugReportFiled`) with category/description/url and a reporter label (`uid …` | email | `'anonymous'`). No dedup — unlike content reports, repeat submissions are allowed (bounded only by the IP limiter).
+- **Notes:** Fires a background best-effort admin notification email (`notifyBugReportFiled`) with category/description/url and a reporter label (`uid …` | email | `'anonymous'`). The alert is throttled to one per `BUG_REPORT_ALERT_THROTTLE_MS` window (default 15 min) across all server processes through the `alertThrottle` collection (`server/util/alertThrottle.js`); a held-back report is still saved, and the next alert says how many reports came in since the last one. If the throttle claim errors, the email is skipped. No dedup — unlike content reports, repeat submissions are allowed (bounded only by the IP limiter).
 
 ### GET /api/admin/bug-reports
 - **Handler:** `server/routes/bugReports.js:100`
