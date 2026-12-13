@@ -2975,3 +2975,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   is published (`setUsername?keepPhoto=1`, `/updateDisplayName`); a blank name removes it. Codex round 1 found a
   failed-save Undo that couldn't restore a removed photo (fixed in the PR), round 2 clean. Live check on dev 19/19,
   and the same script reproduced both bugs on development's code. Existing users unchanged. Not yet in prod.
+- **2026-12-12** — Released 1.2.15 through [#435](https://github.com/jclind/prepify/pull/435) (`989eda8`): #433 (a
+  Google sign-up's name and photo go public only when the user keeps them; blank display names allowed) and the
+  bump (#434). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.15.
