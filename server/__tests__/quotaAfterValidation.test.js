@@ -78,6 +78,7 @@ describe('POST /ingredients/parse', () => {
   it('a malformed body is not counted', async () => {
     expect((await parse({})).status).toBe(400)
     expect((await parse({ ingredientString: ['x'] })).status).toBe(400)
+    expect((await parse({ ingredientString: 'x'.repeat(201) })).status).toBe(400)
     expect(await counts('ingredients')).toEqual([])
   })
 
