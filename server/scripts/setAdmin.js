@@ -5,7 +5,8 @@
  * account. Once set, it rides every ID token that user mints, so the server
  * sees it in `verifyToken` (req.isAdmin) with no extra DB lookup. The user must
  * sign out and back in (or refresh their token) for a freshly granted claim to
- * appear in their session.
+ * appear in their session. --revoke also revokes their refresh tokens, which
+ * signs them out everywhere and makes the server refuse their old admin token.
  *
  * Usage (from the repo root or the server dir):
  *   node server/scripts/setAdmin.js <uid|email>            # grant admin
@@ -61,7 +62,14 @@ async function main() {
     console.log(
       `${revoke ? 'Revoked' : 'Granted'} admin for ${user.email || user.uid} (uid: ${user.uid}).`
     )
-    console.log('They must refresh their session (sign out/in) for the change to take effect.')
+    if (revoke) {
+      // End their sessions. The server checks admin tokens for revocation, so
+      // the old admin token stops working now instead of when it expires.
+      await getAuth().revokeRefreshTokens(user.uid)
+      console.log('Signed them out everywhere. They must sign in again.')
+    } else {
+      console.log('They must refresh their session (sign out/in) for the change to take effect.')
+    }
     process.exit(0)
   } catch (err) {
     console.error('Failed to update admin claim:', err.message)

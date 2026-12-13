@@ -153,8 +153,9 @@ Full lists live in each section's `#### DRIFT` subsection. The load-bearing ones
 
 | Middleware | Behavior |
 |---|---|
-| `verifyToken` | Requires `Authorization: Bearer <Firebase ID token>`. 401 `{ error }` on missing/invalid. Sets `req.uid` and `req.isAdmin` (from the `admin` custom claim — no DB lookup). |
-| `optionalAuth` | Sets `req.uid`/`req.isAdmin` when a valid token is present; **never rejects** — bad/absent token continues as anonymous. |
+| `verifyToken` | Requires `Authorization: Bearer <Firebase ID token>`. 401 `{ error }` on missing/invalid. Sets `req.uid` and `req.isAdmin` (from the `admin` custom claim). A token with the `admin` claim is also checked for revocation (`verifyIdToken(token, true)`, one Firebase lookup), so an admin removed with `setAdmin.js --revoke` gets 401 at once. Other tokens skip that lookup: a revoked non-admin token keeps working until it expires (at most an hour). |
+| `optionalAuth` | Sets `req.uid`/`req.isAdmin` when a valid token is present; **never rejects** — bad/absent token (including a revoked admin token) continues as anonymous. |
+| `requireRecentSignIn` | After `verifyToken`. Verifies the token again with revocation on, then requires `auth_time` within `RECENT_SIGN_IN_WINDOW_SEC` (5 minutes). Revoked ⇒ 401 `{ error }`; older sign-in or no `auth_time` ⇒ 401 `{ error, code: 'REAUTH_REQUIRED' }`. |
 | `requireAdmin` | After `verifyToken`. 403 `{ error: 'Admin access required' }` unless `req.isAdmin`. |
 | `requireActive` | After `verifyToken`; mutations only. Reads the user's `users` status doc; suspended/banned ⇒ 403 `{ error, code: 'ACCOUNT_SUSPENDED' \| 'ACCOUNT_BANNED', reason }`. No doc (legacy user) ⇒ active. |
 
@@ -560,10 +561,10 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 
 ### POST /api/deleteAccount
 - **Handler:** `server/routes/auth.js:449`
-- **Middleware:** `verifyToken` only — intentionally no `requireActive` (a banned/suspended user may always self-delete, auth.js:446–448) and no rate limiter
+- **Middleware:** `verifyToken` → `requireRecentSignIn` — intentionally no `requireActive` (a banned/suspended user may always self-delete) and no rate limiter
 - **Request:** none (uid from token)
-- **Response:** `200 {success:true}`; `401`; `500` if the cascade throws (asyncHandler)
-- **Client:** `src/api/auth.ts` → `deleteAccount()` — used by `src/context/AuthContext.tsx:323` (`deleteAccount`), which first forces Firebase reauthentication (the password, or a Google popup when the session signed in with Google; see `src/util/reauthMethod.ts`), then calls the API, then `signOut` + navigate home
+- **Response:** `200 {success:true}`; `401` (missing, invalid, or revoked token); `401 {error, code:'REAUTH_REQUIRED'}` when the token's sign-in (`auth_time`) is more than 5 minutes old, with nothing deleted; `500` if the cascade throws (asyncHandler)
+- **Client:** `src/api/auth.ts` → `deleteAccount()` — used by `src/context/AuthContext.tsx` (`deleteAccount`), which first forces Firebase reauthentication (the password, or a Google popup when the session signed in with Google; see `src/util/reauthMethod.ts`), then `user.getIdToken(true)` so the request carries a token from that reauth, then calls the API, then `signOut` + navigate home. `DangerSection.tsx` shows "We couldn't confirm it's you. Try again." on `REAUTH_REQUIRED`
 - **Notes:** **Deletion cascade**, ordered so a partial failure leaves the login intact to retry: (1) one Mongo transaction removes own recipes, all ratings on them, everyone's saved/made/user references to them, the user's own ratings, and their `usernames`/`userProfiles`/`users`/`userRecipeData`/`recipeDrafts` docs, and anonymizes reports they filed (`reporterUid: null`, keeping the moderation record) — the recipe part runs through the shared `teardownRecipeDocs` helper (three writes, filtered to documents that reference the recipes) to stay under transaction limits; (2) post-commit best-effort: rating recompute for surviving recipes the user reviewed (3 retries; failures go to Sentry and are stamped as `staleRatingRecipeIds` on the audit row for later reconciliation), Storage cleanup of recipe images, `profilePhotos/{uid}`, and `approvedPhotos/{uid}/` (helpers never throw), and a `user.delete` audit entry capturing the handle (the usernames doc is already gone); (3) Firebase Auth account deleted **last** (auth.js:570).
 
 ## User Content Lists
@@ -908,7 +909,7 @@ The six routes below (`server/routes/admin.js`) are the admin console's user-mod
   - `200` `{ uid, status }`.
   - `400` / `403` / `404` as above; `401`/`403` from middleware.
 - **Client:** `src/api/admin.ts` → `setUserStatus(uid, status, reason?)` — used by `src/pages/Admin/Users/Users.tsx:109` (mutation).
-- **Notes:** Upserts the `users` doc (`status`, `statusReason` — nulled when status is `'active'`, `statusUpdatedBy: req.uid`, `statusUpdatedAt`); this doc is the single source of truth read by `requireActive` write-gating. Writes an audit-log row (`user.suspend` / `user.ban` / `user.activate`, target labeled `@username` when known). Fires a background email to the affected user on suspend/ban only — activation is silent, and per `server/util/email.js:315` the email is also skipped when email isn't configured. `banned` is a soft DB flag enforced identically to `suspended` (writes blocked, login/reads still work); it does not touch Firebase Auth's `disabled` flag (server/util/userStatus.js).
+- **Notes:** Upserts the `users` doc (`status`, `statusReason` — nulled when status is `'active'`, `statusUpdatedBy: req.uid`, `statusUpdatedAt`); this doc is the single source of truth read by `requireActive` write-gating. Writes an audit-log row (`user.suspend` / `user.ban` / `user.activate`, target labeled `@username` when known). Fires a background email to the affected user on suspend/ban only — activation is silent, and per `server/util/email.js:315` the email is also skipped when email isn't configured. `banned` is a soft DB flag enforced identically to `suspended` (writes blocked, login/reads still work); it does not touch Firebase Auth's `disabled` flag (server/util/userStatus.js). A ban (not a suspend) also calls `revokeRefreshTokens(uid)`: the user's sessions can't refresh, so they're signed out within an hour and must sign in again. A revocation failure goes to Sentry and doesn't fail the request, since the ban is already saved.
 
 ### GET /api/admin/audit
 - **Handler:** `server/routes/admin.js:328`

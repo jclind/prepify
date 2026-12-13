@@ -43,9 +43,22 @@ function notFound() {
 // the account-page suites (which override __getUser / __verifyIdToken directly)
 // and the admin suites (which use the __setClaims / __setUsers setters) both work
 // against this one mock.
-const verifyIdToken = jest
-  .fn()
-  .mockImplementation(async () => ({ uid: 'test-uid', ...extraClaims }))
+// auth_time defaults to "just signed in" so routes that need a recent sign-in
+// pass; a test sets an older one with __setClaims({ auth_time }). With
+// checkRevoked, a uid passed to revokeRefreshTokens fails the way Firebase does.
+let revokedUids = new Set()
+const verifyIdToken = jest.fn().mockImplementation(async (token, checkRevoked) => {
+  const decoded = { uid: 'test-uid', auth_time: Math.floor(Date.now() / 1000), ...extraClaims }
+  if (checkRevoked && revokedUids.has(decoded.uid)) {
+    const err = new Error('The Firebase ID token has been revoked.')
+    err.code = 'auth/id-token-revoked'
+    throw err
+  }
+  return decoded
+})
+const revokeRefreshTokens = jest.fn().mockImplementation(async uid => {
+  revokedUids.add(uid)
+})
 const getUser = jest.fn().mockImplementation(async uid => {
   const u = users.find(x => x.uid === uid)
   if (!u) throw notFound()
@@ -65,7 +78,15 @@ const updateUser = jest.fn().mockResolvedValue(undefined)
 // Paged user list, for the identity backfill script: one page holding every
 // registered user.
 const listUsers = jest.fn().mockImplementation(async () => ({ users: users.map(toFbUser) }))
-const authInstance = { verifyIdToken, getUser, getUserByEmail, deleteUser, updateUser, listUsers }
+const authInstance = {
+  verifyIdToken,
+  getUser,
+  getUserByEmail,
+  deleteUser,
+  updateUser,
+  listUsers,
+  revokeRefreshTokens,
+}
 
 // Storage chain used by util/firebaseStorage. Each call is recorded with the
 // object path it was made on, so tests can assert (or override) what was
@@ -99,6 +120,10 @@ const admin = {
   __getUser: getUser,
   __deleteUser: deleteUser,
   __updateUser: updateUser,
+  __revokeRefreshTokens: revokeRefreshTokens,
+  __resetRevoked: () => {
+    revokedUids = new Set()
+  },
   __setClaims: claims => {
     extraClaims = claims
   },

@@ -187,6 +187,8 @@ Fixed order: **`verifyToken` → `requireActive`/`requireAdmin` → rate limiter
   `req.isAdmin` (from the `admin` custom claim).
 - `requireActive` — blocks suspended/banned accounts, 403 with a machine `code`. Applied to **mutations**.
 - `requireAdmin` — 403 unless `req.isAdmin`; must run after `verifyToken`.
+- `requireRecentSignIn` — for destructive account actions (`POST /deleteAccount`). 401 `REAUTH_REQUIRED`
+  unless the token's sign-in is under 5 minutes old; the client calls `getIdToken(true)` after reauth.
 - `optionalAuth` — soft auth for public routes (sets `req.uid` when a token is present, never rejects).
 
 The rate limiter is keyed by `req.uid`, so it always comes *after* `verifyToken`.

@@ -330,9 +330,12 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     if (!user) return
     // Firebase requires a recent login before a destructive op.
     await reauthenticate(password, 'Password Is Required To Delete Your Account')
+    // The server refuses a token from a sign-in more than five minutes old
+    // (REAUTH_REQUIRED). Force a new token now so the http interceptor's
+    // getIdToken() attaches one that carries this reauth's auth_time.
+    await user.getIdToken(true)
 
-    // Server cascades the Mongo data and deletes the Firebase auth account. The
-    // request goes out while the (just-refreshed) token is still valid.
+    // Server cascades the Mongo data and deletes the Firebase auth account.
     await AuthAPI.deleteAccount()
 
     // The auth account no longer exists; clear local state and leave.
