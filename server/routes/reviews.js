@@ -301,6 +301,16 @@ router.delete('/removeRating', verifyToken, asyncHandler(async (req, res) => {
   res.json({ removed: true })
 }))
 
+// Sort spec for the paged review lists. Ratings run 1-5 and timestamps can
+// repeat, and MongoDB doesn't keep ties in the same order across separate
+// skip/limit queries, so `_id` goes last to make every page boundary stable
+// (CR-37). With no filter, `_id` alone stands in for the old natural order.
+function reviewSort(filter) {
+  if (filter === 'new') return { reviewCreatedAt: -1, _id: -1 }
+  if (filter === 'top') return { rating: -1, _id: -1 }
+  return { _id: 1 }
+}
+
 // GET /getReviews — anonymous-friendly. `optionalAuth` sets req.uid only when a
 // valid token is present; the `isCurrentUser` flag is derived from that verified
 // uid (NOT the client-supplied `username` query param, which anyone could set to
@@ -322,9 +332,7 @@ router.get('/getReviews', optionalAuth, asyncHandler(async (req, res) => {
   // Exclude admin-taken-down reviews from the public list.
   const query = { recipeId, reviewText: { $exists: true, $ne: '' }, ...REVIEW_VISIBLE }
 
-  let sort = {}
-  if (filter === 'new') sort = { reviewCreatedAt: -1 }
-  else if (filter === 'top') sort = { rating: -1 }
+  const sort = reviewSort(filter)
 
   const [rawReviews, totalCount] = await Promise.all([
     // Project to the public allowlist PLUS userId: the uid is needed server-side
@@ -400,9 +408,7 @@ router.get('/getSingleUserReviews', optionalAuth, asyncHandler(async (req, res) 
   // Suppress admin-taken-down reviews from a user's public review list too.
   const query = { userId: ownerDoc._id, ...REVIEW_VISIBLE }
 
-  let sort = {}
-  if (filter === 'new') sort = { reviewCreatedAt: -1 }
-  else if (filter === 'top') sort = { rating: -1 }
+  const sort = reviewSort(filter)
 
   let reviews
   let totalCount
@@ -455,8 +461,7 @@ router.get('/getSingleUserReviews', optionalAuth, asyncHandler(async (req, res) 
         { $match: { 'recipe.0': { $exists: true } } },
         {
           $facet: {
-            // $sort rejects an empty spec, so only add the stage when sorting.
-            page: [...(Object.keys(sort).length ? [{ $sort: sort }] : []), { $skip: skip }, { $limit: limit }],
+            page: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
             total: [{ $count: 'n' }],
           },
         },

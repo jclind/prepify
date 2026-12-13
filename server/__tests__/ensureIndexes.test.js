@@ -43,3 +43,33 @@ describe('ensureIndexes provisions the ratings indexes at boot', () => {
     expect(ix.unique).toBeUndefined()
   })
 })
+
+// Collect every stage name in an explain plan, nested inputs included.
+function planStages(plan, out = []) {
+  if (!plan || typeof plan !== 'object') return out
+  if (plan.stage) out.push(plan.stage)
+  for (const v of Object.values(plan)) {
+    if (Array.isArray(v)) v.forEach((p) => planStages(p, out))
+    else if (v && typeof v === 'object') planStages(v, out)
+  }
+  return out
+}
+
+describe('getReviews sorts are served by an index', () => {
+  // The review sorts end in an `_id` tiebreaker (CR-37). The index has to end
+  // in `_id` too, or the planner adds a blocking in-memory SORT stage.
+  it.each([
+    ['new', { reviewCreatedAt: -1, _id: -1 }],
+    ['top', { rating: -1, _id: -1 }],
+  ])('filter=%s uses the index walk, with no SORT stage', async (_filter, sort) => {
+    const explain = await getDB()
+      .collection('ratings')
+      .find({ recipeId: 'any-recipe', reviewText: { $exists: true, $ne: '' } })
+      .sort(sort)
+      .limit(5)
+      .explain('queryPlanner')
+    const stages = planStages(explain.queryPlanner.winningPlan)
+    expect(stages).toContain('IXSCAN')
+    expect(stages).not.toContain('SORT')
+  })
+})
