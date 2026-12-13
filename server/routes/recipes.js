@@ -18,7 +18,7 @@ const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
 const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
 const { moderateImage } = require('../util/imageModeration')
-const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe } = require('../util/automod')
+const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe, TAKEDOWN_STATUSES } = require('../util/automod')
 const { EDITABLE_RECIPE_FIELDS, CREATABLE_RECIPE_FIELDS, pickFields, publicRecipeProjection, publicRecipeCardProjection } = require('../util/recipeFields')
 const { calculateServingPrice } = require('../util/calculateServingPrice')
 const { deleteRecipeImage, recipeImageUrlError } = require('../util/firebaseStorage')
@@ -778,8 +778,10 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // Medium → re-hold as 'pending_review', BUT never downgrade an admin takedown:
   // if the recipe is already 'hidden'/'unpublished', an owner edit must not lift
   // it back to the weaker, owner-visible pending state (only an admin clears a
-  // takedown). Re-holding an already-pending/active recipe is fine.
-  const TAKEDOWN_STATUSES = ['hidden', 'unpublished']
+  // takedown). Re-holding an already-pending/active recipe is fine. This check
+  // covers a recipe already down when the edit began. holdRecipeForReview
+  // re-checks at write time, for a takedown that lands during the moderation
+  // calls above.
   const shouldHold = verdict.severity === 'medium' && !TAKEDOWN_STATUSES.includes(recipe.status)
 
   const updated = await db.collection('recipes').findOneAndUpdate(

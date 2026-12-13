@@ -105,7 +105,7 @@ describe('holdRecipeForReview — report-gated hold', () => {
   const fakeDb = (overrides = {}) => {
     const calls = { reports: [], recipes: [], auditLog: [] }
     const coll = (name) => ({
-      updateOne: overrides[name]?.updateOne || (async (...args) => { calls[name].push(args); return { acknowledged: true } }),
+      updateOne: overrides[name]?.updateOne || (async (...args) => { calls[name].push(args); return { acknowledged: true, matchedCount: 1 } }),
       insertOne: overrides[name]?.insertOne || (async (...args) => { calls[name].push(args); return { acknowledged: true } }),
     })
     return { db: { collection: coll }, calls }
@@ -152,6 +152,32 @@ describe('holdRecipeForReview — report-gated hold', () => {
     expect(held).toBe(false)
     // Crucial invariant: a recipe is never hidden without a queue entry to clear it.
     expect(calls.recipes).toHaveLength(0)
+  })
+
+  // CR-11: the edit route decides to hold from the recipe it read at the start of
+  // the request, then waits seconds on the moderation calls. An admin takedown
+  // that lands in that window must survive the hold, so the hold write itself has
+  // to skip taken-down recipes. Real DB, so the filter is what's tested.
+  describe.each(['hidden', 'unpublished'])('when an admin set status %s before the hold write', (takedown) => {
+    const { ObjectId } = require('mongodb')
+    const { getDB } = require('../db')
+
+    afterEach(async () => {
+      const db = getDB()
+      await Promise.all(['recipes', 'reports', 'auditLog'].map((c) => db.collection(c).deleteMany({})))
+    })
+
+    it('keeps the takedown, returns false, and records no autohold', async () => {
+      const db = getDB()
+      const _id = new ObjectId()
+      await db.collection('recipes').insertOne({ _id, title: 'T', status: takedown })
+
+      const held = await holdRecipeForReview(db, { recipeId: String(_id), title: 'T', verdict: VERDICT })
+
+      expect(held).toBe(false)
+      expect((await db.collection('recipes').findOne({ _id })).status).toBe(takedown)
+      expect(await db.collection('auditLog').countDocuments({ action: 'recipe.autohold' })).toBe(0)
+    })
   })
 })
 
