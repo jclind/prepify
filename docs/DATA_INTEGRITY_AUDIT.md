@@ -101,9 +101,9 @@ delete-recipe path and the delete-account cascade). Alternatively a periodic swe
 `ratings` whose `recipeId` has no matching `recipes` doc. Add a regression test asserting no
 orphans remain after a recipe delete.
 
-**Done (PR: cascade):** the account path now runs the same per-recipe teardown as
-`DELETE /deleteRecipe` (see D6) — `ratings.deleteMany({ recipeId })` for each of the departing
-user's recipes — so other users' reviews of those recipes no longer survive. Regression test:
+**Done (PR: cascade):** the account path now runs the same teardown helper as
+`DELETE /deleteRecipe` (see D6), which deletes the ratings of every recipe the departing user
+owned, so other users' reviews of those recipes no longer survive. Regression test:
 `auth.test.js` cascade → "removes other users' ratings of the departing user's recipes".
 
 **Touches:** `server/routes/recipes.js` (deleteRecipe), `server/routes/auth.js` (deleteAccount
@@ -236,6 +236,20 @@ still be a valid open queue item after the reporter leaves; the email helpers al
 `reporterUid`, so an anonymized report just skips reporter notification. Regression tests:
 `auth.test.js` cascade → dangling saved/made refs pulled, reporter anonymized, surrounding data
 intact.
+
+**Correction (4f, Dec 2026):** the "single implementation" claim above stopped being true when the
+cascade was batched: `auth.js` inlined its own `deleteMany`/`$pull` copy and only
+`DELETE /deleteRecipe` called the helper (DV-22). Both also ran their `$pull` with an empty filter,
+so every recipe or account delete walked every `userRecipeData` document (AC-7), and they pulled
+only the string id while `addRecipe` pushed `userRecipes` entries as ObjectIds (CR-23). Now
+`teardownRecipeDocs(db, recipes, session)` takes one recipe or a list and is called by both paths,
+in three writes however many recipes there are. Its `ratings` and `userRecipeData` filters name the
+recipe ids, so only documents that reference them are written, and each hex id is matched as both
+a string and an ObjectId. `addRecipe` now stores the string id. Older ObjectId entries aren't
+migrated; the teardown still removes them. The cascade reads the user's recipes inside the
+transaction, so the teardown covers exactly what the old `recipes.deleteMany({ userId })` did.
+Tests: `server/__tests__/teardownRecipe.test.js` re-runs each captured filter and checks an
+unrelated user's document never matches.
 
 **Touches:** `server/routes/recipes.js` (now delegates to the shared helper);
 `server/util/teardownRecipe.js` (new); `server/routes/auth.js` (deleteAccount).
