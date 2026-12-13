@@ -385,8 +385,11 @@ function moderationAlertAddress() {
 // env-overridable (0 disables throttling).
 let _lastAdultAlertAt = 0
 function adultAlertThrottleMs() {
-  const v = Number(process.env.MODERATION_ALERT_THROTTLE_MS)
-  return Number.isFinite(v) && v >= 0 ? v : 30 * 60 * 1000
+  // An empty value (as .env.example leaves it) means unset. Number('') is 0,
+  // which would turn the throttle off.
+  const raw = process.env.MODERATION_ALERT_THROTTLE_MS
+  const v = Number(raw)
+  return raw && Number.isFinite(v) && v >= 0 ? v : 30 * 60 * 1000
 }
 
 // Adult-content image flagged → email the moderation/admin address, throttled and
