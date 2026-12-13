@@ -2978,3 +2978,13 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2026-12-12** — Released 1.2.15 through [#435](https://github.com/jclind/prepify/pull/435) (`989eda8`): #433 (a
   Google sign-up's name and photo go public only when the user keeps them; blank display names allowed) and the
   bump (#434). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.15.
+- **2026-12-12** — Merged [#436](https://github.com/jclind/prepify/pull/436), from Jesse's 1.2.15 smoke test: an
+  account with both Google and a password linked was asked for the password to delete itself (and to change its
+  email or password) even when signed in through Google, so a user who never knew that password couldn't delete
+  the account. The reauth method now follows the ID token's `sign_in_provider` (`src/util/reauthMethod.ts`): a
+  Google session confirms through the Google popup, a password session still enters the password. Codex round 1
+  found the email change opening the popup after a network wait (popup could be blocked), round 2 found a rejected
+  Google sign-in landing on the hidden password field; both fixed in the PR. Live check on dev: password path 9/9,
+  Google path 12/12 with the sign-in provider stubbed (a real Google sign-in can't run headless).
+- **2026-12-12** — Released 1.2.16 through [#438](https://github.com/jclind/prepify/pull/438) (`3bc2511`): #436 and
+  the bump (#437). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.16.
