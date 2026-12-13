@@ -265,7 +265,9 @@ export interface NutritionDataType {
   cautions: string[]
   totalNutrients: Record<string, NutrientInfo>
   totalDaily: Record<string, NutrientInfo>
-  ingredients: unknown[] // TODO: Edamam parsed-ingredient shape — not accessed directly in this codebase
+  // Edamam's per-ingredient breakdown. Nothing reads it, so the server stops
+  // storing it (util/recipeSchema); only older documents still have it.
+  ingredients?: unknown[]
   totalNutrientsKCal: Record<string, NutrientInfo>
 }
 

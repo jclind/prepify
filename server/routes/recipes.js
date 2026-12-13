@@ -13,7 +13,8 @@ const { fuzzyRankTitles, toTextSearch } = require('../util/recipeTitleMatch')
 const { recordAudit } = require('../util/auditLog')
 const { resolveAuthorIdentities, withTimeout, IDENTITY_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
-const { validateRequiredRecipeFields, validateIngredientRows, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
+const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
+const { validateRecipeShape } = require('../util/recipeSchema')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
 const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
@@ -595,9 +596,11 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   if (requiredError) {
     return res.status(400).json({ error: requiredError })
   }
-  const rowError = validateIngredientRows(body)
-  if (rowError) {
-    return res.status(400).json({ error: rowError })
+  // Nested rows, tags, and nutritionData; runs before the servingPrice
+  // recompute walks the ingredient rows.
+  const shapeError = validateRecipeShape(body)
+  if (shapeError) {
+    return res.status(400).json({ error: shapeError })
   }
   // Trim the title before bounds + persistence so surrounding whitespace is never
   // stored (matches the client's submit-time trim) and the length cap sees the
@@ -722,9 +725,11 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   if (requiredError) {
     return res.status(400).json({ error: requiredError })
   }
-  const rowError = validateIngredientRows(body)
-  if (rowError) {
-    return res.status(400).json({ error: rowError })
+  // Nested rows, tags, and nutritionData; runs before the servingPrice
+  // recompute walks the ingredient rows.
+  const shapeError = validateRecipeShape(body)
+  if (shapeError) {
+    return res.status(400).json({ error: shapeError })
   }
   // Trim the title before bounds + persistence (see addRecipe) so an edit can't
   // reintroduce surrounding whitespace the create path already strips.

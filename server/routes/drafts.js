@@ -5,6 +5,7 @@ const { getDB } = require('../db')
 const { verifyToken, requireActive } = require('../middleware/auth')
 const { draftWriteLimiter } = require('../middleware/writeLimiter')
 const { validateRecipeBounds } = require('../util/recipeLimits')
+const { validateRecipeShape } = require('../util/recipeSchema')
 const { RECIPE_CONTENT_FIELDS, pickFields } = require('../util/recipeFields')
 
 const router = Router()
@@ -17,8 +18,10 @@ const MAX_DRAFTS_PER_USER = 25
 // A draft is an in-progress recipe owned by a single user. Unlike a published
 // recipe it is intentionally incomplete: every content field is optional, so
 // only the bounds (max lengths/counts) are validated, never required-field
-// presence. The recipe image is *not* part of a draft — it's re-picked when the
-// user resumes (publishing still requires an image). See src/api/drafts.ts.
+// presence. Whatever is present must still have the published recipe's nested
+// shape, tag values, and caps (util/recipeSchema). The recipe image is *not*
+// part of a draft — it's re-picked when the user resumes (publishing still
+// requires one). See src/api/drafts.ts.
 //
 // Writes are whitelisted to RECIPE_CONTENT_FIELDS (shared with the recipe-edit
 // route via util/recipeFields) so the client can't stash arbitrary keys or
@@ -28,7 +31,7 @@ const MAX_DRAFTS_PER_USER = 25
 // so the client can switch to update-on-autosave from then on.
 router.post('/', verifyToken, requireActive, draftWriteLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
-  const boundsError = validateRecipeBounds(req.body)
+  const boundsError = validateRecipeShape(req.body, RECIPE_CONTENT_FIELDS) || validateRecipeBounds(req.body)
   if (boundsError) {
     return res.status(400).json({ error: boundsError })
   }
@@ -155,7 +158,7 @@ router.put('/:id', verifyToken, requireActive, asyncHandler(async (req, res) => 
   if (draft.userId !== req.uid) {
     return res.status(403).json({ error: 'Forbidden' })
   }
-  const boundsError = validateRecipeBounds(req.body)
+  const boundsError = validateRecipeShape(req.body, RECIPE_CONTENT_FIELDS) || validateRecipeBounds(req.body)
   if (boundsError) {
     return res.status(400).json({ error: boundsError })
   }
