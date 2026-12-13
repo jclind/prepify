@@ -389,8 +389,9 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 ### POST /api/newReview
 - **Handler:** `server/routes/reviews.js:97`
 - **Middleware:** `verifyToken` → `requireActive` → `reviewWriteLimiter`
-- **Request:** body `{recipeId: string, reviewText: string}` (both required; `reviewText` may be empty string but must be a string).
+- **Request:** body `{recipeId: string, reviewText: string}` (both required; `reviewText` must be a string with at least one non-whitespace character).
   - `400 {error:'recipeId and reviewText are required'}`
+  - `400 {error:'Review text cannot be empty'}`: empty or whitespace-only `reviewText` (CR-22). A rating alone goes through /addRating.
   - `400 {error:'Review cannot exceed 2000 characters'}` — `DESCRIPTION_MAX_LENGTH` = 2000 (server/util/recipeLimits.js:7)
   - `422 {error: <friendly message>, code:'CONTENT_BLOCKED'}` — `moderateText(reviewText, 'review')` verdict not clean; both high and medium confidence block inline via `respondBlocked` (server/util/automod.js:99), which also fires a best-effort `content.blocked` audit row
   - `400 {error:'Username not found for this user'}` — no `usernames` doc
@@ -411,8 +412,9 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 ### POST /api/editReview
 - **Handler:** `server/routes/reviews.js:162`
 - **Middleware:** `verifyToken` → `requireActive` → `reviewWriteLimiter`
-- **Request:** JSON body `{recipeId: string, text: string}` (both required; empty `text` allowed — only `null`/non-string rejected). The pre-§D query form (`?recipeId=&text=`) is still accepted as a **backward-compat fallback**; the body wins when both are present. The query form corrupts text containing `&`/`#`/`%`/`+` and is slated for removal one release after the frontend switches to the body (PR-B).
+- **Request:** JSON body `{recipeId: string, text: string}` (both required; `text` must have at least one non-whitespace character). To remove the text, call /deleteReview. The pre-§D query form (`?recipeId=&text=`) is still accepted as a **backward-compat fallback**; the body wins when both are present. The query form corrupts text containing `&`/`#`/`%`/`+` and is slated for removal one release after the frontend switches to the body (PR-B).
   - `400 {error:'recipeId and text are required'}`
+  - `400 {error:'Review text cannot be empty'}`: empty or whitespace-only `text` (CR-22)
   - `400 {error:'Review cannot exceed 2000 characters'}`
   - `422 {error, code:'CONTENT_BLOCKED'}` — same `moderateText` gate as /newReview
   - `404 {error:'Review not found'}` — update matched 0 docs (non-author can never match, since the filter is `{userId: req.uid, recipeId}`, so a miss is purely "no such doc" — not-found, not a permissions failure; normalized from `403` alongside the delete routes below, house convention per `drafts.js`)
@@ -426,7 +428,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Request:** query `recipeId` (string, required). `400 {error:'recipeId is required'}`; `404 {error:'Review not found'}` if the user has no doc for this recipe (normalized from `403` — see the DRIFT note below, now resolved).
 - **Response:** `200 {deleted: true}`. Plus `401`.
 - **Client:** `src/api/recipes.ts:540` → `RecipeAPI.deleteReview(recipeId)` — used by `src/pages/SingleRecipe/DataSections/RatingsAndReviews/Reviews/RecipeReview.tsx:68`.
-- **Notes:** Removes the written review but KEEPS any star rating: if the doc has a numeric rating (`hasNumericRating`, handles legacy string ratings), only `reviewText`/`reviewLastUpdated` are blanked; otherwise the whole doc is deleted so no text-less/rating-less orphan remains. No aggregate recompute (the kept rating still counts; an orphan never counted).
+- **Notes:** Removes the written review but KEEPS any star rating. One `updateOne` blanks `reviewText`/`reviewLastUpdated`, then a conditional `deleteOne` removes the doc only if, at write time, it has no rating (`null`/`''`/absent), no review text, and isn't taken down (`moderationHidden: true`). A rating that lands between the two writes keeps the doc (CR-19). A taken-down doc is never deleted: it stays as an empty hidden doc, so a later /newReview or /addRating lands on it and stays hidden until an admin restores it (AC-9). The author's UI is unchanged, since an empty doc shows the review composer. No aggregate recompute (a deleted doc had no rating).
 
 ### DELETE /api/removeRating
 - **Handler:** `server/routes/reviews.js:233`
@@ -434,7 +436,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Request:** query `recipeId` (string, required). `400 {error:'recipeId is required'}`; `404 {error:'Rating not found'}` if no doc.
 - **Response:** `200 {removed: true}`. Plus `401`.
 - **Client:** `src/api/recipes.ts:545` → `RecipeAPI.removeRating(recipeId)` — used by `src/pages/SingleRecipe/DataSections/RatingsAndReviews/Ratings/Ratings.tsx:57`.
-- **Notes:** Mirror of /deleteReview: removes JUST the star, keeping a non-empty written review (`rating: null, ratingLastUpdated: ''`); deletes the doc entirely if there's no review text. Always recomputes the recipe aggregate so the removed star stops counting. The missing-doc status now matches /deleteReview and /editReview (404 on all three — see the DRIFT note below, now resolved).
+- **Notes:** Mirror of /deleteReview: one `updateOne` sets `rating: null, ratingLastUpdated: ''`, then the same conditional `deleteOne` removes the doc only if it has no review text at write time and isn't taken down (CR-19, AC-9). Always recomputes the recipe aggregate so the removed star stops counting. The missing-doc status now matches /deleteReview and /editReview (404 on all three — see the DRIFT note below, now resolved).
 
 ### GET /api/getReviews
 - **Handler:** `server/routes/reviews.js:270`
