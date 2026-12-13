@@ -3000,3 +3000,21 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   indexes now end in `_id: -1`, and the old two-key ones stay on existing databases as unused prefixes). Full server
   suite on the merged `development`: 1,149 of 1,149. Noticed, not fixed: the reports, bug-reports, and audit-log
   admin lists also page on `createdAt` alone; a review report isn't checked against a real review.
+- **2026-12-12** — Phase 4, second and third groups, merged into `development` (tests failing on `development`
+  first, green CI, Codex at xhigh): [#445](https://github.com/jclind/prepify/pull/445) 4i (CR-20, collection
+  filing that races a save or unsave finishes the filing or returns `409 SAVE_CONFLICT`, never a fake 200),
+  [#446](https://github.com/jclind/prepify/pull/446) 4e (AC-9, CR-19, CR-22: review and rating deletes clear one
+  field and delete the doc only if it is empty and not taken down at write time; a taken-down doc survives so a
+  repost stays hidden; blank review text is a 400; Codex round 1 caught that restoring an emptied takedown showed
+  a blank review, fixed by deleting it on restore), [#447](https://github.com/jclind/prepify/pull/447) 4k (AC-14,
+  one bug-report alert email per 15 minutes across processes through an `alertThrottle` doc,
+  `BUG_REPORT_ALERT_THROTTLE_MS`, fail closed; Codex caught that 0 didn't fully turn it off),
+  [#448](https://github.com/jclind/prepify/pull/448) 4l (AC-17, invisible format characters stripped before the
+  blocklist, and handles and display names rejoin split fragments against exact stems; Codex caught that
+  stripping could join two words and lose a prose match, so text is now scanned both ways), and
+  [#449](https://github.com/jclind/prepify/pull/449) 4o (CR-16, CR-32: bulk selections clear on page change; the
+  report queue pages past 50; the queue sort ends in `_id` and both queue indexes now do too). #444 4h (CR-10,
+  rating aggregate revision check) is open: Codex found a lost write when the newer recompute dies, and the retry
+  fix is past the review size budget, so it waits on Jesse. Noticed, not fixed: the adult-content canary's
+  `adultAlertThrottleMs()` reads `MODERATION_ALERT_THROTTLE_MS=` (empty, as `.env.example` leaves it) as 0, which
+  turns that throttle off; some real surnames are refused by the identity substring match (parked for Jesse).
