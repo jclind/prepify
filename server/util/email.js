@@ -351,14 +351,19 @@ async function notifyBugReportFiled(db, { category, description, url, reporterLa
   if (!emailEnabled()) return
   const to = adminNotifyAddress()
   if (!to) return
-  let count
-  try {
-    count = await claimAlertSend(db, 'bugReportFiled', bugReportAlertThrottleMs())
-  } catch (err) {
-    console.error('Bug-report alert throttle failed, skipping the email:', err.message)
-    return
+  const windowMs = bugReportAlertThrottleMs()
+  // A zero window is the off switch: one email per report, no shared claim
+  // (racing claims could still hold one back).
+  let count = 1
+  if (windowMs > 0) {
+    try {
+      count = await claimAlertSend(db, 'bugReportFiled', windowMs)
+    } catch (err) {
+      console.error('Bug-report alert throttle failed, skipping the email:', err.message)
+      return
+    }
+    if (count == null) return
   }
-  if (count == null) return
   await deliver(
     () => to,
     () => templates.bugReportFiled({ category, description, url, reporterLabel, count })

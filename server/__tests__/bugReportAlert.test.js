@@ -104,6 +104,15 @@ describe('bug-report alert throttle', () => {
     expect(mockSend).toHaveBeenCalledTimes(2)
   })
 
+  it('a zero window skips the shared claim, so racing reports all send', async () => {
+    process.env.BUG_REPORT_ALERT_THROTTLE_MS = '0'
+    const { notifyBugReportFiled } = require('../util/email')
+    const body = { category: 'bug', description: 'x', url: '', reporterLabel: 'anonymous' }
+    await Promise.all([1, 2, 3].map(() => notifyBugReportFiled(getDB(), body)))
+    expect(mockSend).toHaveBeenCalledTimes(3)
+    expect(await getDB().collection('alertThrottle').countDocuments()).toBe(0)
+  })
+
   it('skips the email when the throttle claim fails', async () => {
     const { notifyBugReportFiled } = require('../util/email')
     const brokenDb = { collection: () => ({ updateOne: () => Promise.reject(new Error('db down')) }) }
