@@ -20,6 +20,7 @@ afterEach(async () => {
     db.collection('ratings').deleteMany({}),
     db.collection('reports').deleteMany({}),
     db.collection('auditLog').deleteMany({}),
+    db.collection('bugReports').deleteMany({}),
   ])
   admin.__deleteUser.mockClear()
 })
@@ -852,6 +853,52 @@ describe('GET /exportMyData', () => {
   })
 })
 
+describe('GET /exportMyData: ratings stamps, collections, made list', () => {
+  it("strips the admin moderation stamps from the user's ratings but keeps the hidden flag (CR-17)", async () => {
+    await seedUser(TEST_UID, 'exporter')
+    await getDB().collection('ratings').insertOne({
+      userId: TEST_UID,
+      username: 'exporter',
+      recipeId: 'r1',
+      rating: 2,
+      reviewText: 'taken down',
+      moderationHidden: true,
+      moderatedBy: 'admin-uid-1',
+      moderatedAt: new Date('2026-01-01'),
+    })
+
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+
+    const [rating] = res.body.ratings
+    expect(rating.reviewText).toBe('taken down')
+    expect(rating.moderationHidden).toBe(true)
+    expect(rating).not.toHaveProperty('moderatedBy')
+    expect(rating).not.toHaveProperty('moderatedAt')
+  })
+
+  it('includes the collection definitions and the made list (CR-36)', async () => {
+    await seedUser(TEST_UID, 'exporter')
+    const collection = { id: 'c1', name: 'Weeknight', createdAt: '100' }
+    await getDB().collection('userRecipeData').insertOne({
+      _id: TEST_UID,
+      savedRecipes: [{ recipeId: 'r1', collectionIds: ['c1'] }],
+      madeRecipes: [{ recipeId: 'r2' }],
+      collections: [collection],
+    })
+
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+
+    expect(res.body.collections).toEqual([collection])
+    expect(res.body.madeRecipes).toEqual([{ recipeId: 'r2' }])
+  })
+
+  it('exports empty collections and made lists for a user with no data', async () => {
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+    expect(res.body.collections).toEqual([])
+    expect(res.body.madeRecipes).toEqual([])
+  })
+})
+
 // ─── POST /deleteAccount ─────────────────────────────────────────────────────
 
 describe('POST /deleteAccount', () => {
@@ -1050,6 +1097,25 @@ describe('POST /deleteAccount', () => {
       const report = await db.collection('reports').findOne({ recipeId: 'kept' })
       expect(report).not.toBeNull()
       expect(report.reporterUid).toBeNull()
+    })
+
+    it('clears the departing user\'s identity from their bug reports, keeping the reports (CR-35)', async () => {
+      await seedCascade()
+      const db = getDB()
+      await db.collection('bugReports').insertMany([
+        { reporterUid: TEST_UID, reporterEmail: 'goner@example.com', description: 'mine', status: 'open' },
+        { reporterUid: KEEPER_UID, reporterEmail: 'keeper@example.com', description: 'theirs', status: 'open' },
+      ])
+
+      await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+      const mine = await db.collection('bugReports').findOne({ description: 'mine' })
+      expect(mine).not.toBeNull()
+      expect(mine.reporterUid).toBeNull()
+      expect(mine.reporterEmail).toBeNull()
+      const theirs = await db.collection('bugReports').findOne({ description: 'theirs' })
+      expect(theirs.reporterUid).toBe(KEEPER_UID)
+      expect(theirs.reporterEmail).toBe('keeper@example.com')
     })
 
     it('leaves another user\'s own recipe and review intact', async () => {

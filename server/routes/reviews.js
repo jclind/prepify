@@ -3,7 +3,7 @@ const { asyncHandler } = require('../util/asyncHandler')
 const { getDB } = require('../db')
 const { verifyToken, optionalAuth, requireAdmin, requireActive } = require('../middleware/auth')
 const { reviewWriteLimiter } = require('../middleware/writeLimiter')
-const { REVIEW_VISIBLE, RECIPE_VISIBLE } = require('../util/moderation')
+const { REVIEW_VISIBLE, RECIPE_VISIBLE, reviewInternalStampsExclusion } = require('../util/moderation')
 const { DESCRIPTION_MAX_LENGTH } = require('../util/recipeLimits')
 const { recordAudit } = require('../util/auditLog')
 const { resolveAuthorIdentities } = require('../util/authorIdentity')
@@ -191,7 +191,9 @@ router.post('/newReview', verifyToken, requireActive, reviewWriteLimiter, asyncH
     }
   )
 
-  const updated = await db.collection('ratings').findOne({ userId, recipeId })
+  const updated = await db
+    .collection('ratings')
+    .findOne({ userId, recipeId }, { projection: reviewInternalStampsExclusion })
   res.json(updated)
 }))
 
@@ -204,7 +206,9 @@ router.get('/checkIfReviewed', verifyToken, asyncHandler(async (req, res) => {
   }
 
   // Keyed by the stable uid (D1) — no username round-trip needed.
-  const doc = await db.collection('ratings').findOne({ userId: req.uid, recipeId })
+  const doc = await db
+    .collection('ratings')
+    .findOne({ userId: req.uid, recipeId }, { projection: reviewInternalStampsExclusion })
   if (doc) {
     res.json({ reviewed: true, ...doc })
   } else {

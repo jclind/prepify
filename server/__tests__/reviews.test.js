@@ -726,6 +726,53 @@ describe('POST /newReview', () => {
   })
 })
 
+// CR-17 / AC-16: a taken-down review keeps its doc, so a repost lands on it.
+// The author sees the hidden flag but never the moderating admin's uid.
+describe('own-review responses drop the admin moderation stamps', () => {
+  const seedModerated = () =>
+    seedRating({
+      userId: TEST_UID,
+      username: TEST_USERNAME,
+      recipeId: RECIPE_ID,
+      rating: null,
+      ratingLastUpdated: '',
+      reviewText: 'Old text',
+      reviewCreatedAt: 1000,
+      reviewLastUpdated: 1000,
+      moderationHidden: true,
+      moderatedBy: 'admin-uid-1',
+      moderatedAt: new Date('2026-01-01'),
+    })
+
+  it('POST /newReview', async () => {
+    await seedModerated()
+    const res = await request(app)
+      .post('/api/newReview')
+      .set(AUTH_HEADER)
+      .send({ recipeId: RECIPE_ID, reviewText: 'Reposted text' })
+
+    expect(res.status).toBe(200)
+    expect(res.body.reviewText).toBe('Reposted text')
+    expect(res.body.moderationHidden).toBe(true)
+    expect(res.body).not.toHaveProperty('moderatedBy')
+    expect(res.body).not.toHaveProperty('moderatedAt')
+  })
+
+  it('GET /checkIfReviewed', async () => {
+    await seedModerated()
+    const res = await request(app)
+      .get(`/api/checkIfReviewed?recipeId=${RECIPE_ID}`)
+      .set(AUTH_HEADER)
+
+    expect(res.status).toBe(200)
+    expect(res.body.reviewed).toBe(true)
+    expect(res.body.reviewText).toBe('Old text')
+    expect(res.body.moderationHidden).toBe(true)
+    expect(res.body).not.toHaveProperty('moderatedBy')
+    expect(res.body).not.toHaveProperty('moderatedAt')
+  })
+})
+
 // ─── GET /checkIfReviewed ─────────────────────────────────────────────────────
 
 describe('GET /checkIfReviewed', () => {
