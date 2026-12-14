@@ -496,6 +496,25 @@ async function recomputeWithRetry(db, recipeId) {
   throw lastErr
 }
 
+// CR-12: take a deleted user's saves and made marks back off the recipes'
+// numTimesSaved and numTimesMade, floored at 0. List entries hold the id as a
+// string or an ObjectId, so each id is matched in both forms. Recipes in
+// skipIds (the user's own, deleted in the same transaction) are left out.
+async function removeListCounts(db, userData, skipIds, session) {
+  const lists = { numTimesSaved: 'savedRecipes', numTimesMade: 'madeRecipes' }
+  for (const [field, list] of Object.entries(lists)) {
+    const entries = Array.isArray(userData?.[list]) ? userData[list] : []
+    const ids = [...new Set(entries.filter((e) => e && e.recipeId != null).map((e) => String(e.recipeId)))]
+      .filter((id) => !skipIds.has(id))
+    if (ids.length === 0) continue
+    await db.collection('recipes').updateMany(
+      recipeIdInQuery(ids),
+      [{ $set: { [field]: { $max: [{ $subtract: [`$${field}`, 1] }, 0] } } }],
+      { session }
+    )
+  }
+}
+
 // POST /deleteAccount
 // Permanently deletes the authenticated user and all of their data. Removes the
 // Mongo records first (across every collection that keys on the user) and the
@@ -532,6 +551,14 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
   try {
     await session.withTransaction(async () => {
       ownRecipes = await db.collection('recipes').find({ userId: uid }, { session }).toArray()
+      // Read the lists before the teardown pulls the user's own recipes out of
+      // them. A save in flight during the delete can still add one count back;
+      // scripts/reconcileSaveMadeCounts.js cleans that up (accepted race).
+      const userData = await db
+        .collection('userRecipeData')
+        .findOne({ _id: uid }, { projection: { savedRecipes: 1, madeRecipes: 1 }, session })
+      const ownIds = new Set(ownRecipes.map((r) => String(r._id)))
+      await removeListCounts(db, userData, ownIds, session)
       await teardownRecipeDocs(db, ownRecipes, session)
       // The user's own reviews of OTHER people's recipes (their reviews of their
       // own recipes were already removed by the teardown above).
