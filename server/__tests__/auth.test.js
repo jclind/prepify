@@ -1164,3 +1164,57 @@ describe('POST /deleteAccount', () => {
     })
   })
 })
+
+// ─── POST /deleteAccount — recent sign-in (AC-15) ────────────────────────────
+// The route needs a token from a sign-in within the last few minutes, checked
+// for revocation, so a stolen or old token can't delete the account.
+
+describe('POST /deleteAccount requires a recent sign-in', () => {
+  const nowSec = () => Math.floor(Date.now() / 1000)
+
+  afterEach(() => {
+    admin.__resetClaims()
+    admin.__resetRevoked()
+  })
+
+  it('refuses a token from a sign-in more than five minutes ago and deletes nothing', async () => {
+    await seedUser(TEST_UID, 'goner')
+    admin.__setClaims({ auth_time: nowSec() - 10 * 60 })
+
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+    expect(res.status).toBe(401)
+    expect(res.body.code).toBe('REAUTH_REQUIRED')
+    expect(admin.__deleteUser).not.toHaveBeenCalled()
+    expect(await getDB().collection('usernames').findOne({ _id: TEST_UID })).not.toBeNull()
+  })
+
+  it('refuses a token with no auth_time', async () => {
+    admin.__setClaims({ auth_time: undefined })
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+    expect(res.status).toBe(401)
+    expect(res.body.code).toBe('REAUTH_REQUIRED')
+    expect(admin.__deleteUser).not.toHaveBeenCalled()
+  })
+
+  it('accepts a token from a sign-in a minute ago', async () => {
+    await seedUser(TEST_UID, 'goner')
+    admin.__setClaims({ auth_time: nowSec() - 60 })
+
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+    expect(res.status).toBe(200)
+    expect(admin.__deleteUser).toHaveBeenCalledWith(TEST_UID)
+  })
+
+  it('refuses a revoked token and deletes nothing', async () => {
+    await seedUser(TEST_UID, 'goner')
+    await admin.__revokeRefreshTokens(TEST_UID)
+
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+    expect(res.status).toBe(401)
+    expect(admin.__deleteUser).not.toHaveBeenCalled()
+    expect(await getDB().collection('usernames').findOne({ _id: TEST_UID })).not.toBeNull()
+  })
+})

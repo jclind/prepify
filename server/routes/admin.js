@@ -1,6 +1,7 @@
 const { Router } = require('express')
 const { asyncHandler } = require('../util/asyncHandler')
 const { getAuth } = require('firebase-admin/auth')
+const Sentry = require('@sentry/node')
 const { getDB } = require('../db')
 const { verifyToken, requireAdmin } = require('../middleware/auth')
 const { USER_STATUSES } = require('../util/userStatus')
@@ -307,6 +308,18 @@ router.patch('/admin/users/:uid/status', verifyToken, requireAdmin, asyncHandler
     },
     { upsert: true }
   )
+
+  // A ban also ends the user's signed-in sessions. Their current ID token
+  // still works until it expires (within an hour), but it can't be refreshed.
+  // The ban is already saved, so a failure here is reported, not returned.
+  if (status === 'banned') {
+    try {
+      await getAuth().revokeRefreshTokens(uid)
+    } catch (err) {
+      Sentry.captureException(err, { tags: { area: 'admin.ban.revoke' }, extra: { uid } })
+      console.error('ban: revokeRefreshTokens failed for', uid, err.message)
+    }
+  }
 
   const targetUsernameDoc = await db.collection('usernames').findOne({ _id: uid })
   const auditAction =

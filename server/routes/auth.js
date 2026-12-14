@@ -4,7 +4,7 @@ const Sentry = require('@sentry/node')
 const { asyncHandler } = require('../util/asyncHandler')
 const router = express.Router()
 const { getDB, getClient } = require('../db')
-const { verifyToken, requireActive } = require('../middleware/auth')
+const { verifyToken, requireActive, requireRecentSignIn } = require('../middleware/auth')
 const { profileWriteLimiter } = require('../middleware/writeLimiter')
 const { recordAudit } = require('../util/auditLog')
 const {
@@ -524,7 +524,8 @@ async function removeListCounts(db, userData, skipIds, session) {
 // Intentionally NOT behind requireActive (unlike updateProfile/updatePrivacy): a
 // suspended or banned user must still be able to delete their account and export
 // their data — those are the two writes a moderated user is always allowed.
-router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
+// requireRecentSignIn refuses a token from a sign-in more than five minutes old.
+router.post('/deleteAccount', verifyToken, requireRecentSignIn, asyncHandler(async (req, res) => {
   const uid = req.uid
   const db = getDB()
 
