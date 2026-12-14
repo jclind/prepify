@@ -3018,3 +3018,25 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   fix is past the review size budget, so it waits on Jesse. Noticed, not fixed: the adult-content canary's
   `adultAlertThrottleMs()` reads `MODERATION_ALERT_THROTTLE_MS=` (empty, as `.env.example` leaves it) as 0, which
   turns that throttle off; some real surnames are refused by the identity substring match (parked for Jesse).
+- **2026-12-14** — Phase 4 finished. Merged into `development` since the last entry (tests failing on
+  `development` first, green CI, Codex at xhigh): [#444](https://github.com/jclind/prepify/pull/444) 4h (CR-10, a
+  rating recompute claims a `ratingRevision` and retries from a fresh read, up to 5 times, when a newer one wins),
+  [#450](https://github.com/jclind/prepify/pull/450) 4d (CR-P5, recipe shape validated server-side, unknown nested
+  keys dropped, image hosts limited; CR-P5 4q was already fixed by D7),
+  [#451](https://github.com/jclind/prepify/pull/451) 4f (recipe and account deletes share `teardownRecipeDocs`),
+  [#452](https://github.com/jclind/prepify/pull/452) (the canary throttle reads an empty env value as unset),
+  [#453](https://github.com/jclind/prepify/pull/453) (a test fixture fix after #450 and #451 met),
+  [#454](https://github.com/jclind/prepify/pull/454) and [#459](https://github.com/jclind/prepify/pull/459)
+  (untrack and ignore a `server/node_modules` symlink that #444 committed by mistake),
+  [#455](https://github.com/jclind/prepify/pull/455) 4g (account delete takes the user's saves and mades off
+  other recipes' counters; `server/scripts/reconcileSaveMadeCounts.js` recomputes them; Codex found a save in
+  flight can leave one count high, documented as a quiet-hours run plus a second pass),
+  [#456](https://github.com/jclind/prepify/pull/456) 4j (export adds collections and made recipes and drops
+  moderator stamps; account delete clears the user's uid and email on bug reports),
+  [#457](https://github.com/jclind/prepify/pull/457) and [#458](https://github.com/jclind/prepify/pull/458) 4p
+  (account delete needs a sign-in from the last 5 minutes, `401 REAUTH_REQUIRED` otherwise; the client refreshes
+  its token after reauth; admin tokens are checked for revocation and a ban revokes refresh tokens). 4p checked
+  live on dev: a stale session is refused and keeps the account, a wrong password is refused, a password reauth
+  deletes. The Google path is covered by unit tests only. Suites on `development` at 51ddfb19: server 1,286 of
+  1,286, frontend 1,058 passed and 2 skipped. Still parked for Jesse: surnames refused by the identity substring
+  match.
