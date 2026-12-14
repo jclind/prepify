@@ -23,7 +23,7 @@ const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhoto } = approvedIdentit
 const recipeRating = require('../util/recipeRating')
 const { recipeIdInQuery } = require('../util/recipeIdQuery')
 const { teardownRecipeDocs } = require('../util/teardownRecipe')
-const { RECIPE_VISIBLE } = require('../util/moderation')
+const { RECIPE_VISIBLE, reviewInternalStampsExclusion } = require('../util/moderation')
 const {
   publicRecipeProjection,
   recipeInternalStampsExclusion,
@@ -399,7 +399,8 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
   // Firebase uids. An exclusion projection (drop only those 6 keys) rather than
   // the public card whitelist: this is the author's own content, so keep
   // everything else. (Saved recipes below go through publicRecipeProjection —
-  // those are OTHER users' recipes, read as a non-owner would.)
+  // those are OTHER users' recipes, read as a non-owner would.) The user's
+  // ratings drop the review moderation stamps the same way (CR-17).
   const [profile, userRecipeData, recipes, drafts, ratings] = await Promise.all([
     db.collection('userProfiles').findOne({ _id: uid }),
     db.collection('userRecipeData').findOne({ _id: uid }),
@@ -411,7 +412,10 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
       .collection('recipeDrafts')
       .find({ userId: uid }, { projection: recipeInternalStampsExclusion })
       .toArray(),
-    db.collection('ratings').find({ userId: uid }).toArray(),
+    db
+      .collection('ratings')
+      .find({ userId: uid }, { projection: reviewInternalStampsExclusion })
+      .toArray(),
   ])
 
   // Hydrate the saved-recipe references into the actual recipe bodies so the
@@ -458,6 +462,9 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
         }
       : null,
     savedRecipes,
+    // Collection definitions, so the collectionIds on saved entries resolve (CR-36).
+    collections: userRecipeData?.collections ?? [],
+    madeRecipes: userRecipeData?.madeRecipes ?? [],
     recipes,
     drafts,
     ratings,
@@ -567,6 +574,15 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
       await db
         .collection('reports')
         .updateMany({ reporterUid: uid }, { $set: { reporterUid: null } }, { session })
+      // CR-35: bug reports the user filed. Keep the report for the admin queue
+      // but drop the uid and the follow-up email.
+      await db
+        .collection('bugReports')
+        .updateMany(
+          { reporterUid: uid },
+          { $set: { reporterUid: null, reporterEmail: null } },
+          { session }
+        )
     })
   } finally {
     await session.endSession()
