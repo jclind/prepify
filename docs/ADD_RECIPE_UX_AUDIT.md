@@ -42,23 +42,25 @@ _Updated 2026-05-27. All findings below were worked through in branch
 |---|---|
 | HIGH — inconsistent/unstyled feedback channel | ✅ Resolved (`519c9df`) |
 | HIGH — no success confirmation | ✅ Resolved (`519c9df`) |
-| HIGH — warning styled as error | ✅ Resolved (`1967e43`) |
+| HIGH — warning styled as error | ✅ Resolved (`1967e43`); enrichment failures have since moved to red error toasts, see the note in Section 3 |
 | MEDIUM — stale field errors after failed submit | ✅ Resolved (`bd15098`) |
 | MEDIUM — no length/count caps | ✅ Resolved (`90f0938`) |
-| MEDIUM — accessibility gaps | ◑ Core resolved (`2bd186b`); follow-ups remain — see note |
+| MEDIUM — accessibility gaps | ✅ Resolved (core `2bd186b`, follow-ups [#269](https://github.com/jclind/prepify/pull/269)) |
 | MEDIUM — no image validation | ✅ Resolved (`90f0938`) |
 | LOW — wrong placeholder copy | ✅ Resolved (`f027eed`) |
 | LOW — dead `errors.cookTime` UI | ✅ Resolved (`f027eed`) |
 | LOW — redundant cuisine placeholder | ✅ Resolved (`f027eed`) |
 | LOW — no empty-input feedback on Add Ingredient | ✅ Resolved (`f027eed`) |
 
-**Accessibility follow-ups still open:** `aria-describedby` wiring on the heterogeneous
+**Accessibility follow-ups (closed by #269, see the 2026-12-15 note below):** `aria-describedby` wiring on the heterogeneous
 inputs (TimeInput's two fields, the react-select cuisine/meal-type pickers, ImagePicker,
 and the ingredient/instruction list containers), plus associating each visible `<h2>`
 field label via `aria-labelledby`. The announced-error (`role='alert'`) and the
 shared-primitive wiring (RecipeFormInput / RecipeFormTextArea / ServingsInput) are done.
 
 > **[Reconciled 2026-09-23]:** Stale: these follow-ups are described as open. Truth: substantially landed through a shared FormField wrapper that wires aria-labelledby onto section headers and aria-describedby to error alerts (src/pages/AddRecipe/FormField.tsx:44-45), used by TimeInput and the AddRecipe sections; ImagePicker carries aria-describedby (ImagePicker.tsx:122). Any residual gaps are limited to the react-select pickers and the list containers, which I could not confirm either way. Checked: tree, 2026-09-23.
+
+> **[Reconciled 2026-12-15]:** Stale: the open question in the note above. Truth: closed by [#269](https://github.com/jclind/prepify/pull/269) (BACKLOG.md marks both follow-ups `[x]`). Every form row is a `FormField` with `role='group'`, `aria-labelledby` to its `SectionHeader`, and `aria-describedby` to the error alert when the row is in error, which covers the ingredient and instruction list containers (src/pages/AddRecipe/FormField.tsx:41-46). TimeInput takes `invalid`/`describedBy`. The Course picker passes a gated `aria-invalid` plus `aria-errormessage` pair, because react-select has no `aria-describedby` prop (MealTypeSelector.tsx:63-64). Cuisine and Diet have no validation message, so the group label covers them. `RecipeFormInput` no longer exists (#204); the text fields use the shared `FormInput` (src/Components/Form/FormInput.tsx:108-109). Checked: tree at 1.2.17.
 
 ---
 
@@ -91,6 +93,8 @@ behind a Reorder/Done toggle). Group labels supported.
 
 > **[Reconciled 2026-09-23]:** Stale: this walkthrough predates the price UI. Truth: rows now carry price-confidence badges so parser guesses are not rendered as facts, and a real $0 price renders as "free" (parser pinned 2.2.0). Checked: src/pages/AddRecipe/Ingredients/IngredientItem.tsx:38-103 and :347-381; PRs #327, #328, #332 (gh, all merged).
 
+> **[Reconciled 2026-12-15]:** Stale: the parser version and the failure notice. Truth: the parser is now 2.5.0 (package.json:12). A row the parser couldn't price has an "add price" button for an author-typed price (`priceBasis: 'author'`, up to $500), and publishing with unpriced rows first opens `UnpricedIngredientsModal` (#338). On enrichment failure there is no amber warning: a lookup miss or a server error shows only the row's error state and Retry, while a client timeout (12s) or a 429 (per-minute or daily) also shows a red `toast.error` (IngredientsContainer.tsx:73-100, IngredientItem.tsx:301-322). Checked: tree at 1.2.17.
+
 **Instructions.** Same container pattern; numbered steps re-index correctly on removal.
 Labels + reorder supported.
 
@@ -118,6 +122,8 @@ Codify and reuse these in the other flows:
    *Principle: inline CRUD with per-item affordances beats modal round-trips.*
 5. **Consistent input primitive** — `RecipeFormInput` is reused everywhere with
    `onEnter`/`onBlur`/`characterLimit` hooks.
+   _(2026-12-15: `RecipeFormInput` was deleted in #204; the shared primitive is now
+   `src/Components/Form/FormInput.tsx`, with the same hooks.)_
    *Principle: one configurable field component, not bespoke inputs per section.*
 6. **Loading granularity** — a top progress bar for the multi-step submit plus localized
    spinners for per-item async.
@@ -151,6 +157,8 @@ Each is framed as a reusable principle plus the specific instance here.
   change to `/recipes/:id`.
 - **✅ Resolved (`519c9df`):** `toast.success('Recipe published!')` fires before navigating;
   the toast persists across the route change (Toaster is at app root).
+  _(2026-12-15: the copy is now `'Recipe published.'`, and an edit says `'Recipe updated.'`;
+  src/pages/AddRecipe/useRecipeForm.ts:603, :626.)_
 
 #### [HIGH] Warning styled as an error
 - **Where:** `IngredientsInput.tsx:73` uses the red `.error` alert for the enrichment notice.
@@ -159,6 +167,13 @@ Each is framed as a reusable principle plus the specific instance here.
 - **Fix direction:** Add a `.warning` style and use it for soft-fail notices.
 - **✅ Resolved (`1967e43`):** Added the amber `$alert-warning-amber` token family and a
   `.warning` alert rule; the enrichment notice now uses `.warning`.
+- **Since then (2026-12-15):** the inline enrichment notice is gone, and `.warning` is now used
+  only for the empty-input hint (IngredientsInput.tsx:49). An ordinary lookup miss shows the
+  row's error state and Retry, with no toast, and so does a server error. A client timeout
+  (12s) or a 429 shows a red `toast.error` (IngredientsContainer.tsx:73-100,
+  IngredientItem.tsx:301-322), so a non-blocking failure is styled as an error again.
+  Whether those toasts should use a warning or neutral style is an open design question,
+  not a recorded decision.
 
 ### Medium
 
@@ -194,14 +209,17 @@ Each is framed as a reusable principle plus the specific instance here.
   and a real `:disabled` visual state. **Follow-ups open:** `aria-describedby` on the
   heterogeneous inputs (TimeInput, react-select pickers, ImagePicker, list containers) and
   `aria-labelledby` to tie the `<h2>` field labels to their inputs.
+- **✅ Follow-ups resolved ([#269](https://github.com/jclind/prepify/pull/269)):** see the
+  2026-12-15 note under Resolution status. `RecipeFormInput` was later replaced by `FormInput`.
 
 #### [MEDIUM] No image validation
 - **Where:** `ImagePicker.tsx` — `accept="image/*"` only; no size/type/dimension guard
   before upload.
 - **Principle:** Validate file inputs (size, type) before kicking off an upload.
 - **✅ Resolved (`90f0938`):** `ImagePicker` rejects non-image types and >5MB files with a
-  toast before any work, and resets the input on rejection/removal so a corrected file can
-  be re-picked (mirrors the existing `Profile.tsx` pattern).
+  toast before any work (2026-12-15: it now accepts only JPEG, PNG and WebP,
+  `ImagePicker.tsx:8`, with the toast "Please choose a JPEG, PNG, or WebP image."), and
+  resets the input on rejection/removal so a corrected file can be re-picked (mirrors the existing `Profile.tsx` pattern).
 
 ### Low
 
