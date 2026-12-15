@@ -113,7 +113,8 @@ Full lists live in each section's `#### DRIFT` subsection. The load-bearing ones
   secret, such as a direct call to the Railway host, keeps the proxy-derived `req.ip`. With
   `EDGE_PROXY_SECRET` unset this is a no-op, so in production every visitor on the edge path would
   share the edge node's IP and one per-IP bucket (the global limit below and the bug-report
-  `submitLimiter`). `noStore` sets `Cache-Control: private, no-store` on every `/api` response, so no
+  `submitLimiter`). Jesse confirmed on 2026-12-15 that it is set, with matching values, on Railway
+  `prepify-prod` (production) and the Netlify site `prepify`. `noStore` sets `Cache-Control: private, no-store` on every `/api` response, so no
   CDN caches per-user data.
 - **Global rate limit:** per-IP, 1000 requests / 15 min across all of `/api`
   (429, standard `RateLimit-*` headers; skipped when `NODE_ENV=test`).
