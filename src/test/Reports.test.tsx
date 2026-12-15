@@ -206,3 +206,41 @@ describe('Admin Reports review takedown', () => {
     expect(ReportAPI.resolveReport).not.toHaveBeenCalled()
   })
 })
+
+// CR-32: the queue used to fetch one page of 50 with no way to reach the rest.
+describe('Admin Reports paging', () => {
+  it('reaches reports past the first 50 and clears the selection on page change', async () => {
+    const page0 = Array.from({ length: 50 }, (_, i) => openReport(`r${i + 1}`, `rec${i + 1}`))
+    const page1 = Array.from({ length: 10 }, (_, i) => openReport(`r${i + 51}`, `rec${i + 51}`))
+    mockedList.mockImplementation(({ page }: { page?: number }) =>
+      Promise.resolve({ reports: page === 1 ? page1 : page0, totalCount: 60, openCount: 60 })
+    )
+    renderReports()
+    await screen.findByText('Dish r1')
+
+    fireEvent.click(screen.getByText(/select all 50 open/i))
+    expect(await screen.findByText(/50 selected/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(await screen.findByText('Dish r51')).toBeInTheDocument()
+    expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+    expect(screen.getByText(/select all 10 open on this page/i)).toBeInTheDocument()
+  })
+
+  it('keeps a failed later page on screen instead of jumping back to page 1', async () => {
+    const page0 = Array.from({ length: 50 }, (_, i) => openReport(`r${i + 1}`, `rec${i + 1}`))
+    mockedList.mockImplementation(({ page }: { page?: number }) =>
+      page === 1
+        ? Promise.reject(new Error('network'))
+        : Promise.resolve({ reports: page0, totalCount: 60, openCount: 60 })
+    )
+    renderReports()
+    await screen.findByText('Dish r1')
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(await screen.findByText(/failed to load reports/i)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Dish r1')).not.toBeInTheDocument()
+    expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+  })
+})

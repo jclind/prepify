@@ -333,18 +333,18 @@ describe('GET /recipes/facets', () => {
       .send({
         title: 'Pad See Ew',
         description: 'Thai noodles',
-        ingredients: [{ id: 'i1', name: 'noodles' }],
-        instructions: [{ step: 'Stir fry' }],
+        ingredients: [{ id: 'i1', label: 'noodles' }],
+        instructions: [{ content: 'Stir fry' }],
         cuisine: 'Thai',
-        mealTypes: ['dinner'],
-        nutritionLabels: ['vegetarian'],
+        mealTypes: ['Dinner'],
+        nutritionLabels: ['VEGETARIAN'],
       })
     expect(add.status).toBe(201)
 
     // …so the next facets load (no explicit bust) already includes it.
     const after = await request(server).get('/api/recipes/facets')
     expect(after.body.cuisines).toContain('Thai')
-    expect(after.body.diets).toContain('vegetarian')
+    expect(after.body.diets).toContain('VEGETARIAN')
   })
 })
 
@@ -500,9 +500,9 @@ describe('POST /addRecipe', () => {
       _id: 'client-supplied-id-should-be-ignored',
       title: 'Test Recipe',
       description: 'A test recipe',
-      ingredients: [{ id: 'i1', name: 'salt' }],
-      instructions: [{ step: 'Add salt' }],
-      mealTypes: ['dinner'],
+      ingredients: [{ id: 'i1', label: 'salt' }],
+      instructions: [{ content: 'Add salt' }],
+      mealTypes: ['Dinner'],
       // client tries to manipulate these counters
       numTimesSaved: 99,
       numTimesMade: 10,
@@ -540,9 +540,9 @@ describe('POST /addRecipe', () => {
       .set(AUTH_HEADER)
       .send({
         title: 'Test Recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
         // Impersonation attempt — client claims to be a different, popular handle.
         authorUsername: 'famous_chef',
       })
@@ -562,9 +562,9 @@ describe('POST /addRecipe', () => {
       .set(AUTH_HEADER)
       .send({
         title: 'Test Recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
       })
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/set a username/i)
@@ -577,9 +577,9 @@ describe('POST /addRecipe', () => {
       .send({
         title: 'Test Recipe',
         description: 'A test recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
         // Curation / moderation flags a client must never be able to set on create.
         status: 'active',
         featured: true,
@@ -607,9 +607,9 @@ describe('POST /addRecipe', () => {
       .send({
         title: 'Test Recipe',
         description: 'A test recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
         // A forged far-future createdAt would pin this recipe to the top of the
         // "Newest" sort forever; a forged editedAt would fake an edit history.
         createdAt: '9999999999999',
@@ -631,9 +631,9 @@ describe('POST /addRecipe', () => {
     const validBody = () => ({
       title: 'Test Recipe',
       description: 'A test recipe',
-      ingredients: [{ id: 'i1', name: 'salt' }],
+      ingredients: [{ id: 'i1', label: 'salt' }],
       instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-      mealTypes: ['dinner'],
+      mealTypes: ['Dinner'],
     })
 
     const expectRejected = async (overrides, pattern) => {
@@ -654,7 +654,7 @@ describe('POST /addRecipe', () => {
     })
 
     it('rejects more than 50 ingredients', async () => {
-      const ingredients = Array.from({ length: 51 }, (_, i) => ({ id: `i${i}`, name: 'x' }))
+      const ingredients = Array.from({ length: 51 }, (_, i) => ({ id: `i${i}`, label: 'x' }))
       await expectRejected({ ingredients }, /more than 50 ingredients/)
     })
 
@@ -677,6 +677,22 @@ describe('POST /addRecipe', () => {
         { id: 'i1', parsedIngredient: { originalIngredientString: 'x'.repeat(201) } },
       ]
       await expectRejected({ ingredients }, /ingredient cannot exceed/i)
+    })
+
+    // CR-21: a string row used to throw inside the price recompute (a 500)
+    // before the bounds check ever saw it.
+    it.each([
+      ['a string', 'eggs'],
+      ['a number', 5],
+      ['null', null],
+      ['an array', ['eggs']],
+    ])('rejects %s ingredient row with a 400, not a 500', async (_label, badRow) => {
+      await expectRejected(
+        { servings: 2, ingredients: [{ id: 'i1', label: 'salt' }, badRow] },
+        /Each ingredient must be an object/
+      )
+      const db = getDB()
+      expect(await db.collection('recipes').countDocuments({ title: 'Test Recipe' })).toBe(0)
     })
 
     it('rejects a negative prep time', async () => {
@@ -839,7 +855,7 @@ describe('POST /addRecipe', () => {
           // error the request and must NOT count toward the total.
           ingredients: [priced('i1', 1000), nullRow('i2')],
           instructions: [{ content: 'Cook it', index: 1, id: 's1' }],
-          mealTypes: ['dinner'],
+          mealTypes: ['Dinner'],
           servings: 4,
           // A stale-tab / raced-submit / direct-API-caller lowball price that
           // understates the true cost — the server must not trust this.
@@ -865,7 +881,7 @@ describe('POST /addRecipe', () => {
           // same fixture as src/test/calculateServingPrice.test.ts's first case.
           ingredients: [priced('i1', 600), priced('i2', 400)],
           instructions: [{ content: 'Cook it', index: 1, id: 's1' }],
-          mealTypes: ['dinner'],
+          mealTypes: ['Dinner'],
           servings: 4,
         })
 
@@ -893,9 +909,9 @@ describe('PUT /editRecipe', () => {
   const validEdit = () => ({
     title: 'Updated Title',
     description: 'An updated description',
-    ingredients: [{ id: 'i1', name: 'chicken' }],
+    ingredients: [{ id: 'i1', label: 'chicken' }],
     instructions: [{ content: 'Cook it well', index: 1, id: 's1' }],
-    mealTypes: ['dinner'],
+    mealTypes: ['Dinner'],
   })
 
   beforeEach(async () => {
@@ -980,6 +996,25 @@ describe('PUT /editRecipe', () => {
       .send({ ...validEdit(), title: 'A'.repeat(51) })
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/Title cannot exceed/)
+  })
+
+  // CR-21: same as addRecipe, a non-object row is a 400 and the stored recipe
+  // is left alone.
+  it.each([
+    ['a string', 'eggs'],
+    ['a number', 5],
+    ['null', null],
+    ['an array', ['eggs']],
+  ])('rejects %s ingredient row with a 400, not a 500', async (_label, badRow) => {
+    const res = await request(server)
+      .put(`/api/editRecipe?recipeId=${RECIPE_ID}`)
+      .set(AUTH_HEADER)
+      .send({ ...validEdit(), servings: 2, ingredients: [{ id: 'i1', label: 'chicken' }, badRow] })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Each ingredient must be an object/)
+    const stored = await getDB().collection('recipes').findOne({ _id: RECIPE_ID })
+    expect(stored.title).toBe(OWNED_RECIPE.title)
+    expect(stored.editedAt).toBeNull()
   })
 
   it('updates editable fields and stamps editedAt', async () => {

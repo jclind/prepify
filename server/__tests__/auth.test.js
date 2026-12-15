@@ -3,6 +3,7 @@ const admin = require('firebase-admin')
 const app = require('../app')
 const { getDB } = require('../db')
 const { seedUser } = require('./helpers/seed')
+const approvedIdentity = require('../util/approvedIdentity')
 
 const TEST_UID = 'test-uid'
 const AUTH_HEADER = { Authorization: 'Bearer fake-test-token' }
@@ -19,6 +20,7 @@ afterEach(async () => {
     db.collection('ratings').deleteMany({}),
     db.collection('reports').deleteMany({}),
     db.collection('auditLog').deleteMany({}),
+    db.collection('bugReports').deleteMany({}),
   ])
   admin.__deleteUser.mockClear()
 })
@@ -223,6 +225,36 @@ describe('POST /setUsername', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ success: true })
     await getDB().collection('usernames').deleteMany({})
+  })
+
+  // AC-17: a blocked word split by the allowed separators.
+  it.each(['fu.ck', 'nig_ger', 'sh-it'])('blocks a split blocked word: %s (422)', async (username) => {
+    const res = await request(app)
+      .post(`/api/setUsername?username=${encodeURIComponent(username)}`)
+      .set(AUTH_HEADER)
+
+    expect(res.status).toBe(422)
+    expect(await getDB().collection('usernames').findOne({ _id: TEST_UID })).toBeNull()
+  })
+
+  it.each(['chris.luther', 'hiroshi_tanaka', 'pierre-tardieu', 'shi.tao'])(
+    'accepts a handle whose words only meet into a blocked word: %s',
+    async (username) => {
+      const res = await request(app)
+        .post(`/api/setUsername?username=${encodeURIComponent(username)}`)
+        .set(AUTH_HEADER)
+
+      expect(res.status).toBe(200)
+      await getDB().collection('usernames').deleteMany({})
+    }
+  )
+
+  it('rejects a handle with an invisible character (400), so none is ever stored', async () => {
+    const res = await request(app)
+      .post(`/api/setUsername?username=${encodeURIComponent('john\u200Bsmith')}`)
+      .set(AUTH_HEADER)
+
+    expect(res.status).toBe(400)
   })
 
   it('updates an existing username entry', async () => {
@@ -540,6 +572,32 @@ describe('POST /updateProfile', () => {
 
 // ─── POST /updatePrivacy ─────────────────────────────────────────────────────
 
+// AC-17: every way a public name is set goes through the same identity check.
+describe('display names: split and invisible-character words', () => {
+  const updateDisplayName = (displayName) =>
+    request(app).post('/api/updateDisplayName').set(AUTH_HEADER).send({ displayName })
+
+  it.each(['Fu\u200Bck', 'Fu Ck', 'nig.ger'])('blocks %j (422)', async (displayName) => {
+    await seedUser(TEST_UID, 'chef')
+    expect((await updateDisplayName(displayName)).status).toBe(422)
+    expect((await getDB().collection('userProfiles').findOne({ _id: TEST_UID }))?.publicName).toBeUndefined()
+  })
+
+  it.each(['Hiroshi Tanaka', 'Chris Luther', 'Shi Tao'])('accepts %j', async (displayName) => {
+    await seedUser(TEST_UID, 'chef')
+    expect((await updateDisplayName(displayName)).status).toBe(200)
+  })
+
+  it('rejects a split word in a Google account name at sign-up', async () => {
+    await seedUser(TEST_UID, 'chef')
+    const db = getDB()
+    const result = await approvedIdentity.approveAuthRecord(db, { uid: TEST_UID, displayName: 'Sh 1t' })
+    expect(result.name).toBe('rejected')
+    const ok = await approvedIdentity.approveAuthRecord(db, { uid: TEST_UID, displayName: 'Pierre Tardieu' })
+    expect(ok.name).toBe('approved')
+  })
+})
+
 describe('POST /updatePrivacy', () => {
   it('rejects request with no auth token (401)', async () => {
     const res = await request(app)
@@ -795,6 +853,52 @@ describe('GET /exportMyData', () => {
   })
 })
 
+describe('GET /exportMyData: ratings stamps, collections, made list', () => {
+  it("strips the admin moderation stamps from the user's ratings but keeps the hidden flag (CR-17)", async () => {
+    await seedUser(TEST_UID, 'exporter')
+    await getDB().collection('ratings').insertOne({
+      userId: TEST_UID,
+      username: 'exporter',
+      recipeId: 'r1',
+      rating: 2,
+      reviewText: 'taken down',
+      moderationHidden: true,
+      moderatedBy: 'admin-uid-1',
+      moderatedAt: new Date('2026-01-01'),
+    })
+
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+
+    const [rating] = res.body.ratings
+    expect(rating.reviewText).toBe('taken down')
+    expect(rating.moderationHidden).toBe(true)
+    expect(rating).not.toHaveProperty('moderatedBy')
+    expect(rating).not.toHaveProperty('moderatedAt')
+  })
+
+  it('includes the collection definitions and the made list (CR-36)', async () => {
+    await seedUser(TEST_UID, 'exporter')
+    const collection = { id: 'c1', name: 'Weeknight', createdAt: '100' }
+    await getDB().collection('userRecipeData').insertOne({
+      _id: TEST_UID,
+      savedRecipes: [{ recipeId: 'r1', collectionIds: ['c1'] }],
+      madeRecipes: [{ recipeId: 'r2' }],
+      collections: [collection],
+    })
+
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+
+    expect(res.body.collections).toEqual([collection])
+    expect(res.body.madeRecipes).toEqual([{ recipeId: 'r2' }])
+  })
+
+  it('exports empty collections and made lists for a user with no data', async () => {
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+    expect(res.body.collections).toEqual([])
+    expect(res.body.madeRecipes).toEqual([])
+  })
+})
+
 // ─── POST /deleteAccount ─────────────────────────────────────────────────────
 
 describe('POST /deleteAccount', () => {
@@ -995,6 +1099,25 @@ describe('POST /deleteAccount', () => {
       expect(report.reporterUid).toBeNull()
     })
 
+    it('clears the departing user\'s identity from their bug reports, keeping the reports (CR-35)', async () => {
+      await seedCascade()
+      const db = getDB()
+      await db.collection('bugReports').insertMany([
+        { reporterUid: TEST_UID, reporterEmail: 'goner@example.com', description: 'mine', status: 'open' },
+        { reporterUid: KEEPER_UID, reporterEmail: 'keeper@example.com', description: 'theirs', status: 'open' },
+      ])
+
+      await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+      const mine = await db.collection('bugReports').findOne({ description: 'mine' })
+      expect(mine).not.toBeNull()
+      expect(mine.reporterUid).toBeNull()
+      expect(mine.reporterEmail).toBeNull()
+      const theirs = await db.collection('bugReports').findOne({ description: 'theirs' })
+      expect(theirs.reporterUid).toBe(KEEPER_UID)
+      expect(theirs.reporterEmail).toBe('keeper@example.com')
+    })
+
     it('leaves another user\'s own recipe and review intact', async () => {
       await seedCascade()
       await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
@@ -1039,5 +1162,59 @@ describe('POST /deleteAccount', () => {
         sentrySpy.mockRestore()
       }
     })
+  })
+})
+
+// ─── POST /deleteAccount — recent sign-in (AC-15) ────────────────────────────
+// The route needs a token from a sign-in within the last few minutes, checked
+// for revocation, so a stolen or old token can't delete the account.
+
+describe('POST /deleteAccount requires a recent sign-in', () => {
+  const nowSec = () => Math.floor(Date.now() / 1000)
+
+  afterEach(() => {
+    admin.__resetClaims()
+    admin.__resetRevoked()
+  })
+
+  it('refuses a token from a sign-in more than five minutes ago and deletes nothing', async () => {
+    await seedUser(TEST_UID, 'goner')
+    admin.__setClaims({ auth_time: nowSec() - 10 * 60 })
+
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+    expect(res.status).toBe(401)
+    expect(res.body.code).toBe('REAUTH_REQUIRED')
+    expect(admin.__deleteUser).not.toHaveBeenCalled()
+    expect(await getDB().collection('usernames').findOne({ _id: TEST_UID })).not.toBeNull()
+  })
+
+  it('refuses a token with no auth_time', async () => {
+    admin.__setClaims({ auth_time: undefined })
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+    expect(res.status).toBe(401)
+    expect(res.body.code).toBe('REAUTH_REQUIRED')
+    expect(admin.__deleteUser).not.toHaveBeenCalled()
+  })
+
+  it('accepts a token from a sign-in a minute ago', async () => {
+    await seedUser(TEST_UID, 'goner')
+    admin.__setClaims({ auth_time: nowSec() - 60 })
+
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+    expect(res.status).toBe(200)
+    expect(admin.__deleteUser).toHaveBeenCalledWith(TEST_UID)
+  })
+
+  it('refuses a revoked token and deletes nothing', async () => {
+    await seedUser(TEST_UID, 'goner')
+    await admin.__revokeRefreshTokens(TEST_UID)
+
+    const res = await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+
+    expect(res.status).toBe(401)
+    expect(admin.__deleteUser).not.toHaveBeenCalled()
+    expect(await getDB().collection('usernames').findOne({ _id: TEST_UID })).not.toBeNull()
   })
 })

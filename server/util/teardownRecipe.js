@@ -1,30 +1,37 @@
-// Mongo-side teardown of a single recipe, run inside a transaction `session`.
-// Removes the recipe document, its ratings/reviews, and EVERY reference to it in
-// users' saved / made / created lists — so deleting a recipe never leaves
-// other users' reviews orphaned or their saved cards pointing at a 404.
+const { recipeIdInQuery } = require('./recipeIdQuery')
+
+// The userRecipeData lists that hold { recipeId } references. A recipe's
+// collection membership lives on its savedRecipes entry (collectionIds), so
+// pulling that entry also drops it from every collection.
+const REFERENCE_LISTS = ['savedRecipes', 'madeRecipes', 'userRecipes']
+
+// Mongo-side teardown of one or more recipes, run inside a transaction
+// `session`. Removes the recipe documents, their ratings and reviews, and every
+// reference to them in users' saved, made and created lists.
 //
-// Shared by DELETE /deleteRecipe and the POST /deleteAccount cascade so the two
-// paths can't drift (the cascade previously did a naive recipes.deleteMany and
-// skipped all of this). The recipe's Storage image is an EXTERNAL side effect
-// and is intentionally NOT handled here — the caller deletes it (best-effort)
-// after the transaction commits, keeping this function purely transactional.
+// This is the only implementation: DELETE /deleteRecipe passes one recipe and
+// POST /deleteAccount passes all of the user's recipes, so the two paths can't
+// drift. The work is a fixed three writes however many recipes are passed.
+// Storage images are left to the caller, which deletes them after the commit.
 //
-// `recipe` is the already-fetched recipe document. References elsewhere (ratings
-// .recipeId, savedRecipes[].recipeId, …) are stored as the recipe id's STRING
-// form, which `String(recipe._id)` yields whether _id is a native ObjectId
-// (post-migration) or a legacy string.
-async function teardownRecipeDocs(db, recipe, session) {
-  const recipeId = String(recipe._id)
-  await db.collection('recipes').deleteOne({ _id: recipe._id }, { session })
-  await db.collection('ratings').deleteMany({ recipeId }, { session })
+// Every filter names the recipe ids, so only documents that reference them are
+// written. New references are stored as the string id, but older created-list
+// entries hold an ObjectId, so each hex id is matched in both forms.
+async function teardownRecipeDocs(db, recipes, session) {
+  const list = Array.isArray(recipes) ? recipes : [recipes]
+  if (list.length === 0) return
+  const ids = recipeIdInQuery(list.map((r) => String(r._id)))._id.$in
+
+  await db
+    .collection('recipes')
+    .deleteMany({ _id: { $in: list.map((r) => r._id) } }, { session })
+  await db.collection('ratings').deleteMany({ recipeId: { $in: ids } }, { session })
   await db.collection('userRecipeData').updateMany(
-    {},
+    { $or: REFERENCE_LISTS.map((field) => ({ [`${field}.recipeId`]: { $in: ids } })) },
     {
-      $pull: {
-        savedRecipes: { recipeId },
-        madeRecipes: { recipeId },
-        userRecipes: { recipeId },
-      },
+      $pull: Object.fromEntries(
+        REFERENCE_LISTS.map((field) => [field, { recipeId: { $in: ids } }])
+      ),
     },
     { session }
   )

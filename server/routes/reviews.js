@@ -3,11 +3,11 @@ const { asyncHandler } = require('../util/asyncHandler')
 const { getDB } = require('../db')
 const { verifyToken, optionalAuth, requireAdmin, requireActive } = require('../middleware/auth')
 const { reviewWriteLimiter } = require('../middleware/writeLimiter')
-const { REVIEW_VISIBLE, RECIPE_VISIBLE } = require('../util/moderation')
+const { REVIEW_VISIBLE, RECIPE_VISIBLE, reviewInternalStampsExclusion } = require('../util/moderation')
 const { DESCRIPTION_MAX_LENGTH } = require('../util/recipeLimits')
 const { recordAudit } = require('../util/auditLog')
 const { resolveAuthorIdentities } = require('../util/authorIdentity')
-const { recomputeRecipeRating, hasNumericRating } = require('../util/recipeRating')
+const { recomputeRecipeRating } = require('../util/recipeRating')
 const { publicRecipeProjection, pickFields } = require('../util/recipeFields')
 const { recipeIdQuery } = require('../util/recipeIdQuery')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
@@ -44,6 +44,21 @@ const reviewPublicProjection = Object.fromEntries(
   REVIEW_PUBLIC_FIELDS.map((f) => [f, 1])
 )
 
+
+// Filter for a ratings doc that may be deleted: no star rating, no review
+// text, and not taken down. Used as the deleteOne filter, so MongoDB checks it
+// at write time and a rating or review that landed after our clear keeps the
+// doc (CR-19). A taken-down doc is never deleted, so its moderationHidden flag
+// survives and a repost or re-rate lands on it and stays hidden (AC-9).
+const DELETABLE_EMPTY_DOC = {
+  rating: { $in: [null, ''] },
+  reviewText: { $in: [null, ''] },
+  ...REVIEW_VISIBLE,
+}
+
+// Blank review text never makes a review (CR-22). The client already requires
+// a minimum length, so only direct API calls hit this.
+const isBlankText = (text) => text.trim() === ''
 
 // Load the rating/review target recipe and enforce the two integrity rules the
 // rating writes previously skipped entirely (audit M2): neither addRating nor
@@ -130,6 +145,9 @@ router.post('/newReview', verifyToken, requireActive, reviewWriteLimiter, asyncH
   if (!recipeId || typeof recipeId !== 'string' || typeof reviewText !== 'string') {
     return res.status(400).json({ error: 'recipeId and reviewText are required' })
   }
+  if (isBlankText(reviewText)) {
+    return res.status(400).json({ error: 'Review text cannot be empty' })
+  }
   if (reviewText.length > DESCRIPTION_MAX_LENGTH) {
     return res.status(400).json({ error: `Review cannot exceed ${DESCRIPTION_MAX_LENGTH} characters` })
   }
@@ -173,7 +191,9 @@ router.post('/newReview', verifyToken, requireActive, reviewWriteLimiter, asyncH
     }
   )
 
-  const updated = await db.collection('ratings').findOne({ userId, recipeId })
+  const updated = await db
+    .collection('ratings')
+    .findOne({ userId, recipeId }, { projection: reviewInternalStampsExclusion })
   res.json(updated)
 }))
 
@@ -186,7 +206,9 @@ router.get('/checkIfReviewed', verifyToken, asyncHandler(async (req, res) => {
   }
 
   // Keyed by the stable uid (D1) — no username round-trip needed.
-  const doc = await db.collection('ratings').findOne({ userId: req.uid, recipeId })
+  const doc = await db
+    .collection('ratings')
+    .findOne({ userId: req.uid, recipeId }, { projection: reviewInternalStampsExclusion })
   if (doc) {
     res.json({ reviewed: true, ...doc })
   } else {
@@ -205,6 +227,9 @@ router.post('/editReview', verifyToken, requireActive, reviewWriteLimiter, async
   const db = getDB()
   if (!recipeId || typeof recipeId !== 'string' || text == null || typeof text !== 'string') {
     return res.status(400).json({ error: 'recipeId and text are required' })
+  }
+  if (isBlankText(text)) {
+    return res.status(400).json({ error: 'Review text cannot be empty' })
   }
   if (text.length > DESCRIPTION_MAX_LENGTH) {
     return res.status(400).json({ error: `Review cannot exceed ${DESCRIPTION_MAX_LENGTH} characters` })
@@ -227,10 +252,11 @@ router.post('/editReview', verifyToken, requireActive, reviewWriteLimiter, async
   res.json({ edited: true })
 }))
 
-// DELETE /deleteReview — removes the written review but KEEPS any star rating
-// the user left (the rating is removed separately via /removeRating). If the
-// doc has no rating to keep, blanking the text would leave an orphan with
-// neither text nor rating, so the whole doc is deleted instead.
+// DELETE /deleteReview: removes the written review but KEEPS any star rating
+// the user left (the rating is removed separately via /removeRating). The text
+// is cleared first, then the doc is deleted only if it is now empty and not
+// taken down (DELETABLE_EMPTY_DOC). The aggregate is unaffected: a deleted doc
+// had no rating, so no recompute is needed.
 router.delete('/deleteReview', verifyToken, asyncHandler(async (req, res) => {
   const db = getDB()
   const { recipeId } = req.query
@@ -239,34 +265,22 @@ router.delete('/deleteReview', verifyToken, asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'recipeId is required' })
   }
 
-  // Keyed by the stable uid (D1) — only the author's own doc can match, so a
-  // miss is purely "no such doc for this uid" — not-found, not a permissions
-  // failure. House convention (drafts.js): 404 = no such doc, 403 = exists but
-  // not yours. Mirrors /removeRating's identical no-doc case below.
-  const doc = await db.collection('ratings').findOne({ userId, recipeId })
-  if (!doc) {
+  // Keyed by the stable uid (D1), so only the author's own doc can match. A
+  // miss is "no such doc for this uid", so 404, not 403 (drafts.js convention).
+  const cleared = await db.collection('ratings').updateOne(
+    { userId, recipeId },
+    { $set: { reviewText: '', reviewLastUpdated: '' } }
+  )
+  if (cleared.matchedCount === 0) {
     return res.status(404).json({ error: 'Review not found' })
   }
-
-  if (hasNumericRating(doc.rating)) {
-    // A real star rating remains — keep it, just clear the review text.
-    await db.collection('ratings').updateOne(
-      { userId, recipeId },
-      { $set: { reviewText: '', reviewLastUpdated: '' } }
-    )
-  } else {
-    // No rating to keep — drop the doc so we never leave an empty orphan.
-    await db.collection('ratings').deleteOne({ userId, recipeId })
-  }
-  // The recipe aggregate is unaffected either way (the rating, if any, is kept;
-  // a rating-less orphan never counted), so no recompute is needed.
+  await db.collection('ratings').deleteOne({ userId, recipeId, ...DELETABLE_EMPTY_DOC })
   res.json({ deleted: true })
 }))
 
-// DELETE /removeRating — removes JUST the star rating, keeping any written
-// review intact. If there's no review either, the whole doc is deleted so we
-// never leave an orphan with neither a rating nor text. Either way the recipe
-// aggregate is recomputed so the removed star stops counting toward the average.
+// DELETE /removeRating: removes JUST the star rating, keeping any written
+// review. Same clear-then-conditional-delete as /deleteReview, then the recipe
+// aggregate is recomputed so the removed star stops counting.
 // No requireActive: like /deleteReview this is a self-service removal of the
 // user's own content, which stays allowed even for a suspended/banned account
 // (see user-status-enforcement: "deletes remain allowed when suspended").
@@ -278,28 +292,30 @@ router.delete('/removeRating', verifyToken, asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'recipeId is required' })
   }
 
-  // Keyed by the stable uid (D1) — only the author's own doc can match.
-  const doc = await db.collection('ratings').findOne({ userId, recipeId })
-  if (!doc) {
+  // Keyed by the stable uid (D1), so only the author's own doc can match.
+  const cleared = await db.collection('ratings').updateOne(
+    { userId, recipeId },
+    { $set: { rating: null, ratingLastUpdated: '' } }
+  )
+  if (cleared.matchedCount === 0) {
     return res.status(404).json({ error: 'Rating not found' })
   }
-
-  const hasReview = typeof doc.reviewText === 'string' && doc.reviewText !== ''
-  if (hasReview) {
-    // Keep the review; reset to the review-only shape (rating: null).
-    await db.collection('ratings').updateOne(
-      { userId, recipeId },
-      { $set: { rating: null, ratingLastUpdated: '' } }
-    )
-  } else {
-    // Nothing left without the rating — drop the doc entirely.
-    await db.collection('ratings').deleteOne({ userId, recipeId })
-  }
+  await db.collection('ratings').deleteOne({ userId, recipeId, ...DELETABLE_EMPTY_DOC })
 
   // The removed star must no longer influence the recipe's score.
   await recomputeRecipeRating(db, recipeId)
   res.json({ removed: true })
 }))
+
+// Sort spec for the paged review lists. Ratings run 1-5 and timestamps can
+// repeat, and MongoDB doesn't keep ties in the same order across separate
+// skip/limit queries, so `_id` goes last to make every page boundary stable
+// (CR-37). With no filter, `_id` alone stands in for the old natural order.
+function reviewSort(filter) {
+  if (filter === 'new') return { reviewCreatedAt: -1, _id: -1 }
+  if (filter === 'top') return { rating: -1, _id: -1 }
+  return { _id: 1 }
+}
 
 // GET /getReviews — anonymous-friendly. `optionalAuth` sets req.uid only when a
 // valid token is present; the `isCurrentUser` flag is derived from that verified
@@ -322,9 +338,7 @@ router.get('/getReviews', optionalAuth, asyncHandler(async (req, res) => {
   // Exclude admin-taken-down reviews from the public list.
   const query = { recipeId, reviewText: { $exists: true, $ne: '' }, ...REVIEW_VISIBLE }
 
-  let sort = {}
-  if (filter === 'new') sort = { reviewCreatedAt: -1 }
-  else if (filter === 'top') sort = { rating: -1 }
+  const sort = reviewSort(filter)
 
   const [rawReviews, totalCount] = await Promise.all([
     // Project to the public allowlist PLUS userId: the uid is needed server-side
@@ -400,9 +414,7 @@ router.get('/getSingleUserReviews', optionalAuth, asyncHandler(async (req, res) 
   // Suppress admin-taken-down reviews from a user's public review list too.
   const query = { userId: ownerDoc._id, ...REVIEW_VISIBLE }
 
-  let sort = {}
-  if (filter === 'new') sort = { reviewCreatedAt: -1 }
-  else if (filter === 'top') sort = { rating: -1 }
+  const sort = reviewSort(filter)
 
   let reviews
   let totalCount
@@ -455,8 +467,7 @@ router.get('/getSingleUserReviews', optionalAuth, asyncHandler(async (req, res) 
         { $match: { 'recipe.0': { $exists: true } } },
         {
           $facet: {
-            // $sort rejects an empty spec, so only add the stage when sorting.
-            page: [...(Object.keys(sort).length ? [{ $sort: sort }] : []), { $skip: skip }, { $limit: limit }],
+            page: [{ $sort: sort }, { $skip: skip }, { $limit: limit }],
             total: [{ $count: 'n' }],
           },
         },
@@ -533,6 +544,11 @@ router.patch('/admin/reviews/moderation', verifyToken, requireAdmin, asyncHandle
   )
   if (result.matchedCount === 0) {
     return res.status(404).json({ error: 'Review not found' })
+  }
+  // A restored doc the author emptied while it was hidden has nothing left to
+  // show, so drop it instead of listing a blank review.
+  if (!moderationHidden) {
+    await db.collection('ratings').deleteOne({ userId, recipeId, ...DELETABLE_EMPTY_DOC })
   }
   // A takedown/restore changes which ratings count toward the recipe's score.
   await recomputeRecipeRating(db, recipeId)

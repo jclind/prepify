@@ -726,6 +726,53 @@ describe('POST /newReview', () => {
   })
 })
 
+// CR-17 / AC-16: a taken-down review keeps its doc, so a repost lands on it.
+// The author sees the hidden flag but never the moderating admin's uid.
+describe('own-review responses drop the admin moderation stamps', () => {
+  const seedModerated = () =>
+    seedRating({
+      userId: TEST_UID,
+      username: TEST_USERNAME,
+      recipeId: RECIPE_ID,
+      rating: null,
+      ratingLastUpdated: '',
+      reviewText: 'Old text',
+      reviewCreatedAt: 1000,
+      reviewLastUpdated: 1000,
+      moderationHidden: true,
+      moderatedBy: 'admin-uid-1',
+      moderatedAt: new Date('2026-01-01'),
+    })
+
+  it('POST /newReview', async () => {
+    await seedModerated()
+    const res = await request(app)
+      .post('/api/newReview')
+      .set(AUTH_HEADER)
+      .send({ recipeId: RECIPE_ID, reviewText: 'Reposted text' })
+
+    expect(res.status).toBe(200)
+    expect(res.body.reviewText).toBe('Reposted text')
+    expect(res.body.moderationHidden).toBe(true)
+    expect(res.body).not.toHaveProperty('moderatedBy')
+    expect(res.body).not.toHaveProperty('moderatedAt')
+  })
+
+  it('GET /checkIfReviewed', async () => {
+    await seedModerated()
+    const res = await request(app)
+      .get(`/api/checkIfReviewed?recipeId=${RECIPE_ID}`)
+      .set(AUTH_HEADER)
+
+    expect(res.status).toBe(200)
+    expect(res.body.reviewed).toBe(true)
+    expect(res.body.reviewText).toBe('Old text')
+    expect(res.body.moderationHidden).toBe(true)
+    expect(res.body).not.toHaveProperty('moderatedBy')
+    expect(res.body).not.toHaveProperty('moderatedAt')
+  })
+})
+
 // ─── GET /checkIfReviewed ─────────────────────────────────────────────────────
 
 describe('GET /checkIfReviewed', () => {
@@ -1558,5 +1605,85 @@ describe('D1: review identity keyed on userId', () => {
       .set(AUTH_HEADER)
     expect(res.status).toBe(200)
     expect(res.body.reviews[0].isCurrentUser).toBe(true)
+  })
+})
+
+// ─── Paging stability with tied sort keys (CR-37) ────────────────────────────
+// Ratings run 1-5, so ties on "top" are the norm, and two reviews can share a
+// reviewCreatedAt. MongoDB doesn't promise a stable order among ties across
+// separate skip/limit queries, so each page sort needs a unique last key.
+// The routes break ties by _id, newest first, so the full order is fixed.
+describe('review paging with tied sort keys (CR-37)', () => {
+  const { ObjectId } = require('mongodb')
+  const COUNT = 23
+  const PER_PAGE = 4
+
+  // Insert in an order unrelated to _id so natural order can't mask the bug.
+  // Returns the reviewTexts in the order the tiebreaker should produce.
+  const seedTied = async (makeDoc) => {
+    const ids = Array.from({ length: COUNT }, () => new ObjectId())
+    const order = ids.map((_, i) => (i * 7) % COUNT)
+    for (const i of order) await seedRating({ _id: ids[i], ...makeDoc(i) })
+    return ids
+      .map((id, i) => ({ hex: id.toHexString(), text: makeDoc(i).reviewText }))
+      .sort((a, b) => (a.hex < b.hex ? 1 : -1))
+      .map((d) => d.text)
+  }
+
+  const pageThrough = async (urlFor) => {
+    const seen = []
+    for (let page = 0; page * PER_PAGE < COUNT; page++) {
+      const res = await request(app).get(urlFor(page))
+      expect(res.status).toBe(200)
+      seen.push(...res.body.reviews.map((r) => r.reviewText))
+    }
+    return seen
+  }
+
+  const expectEveryReviewOnce = (seen, expected) => {
+    expect(new Set(seen).size).toBe(COUNT)
+    expect(seen).toEqual(expected)
+  }
+
+  describe.each(['top', 'new'])('filter=%s', (filter) => {
+    it('GET /getReviews pages through every review once, ties newest _id first', async () => {
+      const expected = await seedTied((i) => ({
+        userId: `tie-user-${i}`,
+        username: `tieuser${i}`,
+        recipeId: RECIPE_ID,
+        rating: 4,
+        reviewText: `Tied review ${i}`,
+        reviewCreatedAt: '1700000000000',
+      }))
+      const seen = await pageThrough(
+        (page) =>
+          `/api/getReviews?recipeId=${RECIPE_ID}&filter=${filter}&page=${page}&reviewsPerPage=${PER_PAGE}`
+      )
+      expectEveryReviewOnce(seen, expected)
+    })
+
+    it.each([false, true])(
+      'GET /getSingleUserReviews (returnRecipeData=%s) pages through every review once, ties newest _id first',
+      async (withRecipe) => {
+        const recipeIds = Array.from({ length: COUNT }, (_, i) => `tie-recipe-${i}`)
+        await getDB()
+          .collection('recipes')
+          .insertMany(recipeIds.map((_id) => ({ _id, title: _id, rating: { rateCount: 1, rateValue: 4 } })))
+        const expected = await seedTied((i) => ({
+          userId: TEST_UID,
+          username: TEST_USERNAME,
+          recipeId: recipeIds[i],
+          rating: 4,
+          reviewText: `Tied review ${i}`,
+          reviewCreatedAt: '1700000000000',
+        }))
+        const seen = await pageThrough(
+          (page) =>
+            `/api/getSingleUserReviews?username=${TEST_USERNAME}&filter=${filter}&page=${page}` +
+            `&reviewsPerPage=${PER_PAGE}&returnRecipeData=${withRecipe}`
+        )
+        expectEveryReviewOnce(seen, expected)
+      }
+    )
   })
 })

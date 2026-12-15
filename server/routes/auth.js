@@ -4,7 +4,7 @@ const Sentry = require('@sentry/node')
 const { asyncHandler } = require('../util/asyncHandler')
 const router = express.Router()
 const { getDB, getClient } = require('../db')
-const { verifyToken, requireActive } = require('../middleware/auth')
+const { verifyToken, requireActive, requireRecentSignIn } = require('../middleware/auth')
 const { profileWriteLimiter } = require('../middleware/writeLimiter')
 const { recordAudit } = require('../util/auditLog')
 const {
@@ -22,7 +22,8 @@ const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhoto } = approvedIdentit
 // recompute without going silent.
 const recipeRating = require('../util/recipeRating')
 const { recipeIdInQuery } = require('../util/recipeIdQuery')
-const { RECIPE_VISIBLE } = require('../util/moderation')
+const { teardownRecipeDocs } = require('../util/teardownRecipe')
+const { RECIPE_VISIBLE, reviewInternalStampsExclusion } = require('../util/moderation')
 const {
   publicRecipeProjection,
   recipeInternalStampsExclusion,
@@ -398,7 +399,8 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
   // Firebase uids. An exclusion projection (drop only those 6 keys) rather than
   // the public card whitelist: this is the author's own content, so keep
   // everything else. (Saved recipes below go through publicRecipeProjection —
-  // those are OTHER users' recipes, read as a non-owner would.)
+  // those are OTHER users' recipes, read as a non-owner would.) The user's
+  // ratings drop the review moderation stamps the same way (CR-17).
   const [profile, userRecipeData, recipes, drafts, ratings] = await Promise.all([
     db.collection('userProfiles').findOne({ _id: uid }),
     db.collection('userRecipeData').findOne({ _id: uid }),
@@ -410,7 +412,10 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
       .collection('recipeDrafts')
       .find({ userId: uid }, { projection: recipeInternalStampsExclusion })
       .toArray(),
-    db.collection('ratings').find({ userId: uid }).toArray(),
+    db
+      .collection('ratings')
+      .find({ userId: uid }, { projection: reviewInternalStampsExclusion })
+      .toArray(),
   ])
 
   // Hydrate the saved-recipe references into the actual recipe bodies so the
@@ -457,6 +462,9 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
         }
       : null,
     savedRecipes,
+    // Collection definitions, so the collectionIds on saved entries resolve (CR-36).
+    collections: userRecipeData?.collections ?? [],
+    madeRecipes: userRecipeData?.madeRecipes ?? [],
     recipes,
     drafts,
     ratings,
@@ -488,6 +496,25 @@ async function recomputeWithRetry(db, recipeId) {
   throw lastErr
 }
 
+// CR-12: take a deleted user's saves and made marks back off the recipes'
+// numTimesSaved and numTimesMade, floored at 0. List entries hold the id as a
+// string or an ObjectId, so each id is matched in both forms. Recipes in
+// skipIds (the user's own, deleted in the same transaction) are left out.
+async function removeListCounts(db, userData, skipIds, session) {
+  const lists = { numTimesSaved: 'savedRecipes', numTimesMade: 'madeRecipes' }
+  for (const [field, list] of Object.entries(lists)) {
+    const entries = Array.isArray(userData?.[list]) ? userData[list] : []
+    const ids = [...new Set(entries.filter((e) => e && e.recipeId != null).map((e) => String(e.recipeId)))]
+      .filter((id) => !skipIds.has(id))
+    if (ids.length === 0) continue
+    await db.collection('recipes').updateMany(
+      recipeIdInQuery(ids),
+      [{ $set: { [field]: { $max: [{ $subtract: [`$${field}`, 1] }, 0] } } }],
+      { session }
+    )
+  }
+}
+
 // POST /deleteAccount
 // Permanently deletes the authenticated user and all of their data. Removes the
 // Mongo records first (across every collection that keys on the user) and the
@@ -497,7 +524,8 @@ async function recomputeWithRetry(db, recipeId) {
 // Intentionally NOT behind requireActive (unlike updateProfile/updatePrivacy): a
 // suspended or banned user must still be able to delete their account and export
 // their data — those are the two writes a moderated user is always allowed.
-router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
+// requireRecentSignIn refuses a token from a sign-in more than five minutes old.
+router.post('/deleteAccount', verifyToken, requireRecentSignIn, asyncHandler(async (req, res) => {
   const uid = req.uid
   const db = getDB()
 
@@ -507,48 +535,34 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
   const username = usernameDoc?.username || null
   const profile = await db.collection('userProfiles').findOne({ _id: uid })
 
-  // Read what we need BEFORE the transaction:
-  //  - the user's recipe docs themselves (for the per-recipe teardown + their
-  //    Storage images), and
-  //  - the distinct recipes the user REVIEWED, so we can fix surviving recipes'
-  //    rating aggregates after their reviews are removed (D4).
-  const ownRecipes = await db.collection('recipes').find({ userId: uid }).toArray()
-  const ownRecipeIds = new Set(ownRecipes.map((r) => String(r._id)))
+  // The distinct recipes the user REVIEWED, so we can fix surviving recipes'
+  // rating aggregates after their reviews are removed (D4).
   const reviewedRecipeIds = await db
     .collection('ratings')
     .distinct('recipeId', { userId: uid })
 
-  // Cascade the Mongo-side deletes atomically (D3) — a partial failure here
-  // leaves nothing half-removed. teardownRecipeDocs reuses the exact per-recipe
-  // teardown DELETE /deleteRecipe uses (D6), so the account path can't drift:
-  // other users' reviews of this user's recipes (D2) and their saved/made
-  // references to them are cleaned up too — not just the recipe rows.
-  const ownRecipeIdList = [...ownRecipeIds]
+  // Cascade the Mongo-side deletes atomically (D3), so a partial failure leaves
+  // nothing half-removed. The user's recipes go through teardownRecipeDocs, the
+  // same helper DELETE /deleteRecipe uses (D6), which also removes other users'
+  // reviews of them (D2) and their saved/made references to them.
+  // ownRecipes is read inside the transaction so the teardown covers exactly the
+  // recipes the transaction sees; the post-commit steps reuse it for the images.
+  let ownRecipes = []
   const session = getClient().startSession()
   try {
     await session.withTransaction(async () => {
-      // Per-recipe teardown, batched into O(1) collection passes (not one set of
-      // writes per recipe). A prolific owner could otherwise run hundreds of
-      // full-collection updateMany scans inside a single transaction and blow the
-      // transaction time/oplog limit, rolling back the whole delete. Same effect
-      // as calling teardownRecipeDocs for each recipe, in three writes total.
-      await db.collection('recipes').deleteMany({ userId: uid }, { session })
-      await db
-        .collection('ratings')
-        .deleteMany({ recipeId: { $in: ownRecipeIdList } }, { session })
-      await db.collection('userRecipeData').updateMany(
-        {},
-        {
-          $pull: {
-            savedRecipes: { recipeId: { $in: ownRecipeIdList } },
-            madeRecipes: { recipeId: { $in: ownRecipeIdList } },
-            userRecipes: { recipeId: { $in: ownRecipeIdList } },
-          },
-        },
-        { session }
-      )
+      ownRecipes = await db.collection('recipes').find({ userId: uid }, { session }).toArray()
+      // Read the lists before the teardown pulls the user's own recipes out of
+      // them. A save in flight during the delete can still add one count back;
+      // scripts/reconcileSaveMadeCounts.js cleans that up (accepted race).
+      const userData = await db
+        .collection('userRecipeData')
+        .findOne({ _id: uid }, { projection: { savedRecipes: 1, madeRecipes: 1 }, session })
+      const ownIds = new Set(ownRecipes.map((r) => String(r._id)))
+      await removeListCounts(db, userData, ownIds, session)
+      await teardownRecipeDocs(db, ownRecipes, session)
       // The user's own reviews of OTHER people's recipes (their reviews of their
-      // own recipes were already removed by the ratings delete above).
+      // own recipes were already removed by the teardown above).
       await db.collection('ratings').deleteMany({ userId: uid }, { session })
       await db.collection('usernames').deleteOne({ _id: uid }, { session })
       await db.collection('userProfiles').deleteOne({ _id: uid }, { session })
@@ -561,6 +575,15 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
       await db
         .collection('reports')
         .updateMany({ reporterUid: uid }, { $set: { reporterUid: null } }, { session })
+      // CR-35: bug reports the user filed. Keep the report for the admin queue
+      // but drop the uid and the follow-up email.
+      await db
+        .collection('bugReports')
+        .updateMany(
+          { reporterUid: uid },
+          { $set: { reporterUid: null, reporterEmail: null } },
+          { session }
+        )
     })
   } finally {
     await session.endSession()
@@ -579,6 +602,7 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
   // review, so we retry, then escalate any hold-outs to Sentry AND stamp their
   // ids onto the audit entry below — a durable to-do the S6 reconciliation script
   // can sweep — instead of losing them in a console line.
+  const ownRecipeIds = new Set(ownRecipes.map((r) => String(r._id)))
   const staleRatingRecipeIds = []
   for (const recipeId of reviewedRecipeIds) {
     if (ownRecipeIds.has(recipeId)) continue

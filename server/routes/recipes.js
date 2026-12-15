@@ -14,11 +14,12 @@ const { recordAudit } = require('../util/auditLog')
 const { resolveAuthorIdentities, withTimeout, IDENTITY_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
 const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
+const { validateRecipeShape } = require('../util/recipeSchema')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
 const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
 const { moderateImage } = require('../util/imageModeration')
-const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe } = require('../util/automod')
+const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe, TAKEDOWN_STATUSES } = require('../util/automod')
 const { EDITABLE_RECIPE_FIELDS, CREATABLE_RECIPE_FIELDS, pickFields, publicRecipeProjection, publicRecipeCardProjection } = require('../util/recipeFields')
 const { calculateServingPrice } = require('../util/calculateServingPrice')
 const { deleteRecipeImage, recipeImageUrlError } = require('../util/firebaseStorage')
@@ -595,6 +596,12 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   if (requiredError) {
     return res.status(400).json({ error: requiredError })
   }
+  // Nested rows, tags, and nutritionData; runs before the servingPrice
+  // recompute walks the ingredient rows.
+  const shapeError = validateRecipeShape(body)
+  if (shapeError) {
+    return res.status(400).json({ error: shapeError })
+  }
   // Trim the title before bounds + persistence so surrounding whitespace is never
   // stored (matches the client's submit-time trim) and the length cap sees the
   // trimmed value.
@@ -682,9 +689,11 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // the TTL. (Held/pending recipes count too — the facets distinct is unfiltered
   // by status.)
   facetsCache.invalidate()
+  // List references are stored as the string id, like savedRecipes and
+  // madeRecipes (CR-23).
   await db.collection('userRecipeData').updateOne(
     { _id: uid },
-    { $push: { userRecipes: { recipeId: newId } } },
+    { $push: { userRecipes: { recipeId: String(newId) } } },
     { upsert: true }
   )
   let pendingReview = false
@@ -717,6 +726,12 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   const requiredError = validateRequiredRecipeFields(body)
   if (requiredError) {
     return res.status(400).json({ error: requiredError })
+  }
+  // Nested rows, tags, and nutritionData; runs before the servingPrice
+  // recompute walks the ingredient rows.
+  const shapeError = validateRecipeShape(body)
+  if (shapeError) {
+    return res.status(400).json({ error: shapeError })
   }
   // Trim the title before bounds + persistence (see addRecipe) so an edit can't
   // reintroduce surrounding whitespace the create path already strips.
@@ -778,8 +793,10 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // Medium → re-hold as 'pending_review', BUT never downgrade an admin takedown:
   // if the recipe is already 'hidden'/'unpublished', an owner edit must not lift
   // it back to the weaker, owner-visible pending state (only an admin clears a
-  // takedown). Re-holding an already-pending/active recipe is fine.
-  const TAKEDOWN_STATUSES = ['hidden', 'unpublished']
+  // takedown). Re-holding an already-pending/active recipe is fine. This check
+  // covers a recipe already down when the edit began. holdRecipeForReview
+  // re-checks at write time, for a takedown that lands during the moderation
+  // calls above.
   const shouldHold = verdict.severity === 'medium' && !TAKEDOWN_STATUSES.includes(recipe.status)
 
   const updated = await db.collection('recipes').findOneAndUpdate(

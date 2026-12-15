@@ -187,6 +187,8 @@ Fixed order: **`verifyToken` → `requireActive`/`requireAdmin` → rate limiter
   `req.isAdmin` (from the `admin` custom claim).
 - `requireActive` — blocks suspended/banned accounts, 403 with a machine `code`. Applied to **mutations**.
 - `requireAdmin` — 403 unless `req.isAdmin`; must run after `verifyToken`.
+- `requireRecentSignIn` — for destructive account actions (`POST /deleteAccount`). 401 `REAUTH_REQUIRED`
+  unless the token's sign-in is under 5 minutes old; the client calls `getIdToken(true)` after reauth.
 - `optionalAuth` — soft auth for public routes (sets `req.uid` when a token is present, never rejects).
 
 The rate limiter is keyed by `req.uid`, so it always comes *after* `verifyToken`.
@@ -219,7 +221,9 @@ authoritative validator: `validateRequiredRecipeFields` + `validateRecipeBounds`
 counts, **per-element caps**, and numeric type+range (`{ min, max, integer }` per field). Shared between
 create and edit so requirements can't drift. String/count limits mirror the client
 (`src/util/recipeLimits.ts`); numeric ranges are server-only. A failed check returns the error string as
-`{ error }` with a 4xx.
+`{ error }` with a 4xx. The nested shape (ingredient and instruction rows, `nutritionData`, tag allow-lists) lives in
+[`server/util/recipeSchema.js`](../server/util/recipeSchema.js), which drops unknown nested keys the way `pickFields`
+drops unknown top-level ones.
 
 ### 3.6 Atomic writes — conditional filter, no read-then-write
 

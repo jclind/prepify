@@ -212,6 +212,22 @@ describe('adult-content canary alert', () => {
     expect(sendMock).not.toHaveBeenCalled()
   })
 
+  it('treats an empty MODERATION_ALERT_THROTTLE_MS as unset, not as no throttle', async () => {
+    process.env.MODERATION_ALERT_THROTTLE_MS = ''
+    jest.useFakeTimers()
+    try {
+      // Past any real clock an earlier test stamped, and below the next test's base.
+      jest.setSystemTime(5_000_000_000_000)
+      const fire = () => notifyAdultContentFlag({ context: 'recipe.image', adult: 'LIKELY', racy: 'x', violence: 'x', verdict: 'medium' })
+      await fire()
+      await fire()
+      await flushNotifications()
+      expect(sendMock).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('throttles repeat alerts within the window, then sends again after it', async () => {
     process.env.MODERATION_ALERT_THROTTLE_MS = '60000' // 1-min window
     jest.useFakeTimers()

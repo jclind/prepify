@@ -83,8 +83,9 @@ router.post('/bug-reports', submitLimiter, optionalAuth, asyncHandler(async (req
 
   // Ping the admin so a new report doesn't sit unseen in the queue. Background +
   // best-effort: a slow/missing email provider never affects the submitter.
+  // Throttled to one alert per window across processes (see util/email.js).
   notifyInBackground(
-    notifyBugReportFiled({
+    notifyBugReportFiled(db, {
       category: doc.category,
       description: doc.description,
       url: doc.url,

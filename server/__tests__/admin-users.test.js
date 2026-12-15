@@ -16,6 +16,8 @@ const TEST_UID = 'test-uid'
 afterEach(async () => {
   admin.__resetClaims()
   admin.__resetUsers()
+  admin.__resetRevoked()
+  admin.__revokeRefreshTokens.mockClear()
   const db = getDB()
   await Promise.all([
     db.collection('users').deleteMany({}),
@@ -128,6 +130,16 @@ describe('GET /api/admin/users', () => {
     expect(res.body.users[0].username).toBe('beta')
     expect(res.body.totalCount).toBe(3)
   })
+
+  // CR-33: a repeated ?query= parses as an array, and calling .trim() on it threw a 500.
+  it('400s a repeated query param instead of 500ing', async () => {
+    admin.__setClaims({ admin: true })
+    const res = await request(app)
+      .get('/api/admin/users?query=a&query=b')
+      .set(AUTH_HEADER)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('query must be a single string')
+  })
 })
 
 describe('GET /api/admin/users/:uid', () => {
@@ -225,5 +237,53 @@ describe('PATCH /api/admin/users/:uid/status', () => {
       .set(AUTH_HEADER)
       .send({ status: 'suspended' })
     expect(res.status).toBe(404)
+  })
+})
+
+// AC-15: a ban ends the user's sessions, and an admin token is checked for
+// revocation so a removed admin loses access right away.
+describe('session revocation', () => {
+  const banU1 = () => {
+    admin.__setClaims({ admin: true })
+    admin.__setUsers([{ uid: TEST_UID, admin: true }, { uid: 'u1', email: 'u1@x.com' }])
+    return request(app)
+      .patch('/api/admin/users/u1/status')
+      .set(AUTH_HEADER)
+      .send({ status: 'banned', reason: 'spam' })
+  }
+
+  it('revokes the banned user\'s refresh tokens', async () => {
+    const res = await banU1()
+    expect(res.status).toBe(200)
+    expect(admin.__revokeRefreshTokens).toHaveBeenCalledWith('u1')
+  })
+
+  it('still records the ban when revocation fails', async () => {
+    admin.__revokeRefreshTokens.mockRejectedValueOnce(new Error('auth down'))
+    const res = await banU1()
+    expect(res.status).toBe(200)
+    const doc = await getDB().collection('users').findOne({ _id: 'u1' })
+    expect(doc.status).toBe('banned')
+  })
+
+  it('does not revoke on suspend or restore', async () => {
+    admin.__setClaims({ admin: true })
+    admin.__setUsers([{ uid: TEST_UID, admin: true }, { uid: 'u1', email: 'u1@x.com' }])
+    await request(app)
+      .patch('/api/admin/users/u1/status')
+      .set(AUTH_HEADER)
+      .send({ status: 'suspended' })
+    await request(app)
+      .patch('/api/admin/users/u1/status')
+      .set(AUTH_HEADER)
+      .send({ status: 'active' })
+    expect(admin.__revokeRefreshTokens).not.toHaveBeenCalled()
+  })
+
+  it('rejects a revoked admin token on an admin route', async () => {
+    admin.__setClaims({ admin: true })
+    await admin.__revokeRefreshTokens(TEST_UID)
+    const res = await request(app).get('/api/admin/users').set(AUTH_HEADER)
+    expect(res.status).toBe(401)
   })
 })

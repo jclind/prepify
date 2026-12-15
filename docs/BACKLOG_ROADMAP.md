@@ -2978,3 +2978,65 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2026-12-12** — Released 1.2.15 through [#435](https://github.com/jclind/prepify/pull/435) (`989eda8`): #433 (a
   Google sign-up's name and photo go public only when the user keeps them; blank display names allowed) and the
   bump (#434). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.15.
+- **2026-12-12** — Merged [#436](https://github.com/jclind/prepify/pull/436), from Jesse's 1.2.15 smoke test: an
+  account with both Google and a password linked was asked for the password to delete itself (and to change its
+  email or password) even when signed in through Google, so a user who never knew that password couldn't delete
+  the account. The reauth method now follows the ID token's `sign_in_provider` (`src/util/reauthMethod.ts`): a
+  Google session confirms through the Google popup, a password session still enters the password. Codex round 1
+  found the email change opening the popup after a network wait (popup could be blocked), round 2 found a rejected
+  Google sign-in landing on the hidden password field; both fixed in the PR. Live check on dev: password path 9/9,
+  Google path 12/12 with the sign-in provider stubbed (a real Google sign-in can't run headless).
+- **2026-12-12** — Released 1.2.16 through [#438](https://github.com/jclind/prepify/pull/438) (`3bc2511`): #436 and
+  the bump (#437). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.16.
+- **2026-12-12** — Phase 4 of the review fix plan, first group, merged into `development` (each with a test shown
+  failing on `development` first, green CI, and a Codex review with no findings):
+  [#439](https://github.com/jclind/prepify/pull/439) 4a (CR-11, an automod hold no longer overwrites an admin
+  takedown that lands during the moderation calls), [#440](https://github.com/jclind/prepify/pull/440) 4b (CR-21,
+  a non-object ingredient row is a 400, not a 500 or a stored bad row),
+  [#441](https://github.com/jclind/prepify/pull/441) 4c (AC-P3, ingredient parse rejects strings over 200 characters
+  before the quota, proxy, telemetry, and logs), [#442](https://github.com/jclind/prepify/pull/442) 4m (AC-19 and
+  CR-33, reports need an existing recipe; a repeated admin `query` param is a 400), and
+  [#443](https://github.com/jclind/prepify/pull/443) 4n (CR-37, review sorts end in `_id`; the two `getReviews`
+  indexes now end in `_id: -1`, and the old two-key ones stay on existing databases as unused prefixes). Full server
+  suite on the merged `development`: 1,149 of 1,149. Noticed, not fixed: the reports, bug-reports, and audit-log
+  admin lists also page on `createdAt` alone; a review report isn't checked against a real review.
+- **2026-12-12** — Phase 4, second and third groups, merged into `development` (tests failing on `development`
+  first, green CI, Codex at xhigh): [#445](https://github.com/jclind/prepify/pull/445) 4i (CR-20, collection
+  filing that races a save or unsave finishes the filing or returns `409 SAVE_CONFLICT`, never a fake 200),
+  [#446](https://github.com/jclind/prepify/pull/446) 4e (AC-9, CR-19, CR-22: review and rating deletes clear one
+  field and delete the doc only if it is empty and not taken down at write time; a taken-down doc survives so a
+  repost stays hidden; blank review text is a 400; Codex round 1 caught that restoring an emptied takedown showed
+  a blank review, fixed by deleting it on restore), [#447](https://github.com/jclind/prepify/pull/447) 4k (AC-14,
+  one bug-report alert email per 15 minutes across processes through an `alertThrottle` doc,
+  `BUG_REPORT_ALERT_THROTTLE_MS`, fail closed; Codex caught that 0 didn't fully turn it off),
+  [#448](https://github.com/jclind/prepify/pull/448) 4l (AC-17, invisible format characters stripped before the
+  blocklist, and handles and display names rejoin split fragments against exact stems; Codex caught that
+  stripping could join two words and lose a prose match, so text is now scanned both ways), and
+  [#449](https://github.com/jclind/prepify/pull/449) 4o (CR-16, CR-32: bulk selections clear on page change; the
+  report queue pages past 50; the queue sort ends in `_id` and both queue indexes now do too). #444 4h (CR-10,
+  rating aggregate revision check) is open: Codex found a lost write when the newer recompute dies, and the retry
+  fix is past the review size budget, so it waits on Jesse. Noticed, not fixed: the adult-content canary's
+  `adultAlertThrottleMs()` reads `MODERATION_ALERT_THROTTLE_MS=` (empty, as `.env.example` leaves it) as 0, which
+  turns that throttle off; some real surnames are refused by the identity substring match (parked for Jesse).
+- **2026-12-14** — Phase 4 finished. Merged into `development` since the last entry (tests failing on
+  `development` first, green CI, Codex at xhigh): [#444](https://github.com/jclind/prepify/pull/444) 4h (CR-10, a
+  rating recompute claims a `ratingRevision` and retries from a fresh read, up to 5 times, when a newer one wins),
+  [#450](https://github.com/jclind/prepify/pull/450) 4d (CR-P5, recipe shape validated server-side, unknown nested
+  keys dropped, image hosts limited; CR-P5 4q was already fixed by D7),
+  [#451](https://github.com/jclind/prepify/pull/451) 4f (recipe and account deletes share `teardownRecipeDocs`),
+  [#452](https://github.com/jclind/prepify/pull/452) (the canary throttle reads an empty env value as unset),
+  [#453](https://github.com/jclind/prepify/pull/453) (a test fixture fix after #450 and #451 met),
+  [#454](https://github.com/jclind/prepify/pull/454) and [#459](https://github.com/jclind/prepify/pull/459)
+  (untrack and ignore a `server/node_modules` symlink that #444 committed by mistake),
+  [#455](https://github.com/jclind/prepify/pull/455) 4g (account delete takes the user's saves and mades off
+  other recipes' counters; `server/scripts/reconcileSaveMadeCounts.js` recomputes them; Codex found a save in
+  flight can leave one count high, documented as a quiet-hours run plus a second pass),
+  [#456](https://github.com/jclind/prepify/pull/456) 4j (export adds collections and made recipes and drops
+  moderator stamps; account delete clears the user's uid and email on bug reports),
+  [#457](https://github.com/jclind/prepify/pull/457) and [#458](https://github.com/jclind/prepify/pull/458) 4p
+  (account delete needs a sign-in from the last 5 minutes, `401 REAUTH_REQUIRED` otherwise; the client refreshes
+  its token after reauth; admin tokens are checked for revocation and a ban revokes refresh tokens). 4p checked
+  live on dev: a stale session is refused and keeps the account, a wrong password is refused, a password reauth
+  deletes. The Google path is covered by unit tests only. Suites on `development` at 51ddfb19: server 1,286 of
+  1,286, frontend 1,058 passed and 2 skipped. Still parked for Jesse: surnames refused by the identity substring
+  match.
