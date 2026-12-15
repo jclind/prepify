@@ -204,6 +204,29 @@ describe('ReviewComposer', () => {
     expect(mockNewReview).not.toHaveBeenCalled()
   })
 
+  it('does not say the rating is saved while the star is still saving', async () => {
+    const user = userEvent.setup()
+    mockAddRating.mockReturnValue(new Promise(() => {}))
+    wrap(<ReviewComposer recipeId='recipe-1' />)
+    await screen.findByText('Tap a star — or just write')
+    await user.click(screen.getByTestId('star-ratings-rating'))
+    await user.click(screen.getByText('Share your review'))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(mockNewReview).not.toHaveBeenCalled()
+  })
+
+  it('drops the saved note when the rating changes afterwards', async () => {
+    const user = userEvent.setup()
+    mockRemoveRating.mockReturnValue(new Promise(() => {}))
+    mockCheckIfReviewed.mockResolvedValue({ reviewed: true, rating: 4 })
+    wrap(<ReviewComposer recipeId='recipe-1' />)
+    await screen.findByText('Remove rating')
+    await user.click(screen.getByText('Share your review'))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    await user.click(screen.getByText('Remove rating'))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('with no star and an empty box, Share still asks for words', async () => {
     const user = userEvent.setup()
     wrap(<ReviewComposer recipeId='recipe-1' />)
