@@ -91,6 +91,17 @@ describe('moderationBlocklist.checkBlocklist', () => {
     expect(checkBlocklist('Scunthorpe', 'username')).toBeNull()
   })
 
+  it('lets real surnames that contain a soft stem through as names and handles', () => {
+    const names = ['Yamashita', 'Kinoshita', 'Matsushita', 'Takeshita', 'Miyashita', 'Morishita', 'Slutsky', 'Slutskaya']
+    for (const surname of names) {
+      expect(checkBlocklist(`Ken ${surname}`, 'displayName')).toBeNull()
+      expect(checkBlocklist(surname.toLowerCase(), 'username')).toBeNull()
+    }
+    // Only the whole word is exempt: the stem embedded in anything else still fails.
+    expect(checkBlocklist('yamashitlord', 'username')).toMatchObject({ kind: 'slur' })
+    expect(checkBlocklist('slutskyx', 'username')).toMatchObject({ kind: 'slur' })
+  })
+
   it('applies URL/domain spam rules only to identity fields', () => {
     expect(checkBlocklist('visit www.spam.com', 'username')).toMatchObject({ kind: 'spam' })
     // A recipe body legitimately contains links — not flagged by the blocklist.

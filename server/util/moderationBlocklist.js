@@ -129,6 +129,16 @@ const BENIGN_ALLOWLIST = new Set(
     'shitzu', // common misspelling of "shih tzu" — contains "shit"
     'retardant', // e.g. fire retardant — contains "retard"
     'niggardly', // archaic "stingy" — contains "niggar" (not "nigger"), pinned for safety
+    // Real surnames refused as usernames and display names, where every soft stem
+    // is substring-matched. Add a name here when someone reports theirs refused.
+    'yamashita', // Japanese surnames ending in "shita" contain "shit"
+    'kinoshita',
+    'matsushita',
+    'takeshita',
+    'miyashita',
+    'morishita',
+    'slutsky', // Slavic surname; contains "slut"
+    'slutskaya', // its feminine form
   ].map(normalizeToken)
 )
 
