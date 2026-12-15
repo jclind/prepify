@@ -3040,3 +3040,18 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   deletes. The Google path is covered by unit tests only. Suites on `development` at 51ddfb19: server 1,286 of
   1,286, frontend 1,058 passed and 2 skipped. Still parked for Jesse: surnames refused by the identity substring
   match.
+- **2026-12-15** — 1.2.17 released: Phase 4 (#439 to #459) and [#460](https://github.com/jclind/prepify/pull/460)
+  promoted in [#462](https://github.com/jclind/prepify/pull/462), version bump
+  [#461](https://github.com/jclind/prepify/pull/461). `/version` shows `52bc18b` on 2026-12-15. Before the
+  promotion, a pre-release review covered the four riskiest areas (recipe validator, ratings, account delete,
+  boot indexes): Codex (gpt-6.1-sol) and Gemini 4 Neon read the code, and an Opus agent tested live on dev. All
+  three found that the form let a section label go past the validator's 1000-character cap, which failed every
+  draft save and the publish; #460 caps the add-label box and the inline label edit. The live test showed
+  release lost rating writes under 14 parallel raters and development didn't. Checked against the 2026-12-14
+  production backup in memory: every recipe and draft passes the validator, the blocklist has no hits on
+  existing content, the save and made counters were already right, and the server boots with the new indexes.
+  Noticed, not fixed (Jesse, 2026-12-15, rare and admin-only or no worse than release): a transient Firebase
+  error during the admin token revocation check gives the admin a 401, or an anonymous view on public routes,
+  with no log; `recomputeRecipeRating` returns normally after 5 lost attempts, so the average stays stale only
+  if the last claimant also dies; `deleteAccount` reads the user's rated recipes before its transaction, so a
+  rating posted in that gap isn't recomputed (also in release).
