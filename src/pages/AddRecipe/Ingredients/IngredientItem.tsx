@@ -17,7 +17,7 @@ import {
 import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import '../ListComponents/Item.scss'
 import { TailSpin } from 'react-loader-spinner'
-import { INGREDIENT_MAX_LENGTH } from 'src/util/recipeLimits'
+import { INGREDIENT_MAX_LENGTH, LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
 import IngredientItemText from 'src/Components/IngredientItemText/IngredientItemText'
 
 
@@ -275,6 +275,10 @@ const IngredientItem: FC<IngredientItemProps> = ({
       // itself fail on the server. The editor stays open so the text isn't lost.
       if (!isLabel && isChanged && value.length > INGREDIENT_MAX_LENGTH) {
         toast.error(`An ingredient cannot exceed ${INGREDIENT_MAX_LENGTH} characters.`)
+        return
+      }
+      if (isLabel && isChanged && value.length > LABEL_MAX_LENGTH) {
+        toast.error(`A section label cannot exceed ${LABEL_MAX_LENGTH} characters.`)
         return
       }
 
