@@ -191,6 +191,51 @@ describe('ReviewComposer', () => {
     expect(mockToast.error).toHaveBeenCalled()
   })
 
+  it('with a star set and an empty box, Share says the rating is saved instead of asking for words', async () => {
+    const user = userEvent.setup()
+    mockCheckIfReviewed.mockResolvedValue({ reviewed: true, rating: 4 })
+    wrap(<ReviewComposer recipeId='recipe-1' />)
+    await screen.findByText('Remove rating')
+    await user.click(screen.getByText('Share your review'))
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your rating is saved. Write a few words if you want to share a review too.'
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(mockNewReview).not.toHaveBeenCalled()
+  })
+
+  it('does not say the rating is saved while the star is still saving', async () => {
+    const user = userEvent.setup()
+    mockAddRating.mockReturnValue(new Promise(() => {}))
+    wrap(<ReviewComposer recipeId='recipe-1' />)
+    await screen.findByText('Tap a star — or just write')
+    await user.click(screen.getByTestId('star-ratings-rating'))
+    await user.click(screen.getByText('Share your review'))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(mockNewReview).not.toHaveBeenCalled()
+  })
+
+  it('drops the saved note when the rating changes afterwards', async () => {
+    const user = userEvent.setup()
+    mockRemoveRating.mockReturnValue(new Promise(() => {}))
+    mockCheckIfReviewed.mockResolvedValue({ reviewed: true, rating: 4 })
+    wrap(<ReviewComposer recipeId='recipe-1' />)
+    await screen.findByText('Remove rating')
+    await user.click(screen.getByText('Share your review'))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    await user.click(screen.getByText('Remove rating'))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('with no star and an empty box, Share still asks for words', async () => {
+    const user = userEvent.setup()
+    wrap(<ReviewComposer recipeId='recipe-1' />)
+    await screen.findByText('Tap a star — or just write')
+    await user.click(screen.getByText('Share your review'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/at least 5 characters/)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('submitting fewer than 5 characters shows an inline error and does not post', async () => {
     const user = userEvent.setup()
     wrap(<ReviewComposer recipeId='recipe-1' />)

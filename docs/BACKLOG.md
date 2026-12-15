@@ -1,6 +1,6 @@
 # Prepify — Backlog
 
-> **[Reconciled 2026-09-23]:** Status snapshot for reading this file: both `package.json`s are at 1.0.2 (commit `154fa80`, PR #333) with `@jclind/ingredient-parser` pinned `2.2.0` in both trees (PR #332), but there is still no v1.0.2 git tag or GitHub release (latest is 1.0.1) and the development-to-release deploy PR #334 is open, so 1.0.2 and the 2.2.0 pricing fixes are merged to development but not on prod. Also, both Mongo Atlas clusters were terminated and recreated empty on 2026-08-20, so any item premised on pre-outage prod data (legacy string `_id`s, mistyped rating docs, v1 price backfills) needs owner re-confirmation. The worst individual claims are annotated inline below. Checked: `package.json:3`, `server/package.json:3`, `package.json:11`, `gh release list`, `gh pr list`, commit `b5dabc5`.
+> **[Reconciled 2026-12-15]:** Status snapshot for reading this file: both `package.json`s are at 1.2.17 with `@jclind/ingredient-parser` 2.5.0 in both trees ([#392](https://github.com/jclind/prepify/pull/392)). 1.2.17 is in production: [#462](https://github.com/jclind/prepify/pull/462) promoted it on 2026-12-15, and `/version` reports `release` at `52bc18b`. Deploy PR #334 merged on 2026-11-01, so the 2.2.0 pricing fixes have been live since 1.0.2. GitHub has tags and releases only for 1.0.0 and 1.0.1; later versions have neither. Both Mongo Atlas clusters were terminated and recreated empty on 2026-08-20, so any item premised on pre-outage prod data (legacy string `_id`s, mistyped rating docs, v1 price backfills) needs owner re-confirmation. The worst individual claims are annotated inline below. This replaces the 2026-09-23 snapshot, which said 1.0.2 and parser 2.2.0 were merged but not on prod. Checked: `package.json:3`, `server/package.json:3`, `package.json:12`, `gh release list`, `gh pr view 334`, `gh pr view 462`, `curl https://api.prepifymeals.com/version`, commit `b5dabc5`.
 
 Triaged from Jesse's running notes (2026-06-17). This is the general backlog: bugs, UX polish,
 a11y, tech debt, testing, and ideas. The beta→1.0 launch checklist lives separately in
@@ -586,6 +586,7 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
     nothing else. Old recipes keep their old numbers until someone edits them, which also means a fix
     doesn't retroactively repair them — a backfill would, and none is written.)*
   > **[Reconciled 2026-09-23]:** "Not yet deployed to prod" is no longer true for this fix set: PR #329 (merged 2026-08-26, "deploy: development -> release (ingredient price confidence #327, badge a11y #328)") carried it to the release branch and v1.0.1 shipped 2026-08-26. The newer 2.2.0 parser fixes (#332, #333) are merged to development only: deploy PR #334 is still open and there is no v1.0.2 tag or GitHub release, so 2.2.0 pricing is not on prod as of 2026-09-23. Checked: `gh pr list --state all`, `gh release list`.
+  > **[Reconciled 2026-12-15]:** The 2.2.0 fixes are on prod now. #334 merged on 2026-11-01 and promoted 1.0.2, and prod has run parser 2.5.0 since 1.2.8 ([#392](https://github.com/jclind/prepify/pull/392), [#394](https://github.com/jclind/prepify/pull/394)). Checked: `gh pr view 334`, `package.json:12`, `docs/BACKLOG_ROADMAP.md` 2026-11-01 entry.
 
   Pairs with the user-editable price feature filed under Features (a manual override is both a feature and the
   workaround for every ingredient the table will never cover). Cross-ref the N1 "$10 parfait" item above:
@@ -877,6 +878,9 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
 
 ## UX / visual polish
 
+- `[ ]` **The Made It button shifts the layout while it loads** *(Jesse, smoke test of 1.2.17, filed 2026-12-15)* — `src/pages/SingleRecipe/Buttons/MadeRecipeBtn.tsx` swaps the "Made It" label for a 26px `TailSpin` while the request runs, so the button changes size and the controls around it move. **Fix:** keep the label in place and overlay the spinner (the `btn-overlay` pattern `ReviewComposer` uses), so the box never resizes.
+- `[ ]` **Text left in the add-instruction or add-ingredient box is lost on publish** *(Jesse, smoke test of 1.2.17, filed 2026-12-15)* — an instruction typed into "Add instruction for your recipe." without pressing Enter never joins the list, and Create Recipe or Save Changes publishes without it, with no warning. Jesse does this often. **Fix idea:** on submit, if either add box holds text, warn first ("You have an instruction you didn't add") with Add it / Discard, or add it automatically. Check the ingredient box the same way.
+- `[x]` **A star-only rating looks like it needs words** *(Jesse, smoke test of 1.2.17, filed 2026-12-15; fixed in [#465](https://github.com/jclind/prepify/pull/465): with a star set and an empty box, Share shows a gray "Your rating is saved" note under the button)* — on the review composer a tapped star saves at once, but clicking Share your review with an empty box shows "Reviews need at least N characters", which reads as if the rating didn't count. **Fix idea:** with a star set and no text, say the rating is saved instead (or hide the Share button until there's text). `src/pages/SingleRecipe/DataSections/RatingsAndReviews/Reviews/ReviewComposer.tsx`.
 - `[x]` **`closestFraction` snaps every non-integer quantity to one of 9 fractions and never rounds up past 7/8** *(fixed in [#284](https://github.com/jclind/prepify/pull/284), B4: `closestFraction` now rolls the remainder over to the next whole number when it's at least as close to 1 as to the nearest table fraction — 0.9375 ties up — so `0.95`→"1", `1.96`→"2"; sub-threshold `1.9`→"1 7/8" unchanged)* — decimals in `[0.9375, 1.0)` render as "7/8" instead of rounding up to the next whole number, and every non-"nice" quantity shows up to ~1/16 error. This is the sole quantity renderer on the recipe page, printable view, and add-recipe row; `parseIngredientString` returns literal decimals (e.g. `0.95 lb`→`0.95`), so directly-entered amounts are distorted, not just scaled ones. `src/util/formatQuantity.ts:22`. **Fix:** round up when the fractional remainder exceeds the largest table entry (or widen the fraction table).
 - `[x]` **Ingredient ranges (e.g. "2-3 cups") are flattened to the low end everywhere they display** *(fixed in [#284](https://github.com/jclind/prepify/pull/284), B4: new `formatIngredientQuantity()` renders the `minQty`–`maxQty` range as the single display entry point for SingleRecipe/PrintableRecipe/add-recipe row, and `updateIngredients` scales both bounds so a range rescales with servings — 2–3 → 4–6; a narrow range whose bounds round to the same fraction collapses to that single value)* — `parseIngredientString` captures `minQty`/`maxQty` and `ParsedIngredient` carries both, but no renderer reads them (`SingleRecipe.tsx:214`, `PrintableRecipe.tsx:103-105`, `IngredientItemText.tsx:23` all show only `quantity`, the low end) and `updateIngredients` only scales `quantity`. "2-3 cups flour" renders as "2 cups flour", silently dropping the "-3" the author typed. **Fix:** render the `minQty`–`maxQty` range when present (and scale both bounds).
 - `[x]` *(fixed in [#281](https://github.com/jclind/prepify/pull/281), B1: draft creation now gates on `hasDraftableContent()` — a mapped type over `Required<RecipeDraftContent>` — instead of title alone, so any real content autosaves as an "Untitled draft"; a pristine form still creates nothing. A hard refresh inside the debounce window remains open as the follow-up below.)* **Add-recipe content entered before a title is never autosaved and is lost on refresh/close** *(from `sweeps/BUG_HUNT_2026-07-09.md` D3, filed 2026-07-10; boarded Wave 9 · B1)* — draft creation is gated on a non-blank title (`canCreateDraft = !!title.trim()`), so ingredients/instructions/description/times entered before the title are never persisted (the unmount flush also no-ops). A user who fills substantial content before naming the recipe loses all of it. `src/pages/AddRecipe/useDraftAutosave.ts:107`. **Fix:** trigger draft creation on any substantive content (not title alone), or warn on unload when untitled content exists. *(Gates out stray-keystroke throwaway drafts today — preserve that intent.)*
@@ -884,7 +888,7 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
 - `[x]` **Signed-out `/add-recipe` shows a persistent "Couldn't save draft" indicator on any content entry** *(filed 2026-07-10, off the B1 [#281](https://github.com/jclind/prepify/pull/281) review; boarded Wave 10 · V8; **closed in [#294](https://github.com/jclind/prepify/pull/294), merged 2026-07-10, with a stale-premise correction**: `/add-recipe` is inside the `PrivateRoute` group (`src/App.tsx:220`), so a signed-out user is redirected to `/login` and the filed symptom is unreachable via routing in this tree — live-verified (redirect fires, zero `/api/drafts` requests). The auth-aware `'signed-out'` status + calm "Sign in to save drafts" copy shipped anyway as unit-tested defense-in-depth should the route ever be un-gated)* — `/add-recipe` isn't auth-guarded, and `DraftAPI.createDraft` no-ops to `null` without a UID, which `useDraftAutosave` (correctly) surfaces as `status: 'error'`. Pre-existing class (it fired on the first *title* keystroke before B1), but the broadened create gate now triggers it from any field. Consider auth-aware copy ("Sign in to save drafts") or gating autosave on auth instead of an alarming error badge. `src/pages/AddRecipe/DraftSaveStatus.tsx`, `useDraftAutosave.ts`.
 - `[x]` **No way home from the login/signup pages** *(fixed in [#257](https://github.com/jclind/prepify/pull/257),
   N3; triaged 2026-07-08; filed 2026-06-18)* — both auth pages
-  render outside `Layout` (no navbar: `src/App.tsx:405-406`) and the "P" brand mark is a plain `<div>` on both
+  render outside `Layout` (no navbar: `src/App.tsx:416-417`) and the "P" brand mark is a plain `<div>` on both
   (`src/pages/Login/Login.tsx:39`, `src/pages/Signup/Signup.tsx:49`); the only links go to
   forgot-password/signup/terms/privacy/login — never `/`. Three redesign passes (`ca54b8c`, `27b0798`,
   `b994007`) touched these files without adding one. Fix: wrap the brand mark in `<Link to='/'>` on both
@@ -996,11 +1000,11 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
   empty-state card (icon + search + "Browse all recipes" CTA), and fixed 404 routing so a missing
   recipe renders instantly instead of retrying ~7s then showing a generic error.
 - `[x]` **Drop search from the topmost navbar on /recipes** — **done (verified 2026-06-26):**
-  `src/Components/Navbar/desktop/DesktopBar.tsx:47` gates the top-bar search on
-  `const showSearch = pathname !== '/recipes'` (block at `:51-54`, `dnav--no-search` modifier at `:50`), so
+  `src/Components/Navbar/desktop/DesktopBar.tsx:50` gates the top-bar search on
+  `const showSearch = pathname !== RECIPES_PATH` (block at `:54-58`, `dnav--no-search` modifier at `:53`), so
   the recipes page no longer carries search in the top-most bar; it still shows everywhere else. *(noted
-  2026-06-10; the hardcoded `'/recipes'` literal here is the same one tracked under the route-const tech-debt
-  item.)*
+  2026-06-10; the `'/recipes'` literal here became the `RECIPES_PATH` constant in
+  [#242](https://github.com/jclind/prepify/pull/242), and the line numbers were updated 2026-12-15.)*
 - `[x]` **Serving price not prominent enough** — *fixed in PR #160 (track 2c)*; per-serving cost is now
   a brand-orange price-tag tile in the top action bar.
 - `[x]` **Review UI needs work** — *fixed in PR #160 (track 2c)*; "Your review" is now an eyebrow label
@@ -1186,10 +1190,13 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
       `#eeeeee`; `#c5421a` on `#f5f5f5`; `#d83a0a`/`#bb4b00` only on near-white.
     - Decision axes: how vivid vs how deep · uniform-everywhere vs logo-as-special-case (large-text exemption)
       · how light to push the page background (card-pop trade-off).
-  - `[x]` **Nav-logo wordmark (#184):** darkened to `$primary-accessible` on any light nav surface — the
+  - `[~]` **Nav-logo wordmark (#184):** darkened to `$primary-accessible` on any light nav surface — the
     desktop solid bar (`.nav--solid`, incl. Home once scrolled) and the mobile bar on non-hero pages (new
     `.nav--dark-links` class, since `.nav--solid` is desktop-only and Lighthouse a11y emulates mobile). The
-    transparent-over-hero logo keeps vivid `#ff5722` on its dark photo.
+    transparent-over-hero logo keeps vivid `#ff5722` on its dark photo. *(reopened 2026-12-15: the wiring is
+    still in place, but `$primary-accessible` is `#ff5722` again since the orange revert above
+    (`src/helpers.scss:26`), so the wordmark is 2.72:1 on the light nav, under the 3:1 large-text bar. The
+    owner kept the vivid orange for now (fix plan D10, 2026-11-06). This closes with the brand-orange recolor.)*
   - `[x]` **Beta-tag (#184):** per owner call (it's removed at the 1.0 cutover anyway), recoloured from
     light-on-`#00adb5` (2.78:1) to white-on-`$secondary-accessible` (5.27:1). This is what **unpinned the
     Lighthouse score** — the binary `color-contrast` audit had been failing on every page purely because of
@@ -1221,7 +1228,8 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
   doesn't show in the per-page scores). The base fills are fine; only the hover regresses. Fix: darken
   `$primary-hover` to an AA-passing shade (e.g. `≤ #c5421a`, white-on-it 5.04 — or reuse `$primary-accessible
   #bf360c`). NB the a11y brand pass already side-stepped this on the recipe Save button (`SingleRecipe.scss`
-  uses a literal `#a52f0a` hover with a comment, *not* `$primary-hover`). *(surfaced 2026-06-25 while merging
+  uses a literal `#a52f0a` hover with a comment, *not* `$primary-hover`; that literal is gone since
+  [#219](https://github.com/jclind/prepify/pull/219), where every orange fill hover became `$hover-brighten`). *(surfaced 2026-06-25 while merging
   the brand-contrast PR #184 over the design-tokens track.)* After the recolor, re-check that `$hover-brighten`
   (brightness 1.06) doesn't push the new orange fill below WCAG AA contrast (per
   [`design/button-hover-audit.md`](./design/button-hover-audit.md)).
@@ -1363,7 +1371,7 @@ findings table.)*
   security sweep.)* **Done:** the `updatePrivacy` limiter merged in S2/PR
   [#229](https://github.com/jclind/prepify/pull/229) (2026-07-05); the `acknowledgeAchievements` half landed in
   S4/PR [#230](https://github.com/jclind/prepify/pull/230) (2026-07-06) with `profileWriteLimiter`.
-- `[x]` **`POST /recipes/:id/save` counter update is read-then-write (TOCTOU)** *(fixed in [#228](https://github.com/jclind/prepify/pull/228), S1: replaced the read-then-`$push`/`$inc` with one atomic conditional write — a `{ _id: uid, 'savedRecipes.recipeId': { $ne: recipeId } }`-gated `$push` at `server/routes/recipes.js:856`, bumping `numTimesSaved` only when the push actually landed (MongoDB re-checks the array-absent filter under the doc write lock), so a racing double-save now 409s instead of double-counting.)* —
+- `[x]` **`POST /recipes/:id/save` counter update is read-then-write (TOCTOU)** *(fixed in [#228](https://github.com/jclind/prepify/pull/228), S1: replaced the read-then-`$push`/`$inc` with one atomic conditional write — a `{ _id: uid, 'savedRecipes.recipeId': { $ne: recipeId } }`-gated `$push` at `server/routes/recipes.js:1027`, bumping `numTimesSaved` only when the push actually landed (MongoDB re-checks the array-absent filter under the doc write lock), so a racing double-save now 409s instead of double-counting.)* —
   `server/routes/recipes.js:760-773` reads `alreadySaved` then `$push`+`$inc`, so two concurrent saves from
   one user can both pass the guard and double-count `numTimesSaved`. Single-user, low impact. (The sibling
   `madeRecipe` counter-inflation — same shape but exploitable by *intentional* repeat POSTs — was fixed in
@@ -1507,6 +1515,15 @@ findings table.)*
   `src/util/calculateServingPrice.ts` and server `server/util/calculateServingPrice.js`) use `Number()` +
   `isNaN`. A numeric *string* therefore counts as priced in two of the three. Only reachable through legacy
   v1 documents, so it isn't biting anyone yet. **Fix:** one shared predicate, used by all three.
+  *(recounted 2026-12-15: there are seven copies now, and the server rejects a string price. Client:
+  `isUnpricedIngredient` in `src/util/unpricedIngredients.ts` (`typeof`, also behind `hasUnpricedRow`), the
+  subtotal in `IngredientsContainer.tsx` (`Number()` + `isNaN`), `priceDisplay` in `IngredientItem.tsx`
+  (`typeof`), and `src/util/calculateServingPrice.ts` (`Number()` + `isNaN`). Server:
+  `server/util/calculateServingPrice.js` (`Number()` + `isNaN`), the price check in
+  `server/util/recipeLimits.js` (#338, a present price must be a finite number of 0 or more), and
+  `server/util/recipeSchema.js` ([#450](https://github.com/jclind/prepify/pull/450), a finite number or
+  null). So a legacy row with `totalPriceUSACents: "150"` counts in the subtotal, shows the unpriced chip,
+  and fails the save with a 400. The shared predicate should match the server: a finite number, or no price.)*
 - `[ ]` **Every price explanation lives in a `title` attribute, which never fires on touch** *(filed
   2026-08-26, same session)* — the provenance wording shipped in
   [#327](https://github.com/jclind/prepify/pull/327) explains *why* a price is an estimate, and on a phone
@@ -1682,7 +1699,7 @@ findings table.)*
   evaluate licensing/cost and whether it can also cover the macros currently stored in `nutritionData`.
   Note: because of this planned retirement, the formerly-bundle-public Edamam keys are **intentionally not
   being rotated** (see RELEASE_PLAN §B "Rotate any key…"). No deadline; not a 1.0 blocker.
-- `[ ]` **`@jclind/ingredient-parser` data is co-mingled in the Prepify app DB** — the parser's
+- `[x]` **`@jclind/ingredient-parser` data is co-mingled in the Prepify app DB** — the parser's
   ingredient data (from the v1 *in-process* library era, when the package wrote to whatever Mongo it was
   handed — Prepify's own `prepify` database) lives in the **same** DB as the app's recipes/users/reviews.
   **Confirmed by the 2026-06-25 inventory:** the two collections are `ingredients` (119 docs, 755KB — the
@@ -1695,6 +1712,11 @@ findings table.)*
   Mongo split:** `mongodump --excludeCollection` these from the Prepify-app prod dump (so the new app prod
   cluster is born clean) while **preserving** them in `Cluster0` until the parser service has its own home.
   *(surfaced 2026-06-25 during dev/prod environment-split planning.)* **(post-1.0; not a blocker)**
+  *(closed 2026-12-15: there was nothing left to move. The Atlas outage terminated `Cluster0` and both app
+  clusters on 2026-08-20, and the two collections were a write-through cache that refills from Spoonacular.
+  The parser service now uses its own database, `MONGO_DB_NAME`, default `ingredient_parser`
+  (`jclind/ingredient-parser-server` commit `bc88fb5`, 2026-08-20). Which cluster its Railway `MONGO_URI`
+  points at can't be checked from this repo.)*
 - `[x]` **Account tab heading duplicates SegmentedNav's route map** — the visually-hidden per-tab `<h2>`
   in `Account.tsx` (added for heading-order in the a11y sweep) derives its label from an inline
   `location.pathname.includes(...)` chain that re-encodes the four account route strings
@@ -1790,16 +1812,26 @@ findings table.)*
   compensating `deleteObject` if the POST failed (server moderation block, 4xx/5xx, network drop). So every
   failed create leaked a storage object that no recipe doc referenced. Low. *(surfaced 2026-07-08 in the
   docs-folder audit; fixed 2026-07-09. Follow-up: a **successful** editRecipe image-swap still orphans the old
-  object — separate from this failed-submit fix.)*
+  object — separate from this failed-submit fix.)* *(The follow-up is filed as its own item below.)*
+- `[ ]` **A successful recipe image swap orphans the old image** *(filed 2026-12-15 from the 2026-11-05
+  docs-vs-code review, F32)*. When an edit replaces the recipe photo, `PUT /editRecipe`
+  (`server/routes/recipes.js`) saves the new URL and never deletes the old object, and the client deletes
+  only on a failed save (`src/api/recipes.ts`). Each swap leaves the old file in Storage with no recipe
+  pointing at it. Low: about 18 recipes exist. **Fix:** after the update commits, call `deleteRecipeImage(oldUrl,
+  recipe.userId)`, which since [#359](https://github.com/jclind/prepify/pull/359) and
+  [#364](https://github.com/jclind/prepify/pull/364) deletes only this project's bucket and the owner's
+  `recipeImages/{uid}/` path. The larger orphan reaper for direct uploads is deferred with fix plan D6.
 - `[x]` **Point Railway at the production branch** — **done (2026-06-26, per the dev/prod env-split work):**
   Railway now runs two services — a prod service deploying the `release` branch (→ prepify-prod Mongo +
   prepify-9b974 Firebase, `FRONTEND_URLS` = the prepifymeals.com origins, CORS verified live) and a dev
   service deploying `development` (→ prepify-dev infra). *(Branch selection is a Railway-dashboard setting, so
   not visible in-repo; `docs/archive/RELEASE_GAMEPLAN.md` still lists it as open and should be reconciled too.)*
 - `[x]` **Rotate the exposed `Cluster0` Mongo `jesse` password** — **done (Jesse, 2026-06-26).** The old
-  shared `Cluster0` cluster (which still holds the `@jclind/ingredient-parser` data and serves as the
-  prepify-prod/dev restore fallback) had its previously-exposed `jesse` SCRAM password rotated. *(Distinct
-  from the deliberately-NOT-rotated Edamam keys — that waiver is Edamam-only.)*
+  shared `Cluster0` cluster ~~(which still holds the `@jclind/ingredient-parser` data and serves as the
+  prepify-prod/dev restore fallback)~~ had its previously-exposed `jesse` SCRAM password rotated. *(Distinct
+  from the deliberately-NOT-rotated Edamam keys — that waiver is Edamam-only.)* *(2026-12-15: `Cluster0` no
+  longer exists. Atlas terminated it with both app clusters on 2026-08-20, so it holds no parser data and is no
+  restore fallback. See `docs/RELEASE_RUNBOOK.md`, the 2026-08-27 note on `Cluster0`.)*
 - `[ ]` **Social link previews need server-side prerendering (CSR-SPA limitation)** — track 3b (PR #170)
   added per-route OG/Twitter tags + a branded 1200×630 card and strips the static `index.html` fallbacks on JS
   boot (React 19 hoists meta natively, no cross-`<Helmet>` dedupe). But non-JS social crawlers (Facebook,
@@ -1835,13 +1867,16 @@ findings table.)*
   than reading a build-time define. Replace with a `VITE_APP_VERSION` define (wired in `vite.config.ts` off
   `package.json`) so the component doesn't reach up into the repo root and the version is injected at build.
   Nit; deferred from the R-refactor. *(surfaced 2026-07-08 in the docs-folder audit.)*
-- `[ ]` **Post-6-phase-refactor DB check** — confirm no existing database records need updating/migrating
+- `[dropped]` **Post-6-phase-refactor DB check** — confirm no existing database records need updating/migrating
   after the refactor. *(2026-06-26: the tooling exists — `server/scripts/inventory-collections.js` (the DB
   inventory utility from commit 85c0208), plus the `backfillRatingUserIds.js` / `backfillServingPrice.js`
   backfills. This remains a manual run-and-confirm task; nothing in-repo proves it's been done.)*
   - Was the Spoonacular-CDN `imagePath` Mongo migration (the `updateMany` snippet under "Spoonacular CDN URL
     Migration" in [`REFACTOR_NOTES.md`](./archive/REFACTOR_NOTES.md), now under `docs/archive/`) ever run
     against the DB? Unknown — confirm.
+  *(moot, 2026-12-15: the clusters this check was about were terminated on 2026-08-20 and recreated empty
+  (commit `b5dabc5`), so every record in them was written by post-refactor code. The `imagePath` question is
+  moot for the same reason.)*
 - `[x]` **Establish a code & architecture standard for Claude** — write a conventions doc so generated
   code stays consistent (likely an addition to `CLAUDE.md` or a new `CONVENTIONS.md`). *(fixed in
   [#244](https://github.com/jclind/prepify/pull/244), R0: shipped `docs/CONVENTIONS.md` — frontend/backend/
@@ -1899,16 +1934,20 @@ findings table.)*
       deliberately-bespoke one-offs into the scale if/when their layouts are retuned.
   *(surfaced 2026-06-25 in the design-consistency sweep; cheap wins + radius/recurring-shadow scales applied,
   type scale done 2026-07-01 PR #216; elevation re-author done 2026-07-01.)*
-- `[~]` **Collapse near-duplicate brand shades to one value**
+- `[x]` **Collapse near-duplicate brand shades to one value**
     - `[x]` **Decorative tint** — DONE (PR #192): `$primary-tint: #ff8a5c` collapses the avatar/XP gradient
       stops (`Account.scss` ×2) + the `RecipePlaceholder` icon `#ff8a65`. Purely decorative, so independent
       of the contrast work; only compiled change was the imperceptible `#ff8a65`→`#ff8a5c`.
-    - **Remaining — owned by the brand-orange recolor:** the Drafts hover `#f4501e` and the accessible
+    - ~~**Remaining — owned by the brand-orange recolor:** the Drafts hover `#f4501e` and the accessible
       hovers `#a52f0a` / `#006065` are entangled with the in-flux orange-CTA contrast story (the a11y sweep
       reverted `$primary-accessible` back to vivid `#ff5722`). Resolve them as part of that recolor, not as a
-      blind dedupe. *(surfaced 2026-06-25 in the design-consistency sweep.)*
+      blind dedupe.~~ *(surfaced 2026-06-25 in the design-consistency sweep.)* *(closed 2026-12-15: none of
+      the three shades is in `src/` anymore. The orange hovers moved to the single `$hover-brighten` in
+      [#219](https://github.com/jclind/prepify/pull/219), and the Settings nav moved to orange in
+      [#220](https://github.com/jclind/prepify/pull/220), both 2026-07-01. See
+      [`design/button-hover-audit.md`](./design/button-hover-audit.md).)*
 - `[x]` **One danger-red token** — three reds mean the same thing: `$error-red` (the token — **now
-  `#c5303f`** after the a11y pass, plus a new `$error-red-hover #b02a37`; `helpers.scss:43-44`), local
+  `#c5303f`** after the a11y pass, plus a new `$error-red-hover #b02a37`; `helpers.scss:51-52`), local
   `$danger #d23f31` (`SingleRecipe.scss:13`), and `#d64545` (`ReportControl.scss` ×7, `AdminRecipeControls.scss:87`,
   `Reports.scss:307`). Consolidate onto the token. *(audit F6; surfaced 2026-06-25; `$error-red` value
   corrected from the stale `#dc3545` on 2026-06-26.)* **(done 2026-06-29, PR #208 — repointed the local
@@ -2072,8 +2111,8 @@ findings table.)*
   `srcset`/`sizes` on the card/hero `<img>`s. The static Home hero is already a sized `.webp`. *(surfaced
   2026-06-26 in the Performance sweep.)*
 - `[ ]` **Minor code-quality follow-ups from the code-quality sweep** — none are bugs; all low priority:
-  (1) **`any` escape hatches** (~23, tsc is clean) are concentrated in react-select `styles` callbacks
-  (`provided/state: any` across CuisineSelector/MealTypeSelector/DietSelector/ReviewFilters) and a handful of
+  (1) **`any` escape hatches** (~14 as of 2026-12-15, was ~23; tsc is clean) are concentrated in react-select
+  `styles` callbacks (`provided/state: any`, now all in `src/pages/AddRecipe/recipeSelectStyles.ts`) and a handful of
   `catch (err: any)` blocks — tightening means `StylesConfig<Option, IsMulti>` generics + `err: unknown`
   narrowing; fiddly, deferred. (2) ~~**`asyncHandler` consistency**: `routes/ingredients.js` (`/parse`) and
   `routes/nutrition.js` (`/details`) use a bare `async (req,res)` with a complete internal try/catch instead of
@@ -2172,6 +2211,7 @@ findings table.)*
   Most are trivial; `updateIngredients` is the one worth a real test pass. *(surfaced 2026-06-27 in the
   code-quality & tests sweep coverage audit.)*
   > **[Reconciled 2026-09-23]:** The list has shrunk further: `formatDate` now has `src/test/formatDate.test.ts` (#309, commit `6f81bbb`) and `reorder` is exercised directly by `src/test/IngredientListReorder.test.tsx` (commit `8e59ce7`). Still no dedicated tests under `src/test/` for `capitalize`, `formatPrice`, `formatCompactCount`, `timeElapsedSince`, `recipeLimits`, `invalidateSavedCaches`, or `defaultAvatar`. Checked: `ls src/test/`, `ls src/util/`.
+  > **[Reconciled 2026-12-15]:** Five of those seven now have tests: `src/test/glm-capitalize.test.ts`, `glm-formatPrice`, `glm-formatCompactCount`, `glm-timeElapsedSince` and `glm-defaultAvatar` ([#337](https://github.com/jclind/prepify/pull/337), merged 2026-11-01). Still open: `recipeLimits` (only its constants are imported by `recipeFormValidation.test.ts`) and `invalidateSavedCaches` (named only in a comment in `useSaveRecipe.test.tsx`). Checked: `ls src/test/`, a grep of `src/test/` for both names.
 - `[ ]` **Test-quality audit follow-ups (2026-07-10)** — the six-slice suite-quality audit (see the
   test-quality PR of the same date for what already shipped) left these filed rather than fixed:
   - **Real ingredient-parser contract test (the headline gap).** `server/__tests__/ingredients.test.js:26`
@@ -2182,8 +2222,9 @@ findings table.)*
   - **Flake-hardening nits:** `cypress/e2e/addRecipe.cy.ts:162-168` keyboard-DnD helper uses fixed
     `cy.wait(300/500)` sleeps (replace by polling the dnd aria-live announcement); the
     `writeLimiter.test.js` window-reset test sleeps a real 1.2 s (wall-clock race under load);
-    `reviews.test.js:820`'s `__getUsers.mockRejectedValueOnce` can leak a queued rejection into a later test
-    if the request short-circuits (clear queued one-shots in `afterEach`).
+    ~~`reviews.test.js:820`'s `__getUsers.mockRejectedValueOnce` can leak a queued rejection into a later test
+    if the request short-circuits (clear queued one-shots in `afterEach`).~~ *(gone 2026-12-15: the `getUsers`
+    mock left the suite with [#417](https://github.com/jclind/prepify/pull/417).)*
   - **Coverage gaps (component/e2e):** SavedRecipes fetch-error path (its 3 sibling tabs have error tests,
     it doesn't); AdminUsers failure toast on rejected `setUserStatus`; browse filter-drawer e2e (filters →
     URL → `recipes` request is never driven end-to-end); named-collection add via the recipe-page popover
@@ -2196,7 +2237,7 @@ findings table.)*
 - `[ ]` **Friend system** — **post-1.0** (decided 2026-06-17). Backlog only; not in the 1.0 scope.
 - `[ ]` **AI recipe search as a paid membership feature** — **post-1.0** (decided 2026-06-17). Future idea.
 - `[ ]` **Fridge & freezer life on the create-recipe form** — **post-1.0** (decided 2026-06-17). The
-  `fridgeLife`/`freezerLife` fields still exist in the data model (`src/types.ts:13-14`) but were
+  `fridgeLife`/`freezerLife` fields still exist in the data model (`src/types.ts:88-89`) but were
   removed from the create form; revisit re-adding them after launch.
 
 ---
