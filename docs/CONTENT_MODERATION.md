@@ -594,6 +594,14 @@ moderates correctly:
   the client Firebase `updateProfile` (import dropped from both). Tests: 3 route cases + updated FE
   AuthContext/CreateUsername suites (server 472 / FE 366 / tsc). **Live smoke 6/6** (real classifier +
   Firebase): slur/spam→422, clean applied (trimmed) and confirmed on the real account, >50/empty→400.
+
+  > **[Reconciled 2026-12-15]:** "FIXED" covered the app's own path only. Firebase lets a signed-in client
+  > write its own Auth `displayName` and `photoURL` without the API, and public pages read those values, so
+  > moderation could still be skipped (2026-11-05 abuse-and-cost review, finding 3; fix plan run 2 #10). The
+  > gap stayed open until fix plan D1 shipped in 1.2.13 (2026-12-11):
+  > [#417](https://github.com/jclind/prepify/pull/417) and [#419](https://github.com/jclind/prepify/pull/419).
+  > Public pages now read `userProfiles.publicName` and `publicPhotoURL`, which only the server writes after
+  > moderation. Checked: `server/util/authorIdentity.js`, `gh pr view 417`.
 - ⚠️ Re-confirmed the evasion gaps applied to ALL these text surfaces (concatenated `shittown`/`shitfuck`,
   spaced `s h i t`) — **now hardened 2026-06-16, see above.**
 

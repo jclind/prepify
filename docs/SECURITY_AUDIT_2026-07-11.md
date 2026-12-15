@@ -13,10 +13,10 @@
 
 | Finding | Status | Fix summary |
 |---|---|---|
-| **H1** · paid-API aggregate cost ceiling | ✅ Fixed | New `server/util/paidQuota.js` — per-account + **global** daily counters (Mongo, TTL-reaped) mounted on `/ingredients/parse`, `/nutrition/details`, and recipe creates; `ingr` array length-capped. Live proof: per-account cap trips, and the global ceiling stops a **fresh** account (Sybil defeat). |
+| **H1** · paid-API aggregate cost ceiling | ✅ Fixed | New `server/util/paidQuota.js` — per-account + **global** daily counters (Mongo, TTL-reaped) mounted on `/ingredients/parse`, `/nutrition/details`, and recipe creates; `ingr` array length-capped. Live proof: per-account cap trips, and the global ceiling stops a **fresh** account (Sybil defeat). *Update 2026-12-15:* this batch left `PUT /editRecipe` image changes and `POST /updatePhoto` uncapped, so H1 was only partly fixed until [#363](https://github.com/jclind/prepify/pull/363) (fix plan 1a, 2026-11-06, in prod with 1.2.2) charged both to a daily `vision` surface. Since [#425](https://github.com/jclind/prepify/pull/425) (1.2.14), Vision and recipe create stop with a 503 when the quota counter errors. |
 | **M1** · review endpoints leak reviewer/admin UIDs + stamps | ✅ Fixed | Inclusion projection on `getReviews`/`getSingleUserReviews` + `publicRecipeProjection` on the `$lookup` sub-pipeline. `userId`/`moderatedBy`/`moderatedAt`/`moderationHidden` + recipe internal stamps no longer reach public callers. |
 | **M2** · ratings/reviews never load target recipe | ✅ Fixed | `addRating`/`newReview` now load the recipe: 404 on missing/hidden, 403 on self-rating. |
-| **M3** · client-controlled `authorUsername` | ✅ Fixed | Removed from `CREATABLE_RECIPE_FIELDS`; derived server-side from `req.uid`→username at create. |
+| **M3** · client-controlled `authorUsername` | ✅ Fixed | Removed from `CREATABLE_RECIPE_FIELDS`; derived server-side from `req.uid`→username at create. *Update 2026-12-15:* the handle saved at create went stale on a rename, so a reclaimed handle showed on another user's recipes until [#427](https://github.com/jclind/prepify/pull/427) (fix plan D7, in prod with 1.2.14). `GET /getRecipe` now shows the author's current handle, looked up by `userId`. |
 | **M4** · `servingPrice` recompute defeats its bounds check | ✅ Fixed | `servingPrice` recomputed onto the body **before** `validateRecipeBounds` on create + edit, so the persisted value is bounds-checked. |
 | **L1** · two write routes missing `requireActive` | ✅ Fixed | Added `requireActive` to `/nutrition/details` and `/acknowledgeAchievements`. |
 
@@ -136,6 +136,8 @@ Neither handler loads the recipe it's rating. Consequences, all live-confirmed:
 - **Fix:** Authenticate + moderate bug reports; dedupe reports per (reporter, target); consider a lower report cap and a per-target report ceiling.
 
 > **[Reconciled 2026-09-23]:** Stale: M7 is listed as fully deferred. Truth: the report-flooding half has landed, reports now dedupe per reporter and target (409 `ALREADY_REPORTED`, `server/routes/reports.js:158`) and carry per-uid limiters (PR #230, merged 2026-07-06). The bug-report channel is still `optionalAuth` with an IP-keyed limiter and no content moderation (`server/routes/bugReports.js:50`). Checked: those files, `gh pr view 230` (MERGED).
+
+> **[Reconciled 2026-12-15]:** The 2026-09-23 note overstates. Only the dedupe from M7's fix list has landed. `reportLimiter` still allows 10 reports a minute per account (`server/routes/reports.js:48`), and there is no per-target ceiling, so one account can still put 10 distinct targets in the queue each minute. The bug-report channel is still `optionalAuth` with an IP-keyed limiter and no content moderation; since [#447](https://github.com/jclind/prepify/pull/447) (1.2.17) it sends at most one admin alert email per 15 minutes. Checked: `server/routes/reports.js`, `server/routes/bugReports.js`.
 
 ---
 

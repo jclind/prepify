@@ -4,7 +4,7 @@ Generated: 2026-05-13
 Auditor: Claude Code
 Files examined: 28
 
-> **Status (2026-07-08):** most findings resolved; remaining open items are now tracked in BACKLOG.md. Inline markers below: ✅ FIXED / ⏳ OPEN / 🗑 OBSOLETE.
+> **Status (2026-07-08):** most findings resolved; remaining open items are now tracked in BACKLOG.md. Inline markers below: ✅ FIXED / ⏳ OPEN / 🗑 OBSOLETE. *(2026-12-15: except three Category 8 style nits, which BACKLOG never tracked. They are now marked WON'T FIX; see Category 8.)*
 
 > **[Reconciled 2026-09-23]:** This audit predates newer add-recipe surface it doesn't cover: the ingredient parser is pinned to 2.2.0 with a real $0 price rendered as "free" (package.json:11; f284d8c, #332 merged 2026-09-03), per-ingredient price-confidence badges (#327, #328), draft autosave/resume (src/pages/AddRecipe/useDraftAutosave.ts, DraftResumeBanner.tsx), and server-side daily paid-API quota plus the per-user parse limiter (server/util/paidQuota.js; server/routes/ingredients.js:149). Checked: tree; gh pr view 327/328/332.
 
@@ -224,20 +224,22 @@ The Add Recipe flow has been substantially de-risked by Phases 5-C, 5-D, and 5-F
 
 ### Category 8: Project Convention Alignment
 
-#### [LOW] Two components use `interface` instead of `type Props` ⏳ OPEN (partial) / 🗑 OBSOLETE (half)
-- _`RecipeFormInput.tsx` no longer exists (that half 🗑 obsolete); `ImagePicker.tsx` still declares `interface ImagePickerProps` — ⏳ open, in R1/C1 scope._
+> **[Reconciled 2026-12-15]:** R1 ([#248](https://github.com/jclind/prepify/pull/248)) shipped without the `interface`, `React.FC` and `export {}` nits below, and BACKLOG never tracked them. They are won't-fix. They change no behavior, so clean them up only when a PR touches those files anyway (2026-11-06 fix plan, "Not fixing"). The react-select `any` nit is still tracked in BACKLOG's code-quality follow-ups. Checked: `ImagePicker.tsx:10,24`, `Dnd/DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`.
+
+#### [LOW] Two components use `interface` instead of `type Props` WON'T FIX (partial) / 🗑 OBSOLETE (half)
+- _`RecipeFormInput.tsx` no longer exists (that half 🗑 obsolete); `ImagePicker.tsx` still declares `interface ImagePickerProps`, which won't be fixed; see the note above._
 - **File:** `src/pages/AddRecipe/RecipeFormInput.tsx:4-15`, `src/pages/AddRecipe/ImagePicker/ImagePicker.tsx:5-8`
 - **Description:** Phase 2-D standardized component signatures on `type Props =` + `FC<Props>`. These two still use `interface`. Cosmetic but inconsistent.
 - **Suggested fix direction:** Mechanical conversion to `type ...Props = { ... }`.
 
-#### [LOW] `ImagePicker` uses `React.FC` while siblings use `FC` ⏳ OPEN
-- _Still open — `ImagePicker.tsx:21` uses `React.FC<ImagePickerProps>`. R1/C1 scope._
+#### [LOW] `ImagePicker` uses `React.FC` while siblings use `FC` WON'T FIX
+- _Won't fix. `ImagePicker.tsx:24` uses `React.FC<ImagePickerProps>`; see the note above._
 - **File:** `src/pages/AddRecipe/ImagePicker/ImagePicker.tsx:10`
 - **Description:** All other AddRecipe components import `FC` and use it bare. `ImagePicker.tsx:10` uses `React.FC<ImagePickerProps>`. Same drift as above.
 - **Suggested fix direction:** Switch to `import React, { FC } from 'react'` and use `FC<ImagePickerProps>`.
 
-#### [LOW] `Dnd/{DndContext,Drag,Drop}.tsx` end with `export {}` ⏳ OPEN
-- _Still open — all three files retain the trailing `export {}` (`DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`)._
+#### [LOW] `Dnd/{DndContext,Drag,Drop}.tsx` end with `export {}` WON'T FIX
+- _Won't fix. All three files retain the trailing `export {}` (`DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`); see the note above._
 - **File:** `src/pages/AddRecipe/Dnd/DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`
 - **Description:** The trailing `export {}` lines are a holdover from Phase 2-C's barrel work to force module-mode interpretation. Each file already has a real export, so the trailing line is dead.
 - **Suggested fix direction:** Delete the trailing `export {}` lines.
