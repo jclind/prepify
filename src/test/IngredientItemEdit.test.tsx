@@ -275,6 +275,37 @@ describe('IngredientItem inline edit', () => {
     )
   })
 
+  it('refuses a section label edit over the server cap and keeps the editor open', async () => {
+    const label = { id: 'lbl-1', label: 'For the sauce' }
+    const setIngredients = vi.fn()
+    const { container } = render(
+      <IngredientItem
+        ingredients={[label as any]}
+        ingredient={label as any}
+        setItemStatus={vi.fn()}
+        loading={false}
+        errored={false}
+        removeIngredient={vi.fn()}
+        retryIngredient={vi.fn()}
+        startLookup={() => () => true}
+        setIngredients={setIngredients}
+      />
+    )
+    fireEvent.click(container.querySelector('.label-text-container') as HTMLElement)
+    const input = container.querySelector('input') as HTMLInputElement
+    const tooLong = 'a'.repeat(1001)
+    fireEvent.change(input, { target: { value: tooLong } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        'A section label cannot exceed 1000 characters.'
+      )
+    )
+    expect(setIngredients).not.toHaveBeenCalled()
+    expect(container.querySelector('.edit-input')).not.toBeNull()
+    expect(input).toHaveValue(tooLong)
+  })
+
   // In-flight re-entry guard (isSubmittingRef): the enrichment await in
   // handleEditSubmit leaves the input visible+focused for the whole pending
   // window (setIsEditing(false) only runs after the await settles). Without
