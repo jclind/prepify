@@ -26,8 +26,4 @@
     { "file": "src/pages/AddRecipe/Dnd/Drag.tsx", "exports": ["*"] },
     { "file": "src/pages/AddRecipe/Dnd/Drop.tsx", "exports": ["*"] }
   ]
-
-  // Note: the remote Google Fonts @import in src/index.scss is suppressed
-  // inline (// fallow-ignore-next-line unresolved-import) — Fallow's glob
-  // matchers can't match the multiline token its SCSS parser captures.
 }

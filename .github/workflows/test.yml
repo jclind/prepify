@@ -81,6 +81,9 @@ jobs:
       # Verify the production bundle actually builds (Netlify parity).
       - name: Production build (vite build)
         run: npm run build
+      # functions/ (the recipe image resizer) is its own package.
+      - name: Functions build + unit tests
+        run: npm ci --prefix functions --no-audit && npm --prefix functions test
 
   e2e:
     name: E2e (Cypress)

@@ -12,6 +12,21 @@ if (!getApps().length) {
   })
 }
 
+// How recent a sign-in has to be for requireRecentSignIn (account delete).
+const RECENT_SIGN_IN_WINDOW_SEC = 5 * 60
+
+// Verifies an ID token. A token with the admin claim is also checked for
+// revocation, so an admin removed with setAdmin.js --revoke loses access at
+// once instead of when the token expires. That check costs a Firebase lookup,
+// so ordinary tokens skip it: a banned user is already stopped by requireActive
+// on writes, and their revoked session ends when the token expires (within an
+// hour).
+async function decodeToken(token) {
+  const decoded = await getAuth().verifyIdToken(token)
+  if (decoded.admin === true) return getAuth().verifyIdToken(token, true)
+  return decoded
+}
+
 async function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -20,7 +35,7 @@ async function verifyToken(req, res, next) {
 
   const token = authHeader.split('Bearer ')[1]
   try {
-    const decoded = await getAuth().verifyIdToken(token)
+    const decoded = await decodeToken(token)
     req.uid = decoded.uid
     // Admin identity rides the existing token via a custom claim — no per-request
     // DB lookup. Stashed here so owner-only write routes can offer an admin bypass
@@ -40,12 +55,33 @@ async function optionalAuth(req, res, next) {
   const authHeader = req.headers.authorization
   if (authHeader?.startsWith('Bearer ')) {
     try {
-      const decoded = await getAuth().verifyIdToken(authHeader.split('Bearer ')[1])
+      const decoded = await decodeToken(authHeader.split('Bearer ')[1])
       req.uid = decoded.uid
       req.isAdmin = decoded.admin === true
     } catch (err) {
       // Ignore — treat as anonymous.
     }
+  }
+  next()
+}
+
+// Gate for destructive account actions. Runs after verifyToken. Checks the
+// token again with revocation on, and refuses a token whose sign-in
+// (auth_time) is older than the window. The client reauthenticates and fetches
+// a fresh token right before these calls, so a normal request passes.
+async function requireRecentSignIn(req, res, next) {
+  let decoded
+  try {
+    decoded = await getAuth().verifyIdToken(req.headers.authorization.split('Bearer ')[1], true)
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired token' })
+  }
+  const nowSec = Math.floor(Date.now() / 1000)
+  if (!decoded.auth_time || nowSec - decoded.auth_time > RECENT_SIGN_IN_WINDOW_SEC) {
+    return res.status(401).json({
+      error: 'Please sign in again to continue.',
+      code: 'REAUTH_REQUIRED',
+    })
   }
   next()
 }
@@ -84,4 +120,10 @@ async function requireActive(req, res, next) {
   }
 }
 
-module.exports = { verifyToken, optionalAuth, requireAdmin, requireActive }
+module.exports = {
+  verifyToken,
+  optionalAuth,
+  requireAdmin,
+  requireActive,
+  requireRecentSignIn,
+}

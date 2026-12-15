@@ -1,6 +1,6 @@
 import { ClockIcon, StarFilledIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import 'react-loading-skeleton/dist/skeleton.css'
@@ -9,6 +9,7 @@ import SaveControl from 'src/Components/AddToCollection/SaveControl'
 import { formatRating } from 'src/util/formatRating'
 import { formatPrice } from 'src/util/formatPrice'
 import { minToHrMin } from 'src/util/minToHrMin'
+import { RECIPES_PATH } from 'src/routes'
 import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
 import { RecipeCardType, SavedRecipeCardType } from 'types'
 import './RecipeCard.scss'
@@ -61,6 +62,10 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
   // after upload before the extension runs), drop srcset and retry the original
   // — only give up to the placeholder if the original itself then fails.
   const [variantFailed, setVariantFailed] = useState(false)
+  // From the browse page, the recipe's "All recipes" link goes back to these filters.
+  const { pathname, search } = useLocation()
+  const linkState =
+    pathname === RECIPES_PATH ? { recipesSearch: search } : undefined
 
   if (loading || !recipe) {
     return (
@@ -114,7 +119,11 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
           unread — a WCAG 2.5.3 label-in-name mismatch. Letting the content name
           the link keeps the visible text and the accessible name in sync. The
           thumbnail is decorative (the title sits right beside it), so alt=''. */}
-      <Link to={`/recipes/${recipe._id}`} className='recipe-card__link'>
+      <Link
+        to={`/recipes/${recipe._id}`}
+        state={linkState}
+        className='recipe-card__link'
+      >
         <div className='recipe-card__thumb'>
           {recipe.recipeImage && !imgError ? (
             <>

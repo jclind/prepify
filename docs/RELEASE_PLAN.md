@@ -184,6 +184,17 @@ a feature flag. Do these together:
   profile denied, recipe image allowed, oversized/non-image/forbidden-path/unauthenticated all denied
   (test data cleaned up). Production domain confirmed in Firebase Auth → Authorized domains. Firestore is
   unused (data in MongoDB), so its rules are intentionally not configured. **(blocker → done)**
+  > **[Reconciled 2026-12-15]:** The ruleset described above is the June one, and today's `storage.rules`
+  > differs. Recipe images live at `recipeImages/{uid}/{imageId}`, and only that uid may create one
+  > ([#249](https://github.com/jclind/prepify/pull/249), I2), only as a new object
+  > ([#367](https://github.com/jclind/prepify/pull/367), fix plan 1f) under a bare uuid name
+  > ([#391](https://github.com/jclind/prepify/pull/391)). The owner may delete their own
+  > ([#275](https://github.com/jclind/prepify/pull/275), X3). The legacy flat `recipeImages/{file}` path is
+  > read-only. So the "path isn't uid-keyed" follow-up is done. The uid-keyed rules were not deployed at the
+  > 2026-07-12 cutover, so every prod image upload got a 403 until they were deployed on 2026-08-21
+  > (`docs/evidence/CUTOVER_RUN_2026-07-11.md`, §3a). Jesse deployed the #367 rules to prod on 2026-11-06.
+  > Whether prod has the #391 version is an owner check (#391's deploy checklist). Checked: `storage.rules`,
+  > `git log -- storage.rules`, `docs/BACKLOG_ROADMAP.md` 2026-11-06 entry.
 - `[x]` **Server input validation & ownership on write routes** — re-verified 2026-06-09 against
   `server/routes/*`. The high-severity holes from `archive/server-audit.md` are **closed**: `addRecipe` stamps
   `userId`/`_id` server-side and discards client values (`recipes.js:150-152`); `editRecipe` /
@@ -193,7 +204,7 @@ a feature flag. Do these together:
   have dup-checks and a `$max[…,0]` floor; the previously-unprotected `addRecipeTag` route is gone.
   **(blocker → resolved)**
 - `[x]` **Rate limiting on the API** — implemented: `server/middleware/writeLimiter.js` (+ per-surface
-  user limiters / `makeUserLimiter`) guards write endpoints, with `helmet()` applied in `server/app.js:55`.
+  user limiters / `makeUserLimiter`) guards write endpoints, with `helmet()` applied in `server/app.js:89`.
   Covered by `server/__tests__/writeLimiter.test.js`. **(nice-to-have → done)**
 - `[x]` **Tight CORS allowlist** — **done + verified live (2026-06-26).** Mechanism was already sound
   (`server/app.js`: allowlist built from `FRONTEND_URLS` + a `deploy-preview-*--prepify.netlify.app` regex +
@@ -213,12 +224,19 @@ a feature flag. Do these together:
   trees; `npm audit --omit=dev` reports **0 vulnerabilities at root AND in `server/`**. A temporary `uuid`
   override in both `package.json`s is the last dep-hygiene TODO — remove it once `@google-cloud/storage`
   ships a patched-uuid release.)* **(blocker for high/critical — cleared; all prod advisories now 0)**
-- `[ ]` **Residual low-severity API issues** — surfaced by the audit, not release-blocking: (a)
+- `[x]` **Residual low-severity API issues** — surfaced by the audit, not release-blocking: (a)
   `getReviews` derives `isCurrentUser` from the `username` *query param* rather than the token
   (`reviews.js:165,183`) — cosmetic, since edit/delete are token-scoped; (b) `newReview` upserts with
   `$set` only, so a review doc created before any rating has no `rating` field (`reviews.js:75`); (c)
   `getSingleUserReviews` returns `recipeData: null` for deleted recipes with no signal
   (`reviews.js:216`). **(post-1.0)**
+  > **[Reconciled 2026-12-15]:** All three are fixed; the line numbers above are from 2026-06 and point at
+  > other code now. (a) `GET /getReviews` runs `optionalAuth` and sets `isCurrentUser` from the verified
+  > `req.uid`. (b) `POST /newReview` sets `$setOnInsert: { username, rating: null, ratingLastUpdated: '' }`.
+  > Both came with [#134](https://github.com/jclind/prepify/pull/134) (merged 2026-06-14). (c)
+  > `GET /getSingleUserReviews` drops reviews whose recipe is gone or hidden (`$match` on the joined recipe,
+  > [#231](https://github.com/jclind/prepify/pull/231), merged 2026-07-05). Checked: `server/routes/reviews.js`
+  > on `development`, `git log -S` for each line.
 
 ---
 
@@ -230,9 +248,9 @@ a feature flag. Do these together:
   walkthrough, and the "Built for the way you cook" feature grid; renders with zero console errors.
   **Owner: Jesse (was do-not-delegate).** **(blocker → done)**
 - `[x]` **Privacy Policy page** — real page exists (`src/pages/Privacy/Privacy.tsx`) and is routed at
-  `/privacy` (`src/App.tsx:122`). **(blocker → done)**
+  `/privacy` (`src/App.tsx:200`). **(blocker → done)**
 - `[x]` **Terms of Service page** — real page exists (`src/pages/Terms/Terms.tsx`) and is routed at
-  `/terms` (`src/App.tsx:130`). **(blocker → done)**
+  `/terms` (`src/App.tsx:210`). **(blocker → done)**
 - `[x]` **Analytics / cookie disclosure** — **resolved as "off" (2026-06-23).** Firebase Analytics was
   never actually running — `getAnalytics()` was never called; only a dead `measurementId` sat in the
   Firebase config. Decision: **do not enable** Firebase Analytics for 1.0 (GA4 is cookie-based and would
@@ -340,7 +358,7 @@ Chunky design efforts that are bigger than a single checkbox. Tag each as **(blo
     `src/Components/Navbar/menu/*`, and `src/Components/Navbar/PrepifyLogo.tsx` (where the `Beta`
     button decision also lives).
 
-- `[ ]` **Search autocomplete redesign** — **(nice-to-have)**
+- `[~]` **Search autocomplete redesign** — **(nice-to-have)**
   - **Now:** `src/Components/SearchRecipesInput/SearchRecipesInput.tsx` (+ `.scss`) is shared by the
     Home hero and the new mobile nav menu. Its autocomplete dropdown renders recipe result cards
     (thumbnail, cook time, servings, rating) in an absolutely-positioned panel below the input.
@@ -352,6 +370,12 @@ Chunky design efforts that are bigger than a single checkbox. Tag each as **(blo
   - **Touches:** `src/Components/SearchRecipesInput/SearchRecipesInput.tsx` (+ `.scss`) and its
     usages (Home hero, `src/Components/Navbar/menu/`).
   - Gates nothing for 1.0 — tracked here so it isn't lost.
+  - **Status (2026-12-15):** partly done. The dropdown is a rounded, elevated card with skeleton rows while
+    loading, a "no matches" state with "Press Enter to search anyway", and a "showing similar recipes" banner
+    for fuzzy matches ([#167](https://github.com/jclind/prepify/pull/167),
+    [#171](https://github.com/jclind/prepify/pull/171); BACKLOG marks that redesign done). Still open: a
+    treatment that matches the mobile menu's frosted cards. Inside the menu the dropdown is the same white
+    card as everywhere else (`.auto-complete-results` in `SearchRecipesInput.scss`).
 
 - `[x]` **Ratings & Reviews area overhaul** — **(was a blocker; shipped 2026-07-09)**
   - **Shipped** as the three-PR §D stack (scope: [`REVIEWS_OVERHAUL_SCOPE.md`](./REVIEWS_OVERHAUL_SCOPE.md)):

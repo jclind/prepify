@@ -72,49 +72,85 @@ function envInt(name, fallback) {
   return Number.isInteger(n) && n > 0 ? n : fallback
 }
 
-// Build an Express middleware enforcing the daily quota for one paid `surface`.
-// Mount AFTER verifyToken (needs req.uid). Skipped under Jest like the sibling
-// rate limiters (the suite fires many requests per uid; the dedicated
-// paidQuota.test.js exercises bumpAndCheckQuota directly). Caps are read from env
-// at call time with the given defaults, so a deploy can tighten them without a
-// code change:
+// Charge one call against the daily quota for a paid `surface`. Returns
+// 'allowed', 'over' (the daily cap is spent), or 'unavailable' (the counter
+// errored on a surface that fails closed). Call it after the request is
+// validated and just before the paid call, so a malformed request never spends
+// the shared global allowance (review fix 1e), and only when the paid call will
+// really run (a Vision scan runs only when an image is set or changed). A
+// handler wants chargePaidQuota below, which also answers the request.
+//
+// Skipped under Jest like the sibling rate limiters (the suite fires many
+// requests per uid), unless PAID_QUOTA_ENFORCE_IN_TEST is set by a test that
+// exercises the quota through a route. Caps are read from env at call time with
+// the given defaults, so a deploy can tighten them without a code change:
 //   PAID_QUOTA_<SURFACE>_USER_DAILY   / PAID_QUOTA_<SURFACE>_GLOBAL_DAILY
-// Fails OPEN on a counter-DB error: a transient Mongo hiccup must not hard-block
-// legitimate paid calls (the per-minute limiters still bound burst); the error is
-// logged so a real outage surfaces.
-function makePaidQuotaLimiter({
-  surface,
-  perUserDaily,
-  globalDaily,
-  message = 'Daily limit reached for this feature — please try again tomorrow.',
-}) {
+//
+// On a counter-DB error (D3 of the 2026-11-06 review fix plan): a quota with
+// `failClosed` refuses the call, because its paid call is the expensive one
+// (Vision, recipe create). Any other quota lets it through, because a Mongo
+// hiccup shouldn't block cheap calls people depend on (ingredient parse) and
+// the per-minute limiters still bound bursts. Either way the error is logged so
+// a real outage surfaces.
+async function checkPaidQuota(uid, { surface, perUserDaily, globalDaily, failClosed = false }) {
+  if (process.env.NODE_ENV === 'test' && !process.env.PAID_QUOTA_ENFORCE_IN_TEST) return 'allowed'
   const envPrefix = `PAID_QUOTA_${surface.toUpperCase()}`
-  return async function paidQuotaLimiter(req, res, next) {
-    if (process.env.NODE_ENV === 'test') return next()
-    try {
-      const result = await bumpAndCheckQuota(getDB(), {
-        surface,
-        uid: req.uid,
-        perUserDaily: envInt(`${envPrefix}_USER_DAILY`, perUserDaily),
-        globalDaily: envInt(`${envPrefix}_GLOBAL_DAILY`, globalDaily),
-      })
-      if (!result.allowed) {
-        // Log the global trip loudly — it means the aggregate spend ceiling was
-        // hit, which is either a real spike or an in-progress abuse wave worth
-        // alerting on.
-        if (result.scope === 'global') {
-          console.error(
-            `[paidQuota] GLOBAL daily ceiling hit for surface=${surface} (count=${result.count}, cap=${result.cap})`
-          )
-        }
-        return res.status(429).json({ error: message, code: 'DAILY_QUOTA_EXCEEDED' })
+  try {
+    const result = await bumpAndCheckQuota(getDB(), {
+      surface,
+      uid,
+      perUserDaily: envInt(`${envPrefix}_USER_DAILY`, perUserDaily),
+      globalDaily: envInt(`${envPrefix}_GLOBAL_DAILY`, globalDaily),
+    })
+    if (!result.allowed) {
+      // Log the global trip loudly — it means the aggregate spend ceiling was
+      // hit, which is either a real spike or an in-progress abuse wave worth
+      // alerting on.
+      if (result.scope === 'global') {
+        console.error(
+          `[paidQuota] GLOBAL daily ceiling hit for surface=${surface} (count=${result.count}, cap=${result.cap})`
+        )
       }
-      return next()
-    } catch (err) {
-      console.error(`[paidQuota] counter check failed for surface=${surface}, failing open:`, err && err.message)
-      return next()
     }
+    return result.allowed ? 'allowed' : 'over'
+  } catch (err) {
+    const mode = failClosed ? 'failing closed' : 'failing open'
+    console.error(`[paidQuota] counter check failed for surface=${surface}, ${mode}:`, err && err.message)
+    return failClosed ? 'unavailable' : 'allowed'
   }
 }
 
-module.exports = { makePaidQuotaLimiter, bumpAndCheckQuota, utcDayKey }
+// checkPaidQuota from inside a handler. Needs req.uid. Returns true when the
+// caller may proceed; otherwise it has already answered and returns false: a 429
+// when the daily cap is spent, or a 503 when the counter couldn't be checked on
+// a surface that fails closed (a retry may work, so it doesn't claim a limit).
+async function chargePaidQuota(req, res, quota) {
+  const status = await checkPaidQuota(req.uid, quota)
+  if (status === 'allowed') return true
+  if (status === 'unavailable') {
+    res.status(503).json({
+      error: 'This feature is unavailable right now. Please try again in a few minutes.',
+      code: 'QUOTA_CHECK_UNAVAILABLE',
+    })
+    return false
+  }
+  const { message = 'Daily limit reached for this feature — please try again tomorrow.' } = quota
+  res.status(429).json({ error: message, code: 'DAILY_QUOTA_EXCEEDED' })
+  return false
+}
+
+// Cloud Vision SafeSearch scans outside recipe create: a profile photo set and a
+// recipe image change on edit. Recipe create is metered under the 'recipe'
+// surface instead, since every create scans. 20 scans per account per day is
+// several times any real editing session; 1000 a day globally caps the worst
+// case at about $1.50 of Vision. Overridable via PAID_QUOTA_VISION_USER_DAILY /
+// PAID_QUOTA_VISION_GLOBAL_DAILY. Fails closed on a counter error (D3).
+const VISION_QUOTA = {
+  surface: 'vision',
+  perUserDaily: 20,
+  globalDaily: 1000,
+  failClosed: true,
+  message: 'Daily image-upload limit reached — please try again tomorrow.',
+}
+
+module.exports = { checkPaidQuota, chargePaidQuota, VISION_QUOTA, bumpAndCheckQuota, utcDayKey }

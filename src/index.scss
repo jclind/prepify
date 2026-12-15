@@ -1,6 +1,5 @@
 @use './helpers.scss' as s;
-// fallow-ignore-next-line unresolved-import
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;1,600;1,700&display=swap');
+@use './fonts.scss';
 
 * {
   font-family: s.$font-family;
@@ -12,6 +11,11 @@
 #root {
   // background: red;
   overflow: hidden;
+}
+// The loading shell in index.html covers the page until React fills #root. The
+// rule is here so it also waits for this stylesheet: Safari runs the app first.
+#root:not(:empty) ~ #shell {
+  display: none;
 }
 html {
   overflow: hidden;
@@ -279,15 +283,6 @@ a {
   margin: 0 auto;
   padding-top: s.$page-top-padding;
   margin-top: s.$page-top-margin;
-}
-.auth-loading-container {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 2rem;
-  height: 90vh;
-  width: 100%;
 }
 
 .error,

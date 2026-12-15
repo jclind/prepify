@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react'
 import { vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { renderHook, render, screen, act, waitFor, fireEvent } from '@testing-library/react'
+import { Link, MemoryRouter } from 'react-router-dom'
 
 // The reauthentication + account-deletion flows in AuthContext are the riskiest
 // code in the settings overhaul (silent data loss / account removal), but until
@@ -89,11 +90,14 @@ const makeUser = (overrides: Record<string, any> = {}) => ({
   providerData: [{ providerId: 'password' }],
   reload: vi.fn().mockResolvedValue(undefined),
   getIdTokenResult: vi.fn().mockResolvedValue({ claims: {} }),
+  getIdToken: vi.fn().mockResolvedValue('fresh-token'),
   ...overrides,
 })
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <AuthProvider>{children}</AuthProvider>
+  <MemoryRouter>
+    <AuthProvider>{children}</AuthProvider>
+  </MemoryRouter>
 )
 
 // Renders the provider and waits for onAuthStateChanged to settle the user, so
@@ -166,6 +170,26 @@ describe('AuthContext — deleteAccount (password account)', () => {
     expect(navigateMock).toHaveBeenCalledWith('/')
   })
 
+  // The server refuses a token from an old sign-in (REAUTH_REQUIRED), so the
+  // token sent with the delete has to be minted after the reauth.
+  it('forces a fresh ID token after reauth and before the delete request', async () => {
+    const user = makeUser()
+    const result = await mountAuth(user)
+
+    await act(async () => {
+      await result.current!.deleteAccount('hunter2')
+    })
+
+    expect(user.getIdToken).toHaveBeenCalledWith(true)
+    const reauthAt = (reauthenticateWithCredential as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    const refreshAt = user.getIdToken.mock.invocationCallOrder[0]
+    const deleteAt = (AuthAPI.deleteAccount as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    expect(reauthAt).toBeLessThan(refreshAt)
+    expect(refreshAt).toBeLessThan(deleteAt)
+  })
+
   it('does not delete server-side if reauthentication fails', async () => {
     ;(reauthenticateWithCredential as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       Object.assign(new Error('wrong'), { code: 'auth/wrong-password' })
@@ -196,6 +220,108 @@ describe('AuthContext — deleteAccount (Google account)', () => {
     expect(reauthenticateWithCredential).not.toHaveBeenCalled()
     expect(AuthAPI.deleteAccount).toHaveBeenCalledTimes(1)
     expect(navigateMock).toHaveBeenCalledWith('/')
+  })
+
+  it('forces a fresh ID token after the popup and before the delete request', async () => {
+    const user = googleUser()
+    const result = await mountAuth(user)
+
+    await act(async () => {
+      await result.current!.deleteAccount()
+    })
+
+    expect(user.getIdToken).toHaveBeenCalledWith(true)
+    const popupAt = (reauthenticateWithPopup as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    const refreshAt = user.getIdToken.mock.invocationCallOrder[0]
+    const deleteAt = (AuthAPI.deleteAccount as ReturnType<typeof vi.fn>).mock
+      .invocationCallOrder[0]
+    expect(popupAt).toBeLessThan(refreshAt)
+    expect(refreshAt).toBeLessThan(deleteAt)
+  })
+})
+
+// ─── Google + password account ────────────────────────────────────────────────
+
+// An account with both sign-in methods linked confirms with the one used this
+// session. Signed in through Google, it may not know the password at all.
+describe('AuthContext — an account with Google and a password', () => {
+  const bothUser = (signInProvider: string) =>
+    makeUser({
+      providerData: [{ providerId: 'google.com' }, { providerId: 'password' }],
+      getIdTokenResult: vi.fn().mockResolvedValue({ claims: {}, signInProvider }),
+    })
+  const mountSignedInWith = async (signInProvider: string) => {
+    const result = await mountAuth(bothUser(signInProvider))
+    await waitFor(() => expect(result.current!.signInProvider).toBe(signInProvider))
+    return result
+  }
+
+  it('deletes through the Google popup when signed in with Google, no password', async () => {
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await result.current!.deleteAccount()
+    })
+    expect(reauthenticateWithPopup).toHaveBeenCalled()
+    expect(reauthenticateWithCredential).not.toHaveBeenCalled()
+    expect(AuthAPI.deleteAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes the password through the Google popup when signed in with Google', async () => {
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await result.current!.changePassword(undefined, 'newpass1')
+    })
+    expect(reauthenticateWithPopup).toHaveBeenCalled()
+    expect(reauthenticateWithCredential).not.toHaveBeenCalled()
+    expect(updatePassword).toHaveBeenCalledWith(h.authUser, 'newpass1')
+  })
+
+  it('changes the email through the Google popup when signed in with Google', async () => {
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await result.current!.updateProfileData({ email: 'new@example.com' })
+    })
+    expect(reauthenticateWithPopup).toHaveBeenCalled()
+    expect(verifyBeforeUpdateEmail).toHaveBeenCalledWith(h.authUser, 'new@example.com')
+  })
+
+  it('opens the Google popup before any network wait', async () => {
+    // A popup only opens while the click still counts; a slow request first
+    // would get it blocked.
+    const result = await mountSignedInWith('google.com')
+    ;(AuthAPI.getUsername as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
+    act(() => {
+      void result.current!.updateProfileData({
+        email: 'new@example.com',
+        username: 'someone-else',
+      })
+    })
+    await waitFor(() => expect(reauthenticateWithPopup).toHaveBeenCalled())
+  })
+
+  it('still asks for the password when signed in with the password', async () => {
+    const result = await mountSignedInWith('password')
+    await act(async () => {
+      await expect(result.current!.deleteAccount()).rejects.toMatchObject({
+        code: 'password-required',
+      })
+    })
+    expect(reauthenticateWithPopup).not.toHaveBeenCalled()
+    expect(AuthAPI.deleteAccount).not.toHaveBeenCalled()
+  })
+
+  it('does not update the password when the Google popup is closed', async () => {
+    ;(reauthenticateWithPopup as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })
+    )
+    const result = await mountSignedInWith('google.com')
+    await act(async () => {
+      await expect(
+        result.current!.changePassword(undefined, 'newpass1')
+      ).rejects.toMatchObject({ code: 'auth/popup-closed-by-user' })
+    })
+    expect(updatePassword).not.toHaveBeenCalled()
   })
 })
 
@@ -422,7 +548,9 @@ describe('AuthContext — switching accounts', () => {
     renderHook(() => useAuth(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>
-          <AuthProvider>{children}</AuthProvider>
+          <MemoryRouter>
+            <AuthProvider>{children}</AuthProvider>
+          </MemoryRouter>
         </QueryClientProvider>
       ),
     })
@@ -434,5 +562,92 @@ describe('AuthContext — switching accounts', () => {
       h.authCb!(null)
     })
     expect(client.getQueryData(['recipe', 'r1'])).toBeUndefined()
+  })
+})
+
+// ─── the username step ───────────────────────────────────────────────────────
+
+describe('AuthContext: the username step (CR-P7)', () => {
+  const getUsername = AuthAPI.getUsername as ReturnType<typeof vi.fn>
+
+  const renderAt = (path: string) => {
+    h.authUser = makeUser()
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <Link to='/about'>about</Link>
+        </AuthProvider>
+      </MemoryRouter>
+    )
+  }
+
+  it('sends a user with no username there, from every page they go to', async () => {
+    getUsername.mockResolvedValue(null)
+    renderAt('/recipes')
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/recipes' }) },
+      })
+    )
+
+    navigateMock.mockClear()
+    fireEvent.click(await screen.findByText('about'))
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/about' }) },
+      })
+    )
+  })
+
+  it('waits until the login page has sent them on', async () => {
+    getUsername.mockResolvedValue(null)
+    renderAt('/login')
+    const link = await screen.findByText('about')
+    await act(async () => {})
+    expect(getUsername).not.toHaveBeenCalled()
+
+    fireEvent.click(link)
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/about' }) },
+      })
+    )
+  })
+
+  it('checks once for a user who has one', async () => {
+    renderAt('/recipes')
+    await waitFor(() => expect(getUsername).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+
+    fireEvent.click(await screen.findByText('about'))
+    await act(async () => {})
+    expect(getUsername).toHaveBeenCalledTimes(1)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('checks again after signing in again, when the first check failed', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getUsername.mockRejectedValue(new Error('API down'))
+    renderAt('/recipes')
+    await waitFor(() => expect(consoleError).toHaveBeenCalled(), { timeout: 4000 })
+
+    getUsername.mockResolvedValue(null)
+    await act(async () => h.authCb!(null))
+    await act(async () => h.authCb!(makeUser()))
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', expect.anything())
+    )
+    consoleError.mockRestore()
+  })
+
+  it('leaves the username page alone', async () => {
+    getUsername.mockResolvedValue(null)
+    renderAt('/create-username')
+    await screen.findByText('about')
+    await act(async () => {})
+    expect(navigateMock).not.toHaveBeenCalled()
   })
 })

@@ -398,6 +398,120 @@ describe('PATCH /recipes/:recipeId/collections', () => {
     expect(recipe.numTimesSaved).toBe(1)
   })
 
+  // Run `race` right after the route's first userRecipeData read, so the route
+  // decides from a saved state that is already stale when it writes.
+  const withRaceAfterRead = async (race, fn) => {
+    const db = getDB()
+    const realCollection = db.collection.bind(db)
+    let raced = false
+    const spy = jest.spyOn(db, 'collection').mockImplementation((name) => {
+      const coll = realCollection(name)
+      if (name === 'userRecipeData' && !raced) {
+        const realFindOne = coll.findOne.bind(coll)
+        jest.spyOn(coll, 'findOne').mockImplementation(async (...args) => {
+          const doc = await realFindOne(...args)
+          if (!raced) {
+            raced = true
+            await race(realCollection('userRecipeData'))
+          }
+          return doc
+        })
+      }
+      return coll
+    })
+    try {
+      return await fn()
+    } finally {
+      spy.mockRestore()
+    }
+  }
+
+  it('files the recipe when a concurrent save wins the race (CR-20)', async () => {
+    // Regression: the route saw "not saved", its push lost to a concurrent
+    // save, and it returned 200 without ever writing collectionIds.
+    await seedRecipes([{ _id: 'r9', title: 'New', numTimesSaved: 1 }])
+    await seedUserRecipeData(TEST_UID, {
+      collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
+      savedRecipes: [],
+    })
+    const res = await withRaceAfterRead(
+      (coll) =>
+        coll.updateOne(
+          { _id: TEST_UID },
+          { $push: { savedRecipes: { recipeId: 'r9', dateSaved: '200', collectionIds: [] } } }
+        ),
+      () =>
+        request(app)
+          .patch('/api/recipes/r9/collections')
+          .set(AUTH_HEADER)
+          .send({ collectionIds: ['c1'] })
+    )
+    expect(res.status).toBe(200)
+    const data = await getUserData()
+    expect(data.savedRecipes).toHaveLength(1)
+    expect(data.savedRecipes[0].collectionIds).toEqual(['c1'])
+    // The concurrent save owns the counter bump, so it isn't counted twice.
+    const recipe = await getDB().collection('recipes').findOne({ _id: 'r9' })
+    expect(recipe.numTimesSaved).toBe(1)
+  })
+
+  it('saves and files the recipe when a concurrent unsave wins the race (CR-20)', async () => {
+    // Regression: the route saw "saved", a concurrent unsave pulled the entry,
+    // and the $set matched nothing but the route still returned 200.
+    await seedRecipes([{ _id: 'r1', title: 'Old', numTimesSaved: 0 }])
+    await seedUserRecipeData(TEST_UID, {
+      collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
+      savedRecipes: [{ recipeId: 'r1', dateSaved: '100', collectionIds: [] }],
+    })
+    const res = await withRaceAfterRead(
+      (coll) => coll.updateOne({ _id: TEST_UID }, { $pull: { savedRecipes: { recipeId: 'r1' } } }),
+      () =>
+        request(app)
+          .patch('/api/recipes/r1/collections')
+          .set(AUTH_HEADER)
+          .send({ collectionIds: ['c1'] })
+    )
+    expect(res.status).toBe(200)
+    const data = await getUserData()
+    expect(data.savedRecipes).toHaveLength(1)
+    expect(data.savedRecipes[0].recipeId).toBe('r1')
+    expect(data.savedRecipes[0].collectionIds).toEqual(['c1'])
+    const recipe = await getDB().collection('recipes').findOne({ _id: 'r1' })
+    expect(recipe.numTimesSaved).toBe(1)
+  })
+
+  it('returns 409 SAVE_CONFLICT when the recipe never settles as saved (CR-20)', async () => {
+    // Stage a flapping save and unsave: every tag of the saved entry misses,
+    // while the entry still blocks the push. The route must not report success.
+    await seedUserRecipeData(TEST_UID, {
+      collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
+      savedRecipes: [{ recipeId: 'r1', dateSaved: '100', collectionIds: [] }],
+    })
+    const db = getDB()
+    const realCollection = db.collection.bind(db)
+    const spy = jest.spyOn(db, 'collection').mockImplementation((name) => {
+      const coll = realCollection(name)
+      if (name === 'userRecipeData') {
+        const realUpdateOne = coll.updateOne.bind(coll)
+        jest.spyOn(coll, 'updateOne').mockImplementation((filter, update, opts) =>
+          update.$set ? Promise.resolve({ matchedCount: 0 }) : realUpdateOne(filter, update, opts)
+        )
+      }
+      return coll
+    })
+    let res
+    try {
+      res = await request(app)
+        .patch('/api/recipes/r1/collections')
+        .set(AUTH_HEADER)
+        .send({ collectionIds: ['c1'] })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(res.status).toBe(409)
+    expect(res.body.code).toBe('SAVE_CONFLICT')
+  })
+
   it('rejects a non-array collectionIds (400)', async () => {
     const res = await request(app)
       .patch('/api/recipes/r1/collections')

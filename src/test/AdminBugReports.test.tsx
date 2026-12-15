@@ -89,6 +89,29 @@ describe('Admin Bug Reports', () => {
     expect(status).toBe('dismissed')
   })
 
+  // CR-16: a selection made on page 1 used to ride along into a bulk action
+  // taken on page 2, closing reports the admin could no longer see.
+  it('clears the selection on page change so bulk actions only touch the visible page', async () => {
+    mockedList.mockImplementation(({ page }: { page?: number }) =>
+      Promise.resolve({
+        reports: page === 1 ? [openReport('b3')] : [openReport('b1'), openReport('b2')],
+        totalCount: 60,
+        openCount: 60,
+      })
+    )
+    renderPage()
+    await screen.findByText('Issue b1')
+    fireEvent.click(screen.getByText(/select all 2 open/i))
+    expect(await screen.findByText(/2 selected/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    await screen.findByText('Issue b3')
+    fireEvent.click(screen.getByRole('checkbox', { name: /select report for bulk action/i }))
+    fireEvent.click(screen.getByRole('button', { name: /dismiss selected/i }))
+    await waitFor(() => expect(mockedBulk).toHaveBeenCalledTimes(1))
+    expect(mockedBulk.mock.calls[0][0]).toEqual(['b3'])
+  })
+
   it('falls back to Anonymous when there is no reporter', async () => {
     mockedList.mockResolvedValue({
       reports: [

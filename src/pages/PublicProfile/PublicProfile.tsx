@@ -1,4 +1,4 @@
-import { AwardIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
+import { AlertCircleIcon, AwardIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
@@ -57,7 +57,7 @@ const PpTileSkeleton: FC = () => (
 // docs/design/loading-states.md).
 const ProfileSkeleton: FC = () => (
   <>
-    {/* Each bar sits INSIDE the real element (`.pp-handle`, `.pp-name`, `b`,
+    {/* Each bar sits INSIDE the real element (`.pp-title`, `.pp-handle`, `b`,
         `span`, `.pp-loc`) so it inherits that element's font-size/line-height —
         the line-box that sets the row's height. A free-floating bar with a fixed
         pixel height reserves a shorter line than the real text and the row below
@@ -68,13 +68,13 @@ const ProfileSkeleton: FC = () => (
         containerClassName='pp-avatar-sk'
         baseColor={skeletonColor}
       />
-      <div className='pp-handle-row'>
-        <h1 className='pp-handle'>
+      <div className='pp-title-row'>
+        <h1 className='pp-title'>
           <Skeleton inline width={150} baseColor={skeletonColor} />
         </h1>
         <Skeleton inline circle width={30} height={30} baseColor={skeletonColor} />
       </div>
-      <p className='pp-name'>
+      <p className='pp-handle'>
         <Skeleton inline width={120} baseColor={skeletonColor} />
       </p>
       <div className='pp-counts'>
@@ -144,7 +144,13 @@ const PublicProfile: FC = () => {
     enabled: !!currentUid,
   })
 
-  const { data, isLoading, isError } = useQuery({
+  const {
+    data,
+    isLoading: isFirstFetch,
+    isPaused,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['public-profile', username],
     queryFn: () => PublicProfileAPI.getPublicProfile(username as string),
     enabled: !!username,
@@ -154,6 +160,9 @@ const PublicProfile: FC = () => {
     refetchOnWindowFocus: false,
   })
 
+  // Offline, react-query pauses the fetch (no request, no error) and resumes it
+  // on reconnect. Keep the skeleton up rather than reading "no data" as not found.
+  const isLoading = isFirstFetch || (isPaused && !data)
   const showSkeleton = useDelayedLoading(isLoading)
 
   // Reset the avatar fallback when the profile (and its photo) changes.
@@ -166,7 +175,14 @@ const PublicProfile: FC = () => {
     setExtraPage(0)
   }, [username])
 
-  const { data: moreData, isFetching: isLoadingMore } = useQuery({
+  const {
+    data: moreData,
+    isLoading: isFirstFetchMore,
+    isFetching: isFetchingMore,
+    isPaused: isPausedMore,
+    isError: isErrorMore,
+    refetch: refetchMore,
+  } = useQuery({
     queryKey: ['public-profile-recipes', username, extraPage],
     queryFn: () =>
       PublicProfileAPI.getPublicProfileRecipes(
@@ -183,6 +199,21 @@ const PublicProfile: FC = () => {
       setExtraPages(prev => ({ ...prev, [extraPage]: moreData.recipes }))
     }
   }, [moreData, extraPage])
+
+  const moreOffline = extraPage > 0 && isPausedMore && !moreData
+  const isLoadingMore = extraPage > 0 && (isFetchingMore || isPausedMore) && !moreData
+  const moreFailed = extraPage > 0 && isErrorMore && !isFetchingMore && !moreData
+
+  // Advance only once the requested page has landed. A page that failed is
+  // retried instead of skipped, so its recipes aren't lost for good.
+  const loadMore = () => {
+    if (isFirstFetchMore || moreOffline) return
+    if (extraPage > 0 && !extraPages[extraPage]) {
+      refetchMore({ cancelRefetch: false })
+      return
+    }
+    setExtraPage(extraPage + 1)
+  }
 
   const handleShare = async () => {
     const url = window.location.href
@@ -219,7 +250,27 @@ const PublicProfile: FC = () => {
     )
   }
 
-  if (isError || !data) {
+  // Error is not empty: a failed request isn't a missing user. Only a 404,
+  // which the API maps to null, gets "Profile not found". A failed background
+  // refetch (e.g. on reconnect) keeps the profile already on screen.
+  if (isError && !data) {
+    return (
+      <div className='page public-profile pp-centered'>
+        <Helmet>
+          <title>Profile · Prepify</title>
+          <meta name='robots' content='noindex' />
+        </Helmet>
+        <EmptyState
+          icon={<AlertCircleIcon />}
+          title='Couldn’t load this profile'
+          description='Something went wrong. Please try again.'
+          action={{ label: 'Try again', onClick: () => refetch() }}
+        />
+      </div>
+    )
+  }
+
+  if (!data) {
     return (
       <div className='page public-profile pp-centered'>
         <Helmet>
@@ -248,8 +299,14 @@ const PublicProfile: FC = () => {
   const shownRecipes = [...profile.recipes, ...extraRecipes]
   const hasMore = shownRecipes.length < profile.recipesTotalCount
 
+  // The server sends the username as displayName when no name is set, so the
+  // header shows only the @handle then instead of the same word twice.
+  const hasName = profile.displayName !== profile.username
+
   // Social/meta values for this profile.
-  const profileTitle = `${profile.displayName} (@${profile.username}) · Prepify`
+  const profileTitle = hasName
+    ? `${profile.displayName} (@${profile.username}) · Prepify`
+    : `@${profile.username} · Prepify`
   const profileUrl = `${SITE_URL}/u/${profile.username}`
   const profileDescription =
     profile.bio?.trim() ||
@@ -292,8 +349,10 @@ const PublicProfile: FC = () => {
           />
         )}
 
-        <div className='pp-handle-row'>
-          <h1 className='pp-handle'>@{profile.username}</h1>
+        <div className='pp-title-row'>
+          <h1 className='pp-title'>
+            {hasName ? profile.displayName : `@${profile.username}`}
+          </h1>
           <button
             type='button'
             className='pp-share btn btn--icon btn--ghost'
@@ -314,7 +373,7 @@ const PublicProfile: FC = () => {
             />
           )}
         </div>
-        <p className='pp-name'>{profile.displayName}</p>
+        {hasName && <p className='pp-handle'>@{profile.username}</p>}
 
         <div className='pp-counts'>
           <div>
@@ -426,11 +485,15 @@ const PublicProfile: FC = () => {
                 <button
                   type='button'
                   className='load-more-btn'
-                  onClick={() => setExtraPage(p => p + 1)}
+                  onClick={loadMore}
                   disabled={isLoadingMore}
                 >
-                  {isLoadingMore ? (
+                  {moreOffline ? (
+                    'You’re offline. More will load when you reconnect'
+                  ) : isLoadingMore ? (
                     'Loading…'
+                  ) : moreFailed ? (
+                    'Couldn’t load more. Try again'
                   ) : (
                     <>
                       Load more recipes <ChevronDownIcon />

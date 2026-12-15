@@ -6,6 +6,7 @@ const { verifyToken, requireActive } = require('../middleware/auth')
 const { collectionWriteLimiter } = require('../middleware/writeLimiter')
 const { recipeIdQuery, recipeIdInQuery } = require('../util/recipeIdQuery')
 const { RECIPE_VISIBLE } = require('../util/moderation')
+const { MAX_SAVED_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 
 const router = Router()
 
@@ -315,6 +316,10 @@ router.patch(
   asyncHandler(async (req, res) => {
     const db = getDB()
     const { recipeId } = req.params
+    const idError = recipeIdError(recipeId)
+    if (idError) {
+      return res.status(400).json({ error: idError })
+    }
     const requested = req.body?.collectionIds
     if (!Array.isArray(requested)) {
       return res.status(400).json({ error: 'collectionIds must be an array' })
@@ -324,42 +329,71 @@ router.patch(
     // Drop unknown ids so a stale client can't tag a recipe to a deleted folder.
     const collectionIds = [...new Set(requested.filter((id) => validIds.has(id)))]
 
-    const isSaved = (userData?.savedRecipes ?? []).some((e) => e.recipeId === recipeId)
-    if (isSaved) {
-      await db.collection('userRecipeData').updateOne(
+    const userRecipeData = db.collection('userRecipeData')
+    const filed = () => res.json({ recipeId, collectionIds, saved: true })
+    // Tag the recipe's saved entry. matchedCount 0 means it isn't saved right now.
+    const tagSaved = () =>
+      userRecipeData.updateOne(
         { _id: req.uid, 'savedRecipes.recipeId': recipeId },
         { $set: { 'savedRecipes.$.collectionIds': collectionIds } }
       )
-    } else {
-      // Atomic guard against a concurrent double-save (double-tap / two tabs):
-      // only push when the recipe isn't already in the saved list, and only bump
-      // numTimesSaved when this request is the one that actually pushed. upsert
-      // handles the first-ever save (no userRecipeData doc yet); a request that
-      // loses the race against an existing doc fails the `$ne` match and surfaces
-      // as a duplicate-_id error we swallow as a no-op.
-      let pushed = false
-      try {
-        const result = await db.collection('userRecipeData').updateOne(
-          { _id: req.uid, 'savedRecipes.recipeId': { $ne: recipeId } },
-          {
-            $push: {
-              savedRecipes: { recipeId, dateSaved: Date.now().toString(), collectionIds },
-            },
+
+    const isSaved = (userData?.savedRecipes ?? []).some((e) => e.recipeId === recipeId)
+    // A concurrent unsave can pull the entry after the read above. Then the tag
+    // matches nothing and we fall through to save it, like a first filing.
+    if (isSaved && (await tagSaved()).matchedCount > 0) return filed()
+
+    // Atomic guard against a concurrent double-save (double-tap / two tabs):
+    // only push when the recipe isn't already in the saved list, and only bump
+    // numTimesSaved when this request is the one that actually pushed. upsert
+    // handles the first-ever save (no userRecipeData doc yet); a request that
+    // loses the race against an existing doc fails the `$ne` match and surfaces
+    // as a duplicate-_id error, handled below like any other miss.
+    //
+    // The filter also requires the saved list to be under its cap (D5). A full
+    // list fails the match the same way, so a miss is checked below instead of
+    // assumed to be a lost race.
+    let pushed = false
+    try {
+      const result = await userRecipeData.updateOne(
+        {
+          _id: req.uid,
+          'savedRecipes.recipeId': { $ne: recipeId },
+          ...belowCap('savedRecipes', MAX_SAVED_RECIPES),
+        },
+        {
+          $push: {
+            savedRecipes: { recipeId, dateSaved: Date.now().toString(), collectionIds },
           },
-          { upsert: true }
-        )
-        pushed = result.modifiedCount > 0 || result.upsertedCount > 0
-      } catch (err) {
-        if (err?.code !== 11000) throw err
-        // Lost the race to a concurrent save — already saved, nothing to do.
-      }
-      if (pushed) {
-        await db
-          .collection('recipes')
-          .updateOne(recipeIdQuery(recipeId), { $inc: { numTimesSaved: 1 } })
-      }
+        },
+        { upsert: true }
+      )
+      pushed = result.modifiedCount > 0 || result.upsertedCount > 0
+    } catch (err) {
+      if (err?.code !== 11000) throw err
     }
-    res.json({ recipeId, collectionIds, saved: true })
+    if (pushed) {
+      await db
+        .collection('recipes')
+        .updateOne(recipeIdQuery(recipeId), { $inc: { numTimesSaved: 1 } })
+      return filed()
+    }
+
+    // The push missed. If a concurrent save won, tag the entry it pushed.
+    if ((await tagSaved()).matchedCount > 0) return filed()
+    // Still not saved: the list is full, or another save or unsave got in
+    // between. Never report success for a filing that didn't happen.
+    const full = await userRecipeData.findOne(
+      { _id: req.uid, [`savedRecipes.${MAX_SAVED_RECIPES - 1}`]: { $exists: true } },
+      { projection: { _id: 1 } }
+    )
+    if (full) {
+      return res.status(409).json(listFullBody('saved recipes', MAX_SAVED_RECIPES))
+    }
+    return res.status(409).json({
+      error: 'This recipe was saved or unsaved at the same time. Try again.',
+      code: 'SAVE_CONFLICT',
+    })
   })
 )
 

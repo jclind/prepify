@@ -36,6 +36,11 @@ const validRecipeReport = {
 }
 
 describe('POST /api/reports', () => {
+  // Recipe and review reports must name a recipe that exists (AC-19).
+  beforeEach(async () => {
+    await seedRecipe({ _id: 'recipe-001', userId: 'author-uid', title: 'Soup' })
+  })
+
   it('requires auth', async () => {
     const res = await request(app).post('/api/reports').send(validRecipeReport)
     expect(res.status).toBe(401)
@@ -304,6 +309,37 @@ describe('POST /api/reports', () => {
     expect(second.status).toBe(201)
   })
 
+  // AC-19: a report against a recipe id that doesn't exist used to 201 and sit in the queue.
+  it('404s a recipe report against a recipe that does not exist, and writes nothing', async () => {
+    const res = await request(app)
+      .post('/api/reports')
+      .set(AUTH_HEADER)
+      .send({ ...validRecipeReport, recipeId: 'no-such-recipe' })
+    expect(res.status).toBe(404)
+    expect(res.body.error).toBe('Recipe not found')
+    expect(await getDB().collection('reports').countDocuments({})).toBe(0)
+  })
+
+  it('404s a review report on a recipe that does not exist, and writes nothing', async () => {
+    const res = await request(app)
+      .post('/api/reports')
+      .set(AUTH_HEADER)
+      .send({ targetType: 'review', recipeId: 'no-such-recipe', reportedUsername: 'baduser', reason: 'spam' })
+    expect(res.status).toBe(404)
+    expect(await getDB().collection('reports').countDocuments({})).toBe(0)
+  })
+
+  it('finds a recipe stored with an ObjectId _id from its hex string', async () => {
+    const oid = new ObjectId()
+    await seedRecipe({ _id: oid, userId: 'author-uid', title: 'New-style id' })
+    const res = await request(app)
+      .post('/api/reports')
+      .set(AUTH_HEADER)
+      .send({ ...validRecipeReport, recipeId: oid.toHexString() })
+    expect(res.status).toBe(201)
+    expect(res.body.recipeId).toBe(oid.toHexString())
+  })
+
   it('treats two reviews on the same recipe by different authors as distinct targets', async () => {
     const a = await request(app)
       .post('/api/reports')
@@ -501,6 +537,30 @@ describe('GET /api/reports', () => {
 
     // Reports should be different
     expect(res2.body.reports[0]._id).not.toBe(res1.body.reports[0]._id)
+  })
+
+  // CR-32: 60 reports with the same createdAt. The two pages must split them
+  // cleanly, newest _id first, so the queue can reach the 51st and later.
+  it('pages past 50 with _id as the tiebreaker on equal createdAt', async () => {
+    admin.__setClaims({ admin: true })
+    const createdAt = new Date()
+    const docs = Array.from({ length: 60 }, (_, i) => ({
+      _id: new ObjectId(),
+      targetType: 'recipe',
+      recipeId: `r-${i}`,
+      reporterUid: 'u1',
+      reason: 'spam',
+      status: 'open',
+      createdAt,
+    }))
+    await getDB().collection('reports').insertMany(docs)
+
+    const res1 = await request(app).get('/api/reports?page=0&perPage=50').set(AUTH_HEADER)
+    const res2 = await request(app).get('/api/reports?page=1&perPage=50').set(AUTH_HEADER)
+    expect(res1.body.totalCount).toBe(60)
+    const ids = [...res1.body.reports, ...res2.body.reports].map(r => r._id)
+    const expected = docs.map(d => d._id.toHexString()).reverse()
+    expect(ids).toEqual(expected)
   })
 })
 

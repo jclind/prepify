@@ -116,12 +116,13 @@ persistence logic that touches localStorage.
   Confirms the section appears once both conditions are met.
 
 - **Serving size is read from `localStorage` on mount and applied**
-  The page stores `{ recipeId, numServings }` in `recipeServings`. On re-visit,
-  the stored value should be used instead of `res.servings`.
+  When the reader changes the size, the page stores `{ recipeId, numServings, baseServings }`
+  in `recipeServings` (`src/util/servingsMemory.ts`). On re-visit the stored value is used
+  only while `baseServings` still matches `res.servings` (D8).
 
 - **Changing the serving size writes the new value back to `localStorage`**
-  The `updateRecipeLocalStorage` call in the serving-size `useEffect` must persist
-  the change so the next visit restores it.
+  `changeServings` calls `rememberServings`, so only a reader's change is stored; opening
+  a recipe stores nothing, and stepping back to the base forgets it (D8).
 
 - **Decrement button does not reduce serving size below 1**
   Guard is `if (num > 1)` — clicking minus at 1 should have no effect.

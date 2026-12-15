@@ -4,9 +4,11 @@ Generated: 2026-05-13
 Auditor: Claude Code
 Files examined: 28
 
-> **Status (2026-07-08):** most findings resolved; remaining open items are now tracked in BACKLOG.md. Inline markers below: ✅ FIXED / ⏳ OPEN / 🗑 OBSOLETE.
+> **Status (2026-07-08):** most findings resolved; remaining open items are now tracked in BACKLOG.md. Inline markers below: ✅ FIXED / ⏳ OPEN / 🗑 OBSOLETE. *(2026-12-15: except three Category 8 style nits, which BACKLOG never tracked. They are now marked WON'T FIX; see Category 8.)*
 
 > **[Reconciled 2026-09-23]:** This audit predates newer add-recipe surface it doesn't cover: the ingredient parser is pinned to 2.2.0 with a real $0 price rendered as "free" (package.json:11; f284d8c, #332 merged 2026-09-03), per-ingredient price-confidence badges (#327, #328), draft autosave/resume (src/pages/AddRecipe/useDraftAutosave.ts, DraftResumeBanner.tsx), and server-side daily paid-API quota plus the per-user parse limiter (server/util/paidQuota.js; server/routes/ingredients.js:149). Checked: tree; gh pr view 327/328/332.
+
+> **[Reconciled 2026-12-15]:** Stale: the parser version and one cite in the note above. Truth: both `package.json` files pin `@jclind/ingredient-parser` to 2.5.0 (package.json:12, server/package.json:12), and the parse route is at server/routes/ingredients.js:163, charging its daily quota at :176. Also new since this audit: an author can type a price for a row the parser couldn't price (`priceBasis: 'author'`, capped at $500), and publishing with unpriced rows opens `UnpricedIngredientsModal` first (#338). Checked: tree at 1.2.17.
 
 ---
 
@@ -176,7 +178,8 @@ The Add Recipe flow has been substantially de-risked by Phases 5-C, 5-D, and 5-F
 - **Description:** If `getIdToken()` succeeds (because the token was still good at request time) but the token expires during the multi-step pipeline, only the *latest* request gets a fresh token. A 401 from any leg falls into the generic catch and the user sees "Failed to create recipe" with no prompt to re-authenticate. The token-refresh interceptor pulls a fresh token per call, so this is rare in practice — but if a user lets an Add Recipe form sit overnight and clicks submit, every step will get a fresh token automatically *unless* the refresh itself fails (revoked, network down).
 - **Suggested fix direction:** On a 401 status from `addRecipe`, show "Your session expired — please sign in again" and redirect to the auth flow. Distinguish 401 from other failures in the error mapping.
 
-#### [LOW] `AuthAPI.getUsername()` is called inside `addRecipe`, throws if missing, treated as generic failure
+#### [LOW] `AuthAPI.getUsername()` is called inside `addRecipe`, throws if missing, treated as generic failure ⏳ OPEN (partial)
+- _Mostly handled by a global redirect. `AuthContext` checks for a username once auth loads and again on every route change until one is confirmed, and sends a user without one to `/create-username` (`src/context/AuthContext.tsx:394-439`; the per-route rerun came with #404). Two gaps remain: if all three lookup attempts fail, the check stops until the next sign-in without redirecting, and `addRecipe` still throws `'User does not exist'` (`src/api/recipes.ts:321-322`), which the user sees as the generic "Failed to create recipe" toast. The server also refuses the create with `400 'You must set a username before publishing a recipe'` (`server/routes/recipes.js:631-634`)._
 - **File:** `src/api/recipes.ts:110-111`
 - **Description:** `await AuthAPI.getUsername()` returns `string | null`. On null the function throws `'User does not exist'`. Caught by the outer catch → returns `null` → user sees the generic error. There's no path for "you're signed in but have no username, go set one up." A user mid-onboarding (post-signup, pre-username) who somehow lands on AddRecipe would hit this.
 - **Suggested fix direction:** Pre-check username in `AddRecipe.tsx` before allowing submit, or differentiate this failure mode and route the user to `/create-username`.
@@ -211,7 +214,8 @@ The Add Recipe flow has been substantially de-risked by Phases 5-C, 5-D, and 5-F
 - **Description:** `NutritionDataType` requires every field to be present. If Edamam returns a partial response (some fields missing), the `nutritionResult: NutritionDataType = nutritionResultRes.data` cast on `:183` is a lie; downstream `nutritionResult.dietLabels` and `.healthLabels` access (`:190-191`) will throw if those fields are missing. Falsy-result guard on `:185` handles only the empty case.
 - **Suggested fix direction:** Validate the Edamam response shape before casting. At minimum, defensive default the two arrays before spreading: `[...(nutritionResult.dietLabels ?? []), ...(nutritionResult.healthLabels ?? [])]`.
 
-#### [LOW] `servings` re-coerced via `Number()` despite already being typed as number
+#### [LOW] `servings` re-coerced via `Number()` despite already being typed as number 🗑 OBSOLETE
+- _Obsolete, and the fix direction below is now wrong. Since #298 the form keeps `servings` as the raw `string` the user typed (`src/pages/AddRecipe/useRecipeForm.ts:73-77`), and `servings: Number(servings)` (`useRecipeForm.ts:568`) converts it for the publish payload. Draft autosave converts it separately (`:412`). Dropping the cast would post a string, which the server rejects against its integer `servings` bound (`server/util/recipeLimits.js:47`)._
 - **File:** `src/pages/AddRecipe/AddRecipe.tsx:112`
 - **Description:** `servings: Number(servings)` — `servings` state is `number | ''`, and the validation on `:64` (`if (!servings)`) prevents the empty-string case from reaching submit. The `Number()` cast is defensive but unneeded; the empty string case was already filtered out.
 - **Suggested fix direction:** Drop the cast. Either trust the validator or refactor `servings` state to `number | null` to make the type contract clearer.
@@ -224,20 +228,22 @@ The Add Recipe flow has been substantially de-risked by Phases 5-C, 5-D, and 5-F
 
 ### Category 8: Project Convention Alignment
 
-#### [LOW] Two components use `interface` instead of `type Props` ⏳ OPEN (partial) / 🗑 OBSOLETE (half)
-- _`RecipeFormInput.tsx` no longer exists (that half 🗑 obsolete); `ImagePicker.tsx` still declares `interface ImagePickerProps` — ⏳ open, in R1/C1 scope._
+> **[Reconciled 2026-12-15]:** R1 ([#248](https://github.com/jclind/prepify/pull/248)) shipped without the `interface`, `React.FC` and `export {}` nits below, and BACKLOG never tracked them. They are won't-fix. They change no behavior, so clean them up only when a PR touches those files anyway (2026-11-06 fix plan, "Not fixing"). The react-select `any` nit is still tracked in BACKLOG's code-quality follow-ups. Checked: `ImagePicker.tsx:10,24`, `Dnd/DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`.
+
+#### [LOW] Two components use `interface` instead of `type Props` WON'T FIX (partial) / 🗑 OBSOLETE (half)
+- _`RecipeFormInput.tsx` no longer exists (that half 🗑 obsolete); `ImagePicker.tsx` still declares `interface ImagePickerProps`, which won't be fixed; see the note above._
 - **File:** `src/pages/AddRecipe/RecipeFormInput.tsx:4-15`, `src/pages/AddRecipe/ImagePicker/ImagePicker.tsx:5-8`
 - **Description:** Phase 2-D standardized component signatures on `type Props =` + `FC<Props>`. These two still use `interface`. Cosmetic but inconsistent.
 - **Suggested fix direction:** Mechanical conversion to `type ...Props = { ... }`.
 
-#### [LOW] `ImagePicker` uses `React.FC` while siblings use `FC` ⏳ OPEN
-- _Still open — `ImagePicker.tsx:21` uses `React.FC<ImagePickerProps>`. R1/C1 scope._
+#### [LOW] `ImagePicker` uses `React.FC` while siblings use `FC` WON'T FIX
+- _Won't fix. `ImagePicker.tsx:24` uses `React.FC<ImagePickerProps>`; see the note above._
 - **File:** `src/pages/AddRecipe/ImagePicker/ImagePicker.tsx:10`
 - **Description:** All other AddRecipe components import `FC` and use it bare. `ImagePicker.tsx:10` uses `React.FC<ImagePickerProps>`. Same drift as above.
 - **Suggested fix direction:** Switch to `import React, { FC } from 'react'` and use `FC<ImagePickerProps>`.
 
-#### [LOW] `Dnd/{DndContext,Drag,Drop}.tsx` end with `export {}` ⏳ OPEN
-- _Still open — all three files retain the trailing `export {}` (`DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`)._
+#### [LOW] `Dnd/{DndContext,Drag,Drop}.tsx` end with `export {}` WON'T FIX
+- _Won't fix. All three files retain the trailing `export {}` (`DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`); see the note above._
 - **File:** `src/pages/AddRecipe/Dnd/DndContext.tsx:36`, `Drag.tsx:21`, `Drop.tsx:27`
 - **Description:** The trailing `export {}` lines are a holdover from Phase 2-C's barrel work to force module-mode interpretation. Each file already has a real export, so the trailing line is dead.
 - **Suggested fix direction:** Delete the trailing `export {}` lines.

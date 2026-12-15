@@ -5,6 +5,7 @@ import { useAuth } from 'src/context/AuthContext'
 import AuthAPI from 'src/api/auth'
 import { TextField } from '../components/controls'
 import { PASSWORD_INCORRECT } from 'src/util/toastMessages'
+import { googleReauthError, pickReauthMethod } from 'src/util/reauthMethod'
 import './sections.scss'
 
 const CONFIRM_WORD = 'DELETE'
@@ -19,13 +20,19 @@ const DangerSection: FC = () => {
   const [password, setPassword] = useState('')
   const [deleting, setDeleting] = useState(false)
 
-  const hasPasswordProvider =
-    user?.providerData.some(p => p.providerId === 'password') ?? false
+  // Ask for the password only when that's how the user confirms. A user who
+  // signed in with Google confirms through a Google popup, even if the account
+  // also has a password they may not know.
+  const needsPassword =
+    !!user &&
+    pickReauthMethod(
+      user.providerData.map(p => p.providerId),
+      authRes?.signInProvider ?? null
+    ) === 'password'
 
-  // Delete is gated on the typed confirmation AND — for password accounts —
-  // re-entering the password (Google accounts re-consent via popup instead).
+  // Delete is gated on the typed confirmation AND, when needed, the password.
   const canDelete =
-    confirmText === CONFIRM_WORD && (!hasPasswordProvider || password.length > 0)
+    confirmText === CONFIRM_WORD && (!needsPassword || password.length > 0)
 
   const handleExport = () => {
     setExporting(true)
@@ -64,22 +71,27 @@ const DangerSection: FC = () => {
     if (!canDelete) return
     setDeleting(true)
     authRes
-      ?.deleteAccount(hasPasswordProvider ? password : undefined)
+      ?.deleteAccount(needsPassword ? password : undefined)
       .then(() => {
         // deleteAccount signs out and navigates home on success.
         toast.success('Your account has been deleted.')
       })
       .catch(err => {
         setDeleting(false)
-        if (err.code === 'password-required') {
+        const popupError = needsPassword ? undefined : googleReauthError(err.code)
+        if (popupError) {
+          toast.error(popupError)
+        } else if (err.response?.data?.code === 'REAUTH_REQUIRED') {
+          // The server wants a more recent sign-in. Another try reauthenticates
+          // again, so a retry is the fix.
+          toast.error("We couldn't confirm it's you. Try again.")
+        } else if (err.code === 'password-required') {
           toast.error(err.message)
         } else if (
           err.code === 'auth/wrong-password' ||
           err.code === 'auth/invalid-credential'
         ) {
           toast.error(PASSWORD_INCORRECT)
-        } else if (err.code === 'auth/popup-closed-by-user') {
-          toast.error('Reauthentication was cancelled.')
         } else {
           toast.error(err.message || 'Could not delete your account.')
         }
@@ -143,7 +155,7 @@ const DangerSection: FC = () => {
               onChange={setConfirmText}
               placeholder={CONFIRM_WORD}
             />
-            {hasPasswordProvider && (
+            {needsPassword && (
               <TextField
                 label='Your password'
                 value={password}

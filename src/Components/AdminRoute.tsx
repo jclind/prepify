@@ -11,7 +11,7 @@ const AdminRoute: FC = () => {
 
   if (authRes?.authLoading) return null
 
-  return authRes?.user && authRes.isAdmin ? <Outlet /> : <Navigate to='/' />
+  return authRes?.user && authRes.isAdmin ? <Outlet /> : <Navigate to='/' replace />
 }
 
 export default AdminRoute

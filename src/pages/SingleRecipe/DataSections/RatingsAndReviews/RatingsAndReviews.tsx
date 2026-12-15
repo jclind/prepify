@@ -1,5 +1,5 @@
 import React, { FC, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { RatingAggregate, ReviewType } from 'types'
 import { ChevronDownIcon } from 'src/Components/icons'
@@ -35,6 +35,7 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
   rating,
   isOwner = false,
 }) => {
+  const location = useLocation()
   const uid = AuthAPI.getUID()
   const [sort, setSort] = useState<ReviewSort>('new')
 
@@ -48,6 +49,8 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
   const {
     items: reviews,
     isLoading,
+    loadMoreOffline,
+    loadMoreError,
     showSkeleton,
     isError,
     isMore,
@@ -94,7 +97,7 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
           <p className='rr-invite-sub'>
             Sign in to rate this recipe or write a review.
           </p>
-          <Link to='/login' className='rr-signin'>
+          <Link to='/login' state={{ from: location }} className='rr-signin'>
             Sign in to rate
           </Link>
         </div>
@@ -164,10 +167,22 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
             )}
           </div>
         )}
-        {isMore && !isLoading && (
+        {isMore && (!isLoading || loadMoreOffline) && (
           <div className='get-more-reviews'>
-            <button className='load-more-btn' onClick={loadMore}>
-              Load more reviews <ChevronDownIcon />
+            <button
+              className='load-more-btn'
+              onClick={loadMore}
+              disabled={loadMoreOffline}
+            >
+              {loadMoreOffline ? (
+                'You’re offline. More will load when you reconnect'
+              ) : loadMoreError ? (
+                'Couldn’t load more. Try again'
+              ) : (
+                <>
+                  Load more reviews <ChevronDownIcon />
+                </>
+              )}
             </button>
           </div>
         )}

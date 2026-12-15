@@ -63,18 +63,18 @@
       background: s.$primary-text;
     }
   }
-  .pp-handle-row {
+  .pp-title-row {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
     margin-top: 0.8rem;
   }
-  .pp-handle {
+  .pp-title {
     font-size: s.$text-2xl;
     font-weight: 800;
     letter-spacing: -0.01em;
   }
-  // Non-intrusive share affordance sitting beside the handle.
+  // Non-intrusive share affordance sitting beside the name.
   // `.btn .btn--icon .btn--ghost` — local: the smaller 30px size, the quieter
   // tertiary resting colour, and a brand-tinted hover (vs ghost's text-only).
   .pp-share {
@@ -91,7 +91,7 @@
       background: rgba(s.$primary, 0.08);
     }
   }
-  .pp-name {
+  .pp-handle {
     color: s.$tertiary-text;
     font-weight: 600;
     margin-top: 0.1rem;
@@ -322,10 +322,10 @@
   // ── Loading skeleton ─────────────────────────────────────────────────────────
   // Mirrors the header + grid markup so the skeleton→content swap doesn't reflow.
   .pp-skeleton {
-    // The handle row's height is driven by the 30px share affordance; zero the
+    // The title row's height is driven by the 30px share affordance; zero the
     // line-box so the inline skeleton bars don't spill past it and grow the row
     // (which would push the whole header — counts included — down ~2px on load).
-    .pp-handle-row {
+    .pp-title-row {
       line-height: 0;
     }
     // Avatar: size the bar in CSS (not via width/height props) so the responsive

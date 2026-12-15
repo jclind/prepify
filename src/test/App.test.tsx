@@ -90,13 +90,9 @@ describe('App', () => {
     document.body.scrollTo = vi.fn()
   })
 
-  it('shows the auth-loading state until onAuthStateChanged settles', () => {
-    renderApp()
-    expect(
-      screen.getByRole('heading', { name: /auth loading/i })
-    ).toBeInTheDocument()
-    // No route content while auth is unresolved.
-    expect(screen.queryByRole('main')).not.toBeInTheDocument()
+  it('renders nothing until onAuthStateChanged settles, so the loading shell stays up', () => {
+    const { container } = renderApp()
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('renders the home route once auth settles signed-out', async () => {
@@ -114,8 +110,5 @@ describe('App', () => {
     expect(
       screen.getByRole('heading', { name: /trending this week/i })
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { name: /auth loading/i })
-    ).not.toBeInTheDocument()
   })
 })

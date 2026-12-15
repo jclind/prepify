@@ -2,6 +2,8 @@ import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { AxiosError, type AxiosResponse } from 'axios'
+import { toast } from 'react-hot-toast'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
@@ -57,8 +59,9 @@ vi.mock('src/api/drafts', () => ({
 vi.mock('react-top-loading-bar', () => ({ default: () => null }))
 
 vi.mock('src/Components/Form/FormInput', () => ({
-  default: ({ val, setVal, placeholder }: any) => (
+  default: ({ val, setVal, placeholder, inputRef }: any) => (
     <input
+      ref={inputRef}
       placeholder={placeholder}
       value={val ?? ''}
       onChange={e => setVal(e.target.value)}
@@ -85,6 +88,8 @@ vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
 vi.mock('src/pages/AddRecipe/TimeInput/TimeInput', () => ({
   default: () => null,
 }))
+
+const toastError = toast.error as ReturnType<typeof vi.fn>
 
 const mockedDraftAPI = DraftAPI as unknown as {
   createDraft: ReturnType<typeof vi.fn>
@@ -117,6 +122,9 @@ const renderAt = (ui: React.ReactNode, initialEntry = '/add-recipe') => {
     </QueryClientProvider>
   )
 }
+
+const titleField = () =>
+  screen.getByPlaceholderText('Add a title to your recipe.')
 
 beforeAll(() => {
   HTMLElement.prototype.scrollTo = vi.fn() as any
@@ -232,20 +240,111 @@ describe('AddRecipe draft autosave', () => {
       isAxiosError: true,
       response: { status: 500 },
     })
-    const user = userEvent.setup()
     renderAt(<AddRecipe />, '/add-recipe?draftId=draft-7')
     await waitFor(() =>
       expect(mockedDraftAPI.getDraft).toHaveBeenCalledWith('draft-7')
     )
-    // Typing must not spawn a new draft (autosave stays disabled) — otherwise
-    // the real draft-7 would be orphaned and duplicated.
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'Soup'
-    )
+    // No form to type in, so nothing can be saved over draft-7.
+    expect(await screen.findByText('Couldn’t load your draft')).toBeInTheDocument()
+    expect(
+      screen.getByPlaceholderText('Add a title to your recipe.')
+    ).not.toBeVisible()
     await new Promise(r => setTimeout(r, 1700))
     expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
+  })
+
+  it('starts a separate draft after leaving one that would not load', async () => {
+    mockedDraftAPI.getDraft.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 500 },
+    })
+    const LeaveHarness: React.FC = () => {
+      const [, setSearchParams] = useSearchParams()
+      return (
+        <>
+          <button onClick={() => setSearchParams({})}>leave</button>
+          <AddRecipe />
+        </>
+      )
+    }
+    const user = userEvent.setup()
+    renderAt(<LeaveHarness />, '/add-recipe?draftId=draft-7')
+    await screen.findByText('Couldn’t load your draft')
+
+    await user.click(screen.getByText('leave'))
+    await waitFor(() => expect(titleField()).toBeVisible())
+    await user.type(titleField(), 'Soup')
+    await waitFor(
+      () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
+      { timeout: 3000 }
+    )
+    expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
+  })
+
+  describe('moving between drafts without leaving the page', () => {
+    const fail = { isAxiosError: true, response: { status: 500 } }
+    const Harness: React.FC = () => {
+      const [, setSearchParams] = useSearchParams()
+      return (
+        <>
+          <button onClick={() => setSearchParams({})}>new recipe</button>
+          <button onClick={() => setSearchParams({ draftId: 'old' })}>old</button>
+          <button onClick={() => setSearchParams({ draftId: 'new' })}>new</button>
+          <AddRecipe />
+        </>
+      )
+    }
+
+    it("never saves one draft's text over another", async () => {
+      mockedDraftAPI.getDraft.mockRejectedValueOnce(fail)
+      mockedDraftAPI.createDraft.mockResolvedValue(makeDraft({ _id: 'new' }))
+      const user = userEvent.setup()
+      renderAt(<Harness />, '/add-recipe?draftId=old')
+      await screen.findByText('Couldn’t load your draft')
+      await user.click(screen.getByText('new recipe'))
+      await user.type(titleField(), 'New')
+      await screen.findByText('Draft saved', undefined, { timeout: 3000 })
+
+      // Back to the old draft, which loads this time.
+      mockedDraftAPI.getDraft.mockResolvedValue(
+        makeDraft({ _id: 'old', title: 'Old' })
+      )
+      await user.click(screen.getByText('old'))
+      await waitFor(() => expect(titleField()).toHaveValue('Old'))
+
+      // And forward again to the new one, where saving still works.
+      mockedDraftAPI.getDraft.mockResolvedValue(
+        makeDraft({ _id: 'new', title: 'New' })
+      )
+      await user.click(screen.getByText('new'))
+      await waitFor(() => expect(titleField()).toHaveValue('New'))
+      await user.type(titleField(), 'er')
+      await waitFor(
+        () =>
+          expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
+            'new',
+            expect.objectContaining({ title: 'Newer' }),
+            expect.anything()
+          ),
+        { timeout: 3000 }
+      )
+      expect(
+        mockedDraftAPI.updateDraft.mock.calls.filter(([id]) => id === 'old')
+      ).toEqual([])
+    })
+
+    it('saves a new recipe started while a draft was still loading', async () => {
+      mockedDraftAPI.getDraft.mockReturnValue(new Promise(() => {}))
+      const user = userEvent.setup()
+      renderAt(<Harness />, '/add-recipe?draftId=old')
+      await user.click(screen.getByText('new recipe'))
+      await user.type(titleField(), 'Soup')
+      await waitFor(
+        () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
+        { timeout: 3000 }
+      )
+    })
   })
 
   it('on a 404 load error clears the draftId and lets a fresh draft start (finding #3)', async () => {
@@ -285,6 +384,19 @@ describe('AddRecipe draft autosave', () => {
     )
     expect(await screen.findByText("Couldn't save draft")).toBeInTheDocument()
     expect(screen.queryByText('Draft saved')).toBeNull()
+  })
+})
+
+describe('AddRecipe title focus', () => {
+  it('starts a new recipe in the title field', () => {
+    renderAt(<AddRecipe />)
+    expect(titleField()).toHaveFocus()
+  })
+
+  it('leaves a resumed draft alone', async () => {
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    expect(titleField()).not.toHaveFocus()
   })
 })
 
@@ -347,6 +459,72 @@ describe('Drafts tab', () => {
     await waitFor(() =>
       expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('d1')
     )
+  })
+
+  describe('deleting a draft', () => {
+    const httpError = (status?: number) =>
+      new AxiosError(
+        'failed',
+        undefined,
+        undefined,
+        {},
+        status ? ({ status, data: {} } as AxiosResponse) : undefined
+      )
+
+    const deleteOne = async () => {
+      mockedDraftAPI.listDrafts.mockResolvedValue([makeDraft({ _id: 'd1', title: 'Pasta Bake' })])
+      const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+      const user = userEvent.setup()
+      renderAt(<Drafts />)
+      await user.click(await screen.findByLabelText('Delete draft'))
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['account-counts'] })
+      )
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['drafts'] })
+    }
+
+    it('refreshes the list and the number on the tab', async () => {
+      await deleteOne()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it('says so when it fails, and lets the user try again', async () => {
+      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError(500))
+      await deleteOne()
+      expect(toastError).toHaveBeenCalledWith('Could not delete the draft. Please try again.')
+      expect(screen.getByLabelText('Delete draft')).toBeEnabled()
+    })
+
+    it('stays quiet when the draft was already gone', async () => {
+      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError(404))
+      await deleteOne()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+
+    it('leaves an unreachable API to the message it already gets', async () => {
+      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError())
+      await deleteOne()
+      expect(toastError).not.toHaveBeenCalled()
+    })
+  })
+
+  it('counts ingredients and steps, not section labels', async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([
+      makeDraft({
+        ingredients: [
+          { label: 'Broth', id: 'l1' },
+          { parsedIngredient: {}, ingredientData: null, id: 'i1' },
+          { label: 'Noodles', id: 'l2' },
+          { parsedIngredient: {}, ingredientData: null, id: 'i2' },
+        ] as RecipeDraftType['ingredients'],
+        instructions: [
+          { label: 'Prep', id: 'l3' },
+          { content: 'Chop', index: 1, id: 's1' },
+        ],
+      }),
+    ])
+    renderAt(<Drafts />)
+    expect(await screen.findByText('2 ingredients · 1 step')).toBeInTheDocument()
   })
 
   it('falls back to "Untitled draft" when a draft has no title', async () => {

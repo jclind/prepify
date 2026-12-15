@@ -13,7 +13,7 @@
 const request = require('supertest')
 const admin = require('firebase-admin') // auto-mocked (server/__mocks__/firebase-admin.js)
 const app = require('../app')
-const { AUTH_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
+const { IDENTITY_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
 const { getDB } = require('../db')
 const {
   seedRecipe,
@@ -333,18 +333,18 @@ describe('GET /recipes/facets', () => {
       .send({
         title: 'Pad See Ew',
         description: 'Thai noodles',
-        ingredients: [{ id: 'i1', name: 'noodles' }],
-        instructions: [{ step: 'Stir fry' }],
+        ingredients: [{ id: 'i1', label: 'noodles' }],
+        instructions: [{ content: 'Stir fry' }],
         cuisine: 'Thai',
-        mealTypes: ['dinner'],
-        nutritionLabels: ['vegetarian'],
+        mealTypes: ['Dinner'],
+        nutritionLabels: ['VEGETARIAN'],
       })
     expect(add.status).toBe(201)
 
     // …so the next facets load (no explicit bust) already includes it.
     const after = await request(server).get('/api/recipes/facets')
     expect(after.body.cuisines).toContain('Thai')
-    expect(after.body.diets).toContain('vegetarian')
+    expect(after.body.diets).toContain('VEGETARIAN')
   })
 })
 
@@ -500,9 +500,9 @@ describe('POST /addRecipe', () => {
       _id: 'client-supplied-id-should-be-ignored',
       title: 'Test Recipe',
       description: 'A test recipe',
-      ingredients: [{ id: 'i1', name: 'salt' }],
-      instructions: [{ step: 'Add salt' }],
-      mealTypes: ['dinner'],
+      ingredients: [{ id: 'i1', label: 'salt' }],
+      instructions: [{ content: 'Add salt' }],
+      mealTypes: ['Dinner'],
       // client tries to manipulate these counters
       numTimesSaved: 99,
       numTimesMade: 10,
@@ -540,9 +540,9 @@ describe('POST /addRecipe', () => {
       .set(AUTH_HEADER)
       .send({
         title: 'Test Recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
         // Impersonation attempt — client claims to be a different, popular handle.
         authorUsername: 'famous_chef',
       })
@@ -562,9 +562,9 @@ describe('POST /addRecipe', () => {
       .set(AUTH_HEADER)
       .send({
         title: 'Test Recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
       })
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/set a username/i)
@@ -577,9 +577,9 @@ describe('POST /addRecipe', () => {
       .send({
         title: 'Test Recipe',
         description: 'A test recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
         // Curation / moderation flags a client must never be able to set on create.
         status: 'active',
         featured: true,
@@ -607,9 +607,9 @@ describe('POST /addRecipe', () => {
       .send({
         title: 'Test Recipe',
         description: 'A test recipe',
-        ingredients: [{ id: 'i1', name: 'salt' }],
+        ingredients: [{ id: 'i1', label: 'salt' }],
         instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
         // A forged far-future createdAt would pin this recipe to the top of the
         // "Newest" sort forever; a forged editedAt would fake an edit history.
         createdAt: '9999999999999',
@@ -631,9 +631,9 @@ describe('POST /addRecipe', () => {
     const validBody = () => ({
       title: 'Test Recipe',
       description: 'A test recipe',
-      ingredients: [{ id: 'i1', name: 'salt' }],
+      ingredients: [{ id: 'i1', label: 'salt' }],
       instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-      mealTypes: ['dinner'],
+      mealTypes: ['Dinner'],
     })
 
     const expectRejected = async (overrides, pattern) => {
@@ -654,7 +654,7 @@ describe('POST /addRecipe', () => {
     })
 
     it('rejects more than 50 ingredients', async () => {
-      const ingredients = Array.from({ length: 51 }, (_, i) => ({ id: `i${i}`, name: 'x' }))
+      const ingredients = Array.from({ length: 51 }, (_, i) => ({ id: `i${i}`, label: 'x' }))
       await expectRejected({ ingredients }, /more than 50 ingredients/)
     })
 
@@ -677,6 +677,22 @@ describe('POST /addRecipe', () => {
         { id: 'i1', parsedIngredient: { originalIngredientString: 'x'.repeat(201) } },
       ]
       await expectRejected({ ingredients }, /ingredient cannot exceed/i)
+    })
+
+    // CR-21: a string row used to throw inside the price recompute (a 500)
+    // before the bounds check ever saw it.
+    it.each([
+      ['a string', 'eggs'],
+      ['a number', 5],
+      ['null', null],
+      ['an array', ['eggs']],
+    ])('rejects %s ingredient row with a 400, not a 500', async (_label, badRow) => {
+      await expectRejected(
+        { servings: 2, ingredients: [{ id: 'i1', label: 'salt' }, badRow] },
+        /Each ingredient must be an object/
+      )
+      const db = getDB()
+      expect(await db.collection('recipes').countDocuments({ title: 'Test Recipe' })).toBe(0)
     })
 
     it('rejects a negative prep time', async () => {
@@ -839,7 +855,7 @@ describe('POST /addRecipe', () => {
           // error the request and must NOT count toward the total.
           ingredients: [priced('i1', 1000), nullRow('i2')],
           instructions: [{ content: 'Cook it', index: 1, id: 's1' }],
-          mealTypes: ['dinner'],
+          mealTypes: ['Dinner'],
           servings: 4,
           // A stale-tab / raced-submit / direct-API-caller lowball price that
           // understates the true cost — the server must not trust this.
@@ -865,7 +881,7 @@ describe('POST /addRecipe', () => {
           // same fixture as src/test/calculateServingPrice.test.ts's first case.
           ingredients: [priced('i1', 600), priced('i2', 400)],
           instructions: [{ content: 'Cook it', index: 1, id: 's1' }],
-          mealTypes: ['dinner'],
+          mealTypes: ['Dinner'],
           servings: 4,
         })
 
@@ -893,9 +909,9 @@ describe('PUT /editRecipe', () => {
   const validEdit = () => ({
     title: 'Updated Title',
     description: 'An updated description',
-    ingredients: [{ id: 'i1', name: 'chicken' }],
+    ingredients: [{ id: 'i1', label: 'chicken' }],
     instructions: [{ content: 'Cook it well', index: 1, id: 's1' }],
-    mealTypes: ['dinner'],
+    mealTypes: ['Dinner'],
   })
 
   beforeEach(async () => {
@@ -915,6 +931,29 @@ describe('PUT /editRecipe', () => {
       .set(AUTH_HEADER)
       .send(validEdit())
     expect(res.status).toBe(400)
+  })
+
+  // The client writes this response straight into the recipe cache, so it must
+  // carry the same author identity GET /getRecipe does (D7): the current
+  // handle, not the one saved at creation, and the approved photo.
+  it("answers with the author's current handle and photo", async () => {
+    const db = getDB()
+    await db.collection('recipes').updateOne({ _id: RECIPE_ID }, { $set: { authorUsername: 'oldname' } })
+    await db
+      .collection('usernames')
+      .updateOne({ _id: TEST_UID }, { $set: { username: 'NewName', username_lower: 'newname' } }, { upsert: true })
+    await db.collection('userProfiles').insertOne({ _id: TEST_UID, publicPhotoURL: 'https://img.example/me.jpg' })
+    try {
+      const res = await request(server)
+        .put(`/api/editRecipe?recipeId=${RECIPE_ID}`)
+        .set(AUTH_HEADER)
+        .send(validEdit())
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+      expect(res.body.authorPhotoURL).toBe('https://img.example/me.jpg')
+    } finally {
+      await db.collection('userProfiles').deleteMany({})
+    }
   })
 
   it('returns 404 if the recipe does not exist', async () => {
@@ -957,6 +996,25 @@ describe('PUT /editRecipe', () => {
       .send({ ...validEdit(), title: 'A'.repeat(51) })
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/Title cannot exceed/)
+  })
+
+  // CR-21: same as addRecipe, a non-object row is a 400 and the stored recipe
+  // is left alone.
+  it.each([
+    ['a string', 'eggs'],
+    ['a number', 5],
+    ['null', null],
+    ['an array', ['eggs']],
+  ])('rejects %s ingredient row with a 400, not a 500', async (_label, badRow) => {
+    const res = await request(server)
+      .put(`/api/editRecipe?recipeId=${RECIPE_ID}`)
+      .set(AUTH_HEADER)
+      .send({ ...validEdit(), servings: 2, ingredients: [{ id: 'i1', label: 'chicken' }, badRow] })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Each ingredient must be an object/)
+    const stored = await getDB().collection('recipes').findOne({ _id: RECIPE_ID })
+    expect(stored.title).toBe(OWNED_RECIPE.title)
+    expect(stored.editedAt).toBeNull()
   })
 
   it('updates editable fields and stamps editedAt', async () => {
@@ -1359,12 +1417,82 @@ describe('GET /getRecipe', () => {
     expect(res.body.views).toBe(6)
   })
 
-  describe('authorPhotoURL', () => {
-    afterEach(() => admin.__resetUsers())
+  // D7 (CR-18, AC-10): the byline shows the author's current handle, resolved
+  // from the recipe's userId on read, not the handle saved at creation. A rename
+  // otherwise left old recipes linking to a handle someone else could take.
+  describe('authorUsername (D7)', () => {
+    const seedHandle = (uid, username) =>
+      getDB()
+        .collection('usernames')
+        .updateOne({ _id: uid }, { $set: { username, username_lower: username.toLowerCase() } }, { upsert: true })
 
-    it("attaches the author's current Firebase profile photo", async () => {
+    it("shows the author's current handle after a rename", async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'renamed', userId: 'author-r', authorUsername: 'oldname' })
+      await seedHandle('author-r', 'NewName')
+      const res = await request(server).get('/api/getRecipe?id=renamed')
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+    })
+
+    it('keeps the saved handle when the author has none on record', async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'no-handle', userId: 'legacy-uid', authorUsername: 'legacy' })
+      const res = await request(server).get('/api/getRecipe?id=no-handle')
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('legacy')
+    })
+
+    it('resolves it for the owner viewing their held recipe', async () => {
+      await seedRecipe({
+        ...BASE_RECIPE,
+        _id: 'held',
+        userId: TEST_UID,
+        authorUsername: 'oldname',
+        status: 'pending_review',
+      })
+      await seedHandle(TEST_UID, 'NewName')
+      const res = await request(server).get('/api/getRecipe?id=held').set(AUTH_HEADER)
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('NewName')
+    })
+
+    it('resolves it for an admin preview', async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'admin-view', userId: 'author-a', authorUsername: 'oldname' })
+      await seedHandle('author-a', 'NewName')
+      admin.__setClaims({ admin: true })
+      try {
+        const res = await request(server).get('/api/getRecipe?id=admin-view').set(AUTH_HEADER)
+        expect(res.status).toBe(200)
+        expect(res.body.authorUsername).toBe('NewName')
+      } finally {
+        admin.__resetClaims()
+      }
+    })
+
+    it('keeps the saved handle when the lookup fails', async () => {
+      await seedRecipe({ ...BASE_RECIPE, _id: 'handle-fails', userId: 'author-f', authorUsername: 'saved' })
+      await seedHandle('author-f', 'NewName')
+      const db = getDB()
+      const realCollection = db.collection.bind(db)
+      const spy = jest.spyOn(db, 'collection').mockImplementation((name, ...rest) => {
+        if (name !== 'usernames') return realCollection(name, ...rest)
+        return { findOne: () => Promise.reject(new Error('mongo down')) }
+      })
+      const res = await request(server).get('/api/getRecipe?id=handle-fails')
+      spy.mockRestore()
+      expect(res.status).toBe(200)
+      expect(res.body.authorUsername).toBe('saved')
+    })
+  })
+
+  describe('authorPhotoURL', () => {
+    const seedPhoto = (uid, publicPhotoURL, rest) =>
+      getDB().collection('userProfiles').insertOne({ _id: uid, publicPhotoURL, ...rest })
+
+    afterEach(() => getDB().collection('userProfiles').deleteMany({}))
+
+    it("attaches the author's current approved photo", async () => {
       await seedRecipe({ ...BASE_RECIPE, _id: 'with-photo', userId: 'author-1' })
-      admin.__setUsers([{ uid: 'author-1', photoURL: 'https://img.example/me.jpg' }])
+      await seedPhoto('author-1', 'https://img.example/me.jpg')
       const res = await request(server).get('/api/getRecipe?id=with-photo')
       expect(res.status).toBe(200)
       expect(res.body.authorPhotoURL).toBe('https://img.example/me.jpg')
@@ -1372,7 +1500,7 @@ describe('GET /getRecipe', () => {
 
     it('is null when the author has no photo or no account', async () => {
       await seedRecipe({ ...BASE_RECIPE, _id: 'no-photo', userId: 'author-2' })
-      admin.__setUsers([{ uid: 'author-2' }])
+      await seedPhoto('author-2', null)
       expect((await request(server).get('/api/getRecipe?id=no-photo')).body.authorPhotoURL).toBeNull()
 
       await seedRecipe({ ...BASE_RECIPE, _id: 'gone-author', userId: 'deleted-uid' })
@@ -1383,28 +1511,23 @@ describe('GET /getRecipe', () => {
 
     it('still returns the recipe when the photo lookup fails', async () => {
       await seedRecipe({ ...BASE_RECIPE, _id: 'lookup-fails', userId: 'author-3' })
-      admin.__setUsers([{ uid: 'author-3', photoURL: 'https://img.example/3.jpg' }])
-      admin.__getUsers.mockRejectedValueOnce(new Error('Admin SDK unavailable'))
+      await seedPhoto('author-3', 'https://img.example/3.jpg')
+      const db = getDB()
+      const realCollection = db.collection.bind(db)
+      const spy = jest.spyOn(db, 'collection').mockImplementation((name, ...rest) => {
+        if (name !== 'userProfiles') return realCollection(name, ...rest)
+        return { find: () => ({ toArray: () => Promise.reject(new Error('mongo down')) }) }
+      })
       const res = await request(server).get('/api/getRecipe?id=lookup-fails')
+      spy.mockRestore()
       expect(res.status).toBe(200)
       expect(res.body._id).toBe('lookup-fails')
       expect(res.body.authorPhotoURL).toBeNull()
     })
 
     it("doesn't wait on a hung photo lookup", async () => {
-      await seedRecipe({ ...BASE_RECIPE, _id: 'lookup-hangs', userId: 'author-4' })
-      admin.__setUsers([{ uid: 'author-4', photoURL: 'https://img.example/4.jpg' }])
-      admin.__getUsers.mockImplementationOnce(() => new Promise(() => {}))
-      const started = Date.now()
-      const res = await request(server).get('/api/getRecipe?id=lookup-hangs')
-      expect(res.status).toBe(200)
-      expect(res.body.authorPhotoURL).toBeNull()
-      expect(Date.now() - started).toBeLessThan(AUTH_LOOKUP_TIMEOUT_MS + 1000)
-    })
-
-    it("doesn't wait on a hung privacy lookup, and withholds the photo", async () => {
       await seedRecipe({ ...BASE_RECIPE, _id: 'privacy-hangs', userId: 'author-5' })
-      admin.__setUsers([{ uid: 'author-5', photoURL: 'https://img.example/5.jpg' }])
+      await seedPhoto('author-5', 'https://img.example/5.jpg')
       const db = getDB()
       const realCollection = db.collection.bind(db)
       const spy = jest.spyOn(db, 'collection').mockImplementation((name, ...rest) => {
@@ -1416,7 +1539,7 @@ describe('GET /getRecipe', () => {
         const res = await request(server).get('/api/getRecipe?id=privacy-hangs')
         expect(res.status).toBe(200)
         expect(res.body.authorPhotoURL).toBeNull()
-        expect(Date.now() - started).toBeLessThan(AUTH_LOOKUP_TIMEOUT_MS + 1000)
+        expect(Date.now() - started).toBeLessThan(IDENTITY_LOOKUP_TIMEOUT_MS + 1000)
       } finally {
         spy.mockRestore()
       }
@@ -1425,13 +1548,9 @@ describe('GET /getRecipe', () => {
     describe('when the author made their profile private', () => {
       beforeEach(async () => {
         await seedRecipe({ ...BASE_RECIPE, _id: 'private-author', userId: TEST_UID })
-        admin.__setUsers([{ uid: TEST_UID, photoURL: 'https://img.example/private.jpg' }])
-        await getDB().collection('userProfiles').insertOne({ _id: TEST_UID, isPublic: false })
+        await seedPhoto(TEST_UID, 'https://img.example/private.jpg', { isPublic: false })
       })
-      afterEach(async () => {
-        admin.__resetClaims()
-        await getDB().collection('userProfiles').deleteMany({})
-      })
+      afterEach(() => admin.__resetClaims())
 
       it('hides the photo from the public', async () => {
         const res = await request(server).get('/api/getRecipe?id=private-author')
@@ -1446,8 +1565,7 @@ describe('GET /getRecipe', () => {
 
       it('still shows it to an admin', async () => {
         await seedRecipe({ ...BASE_RECIPE, _id: 'private-other', userId: 'someone-else' })
-        admin.__setUsers([{ uid: 'someone-else', photoURL: 'https://img.example/other.jpg' }])
-        await getDB().collection('userProfiles').insertOne({ _id: 'someone-else', isPublic: false })
+        await seedPhoto('someone-else', 'https://img.example/other.jpg', { isPublic: false })
         admin.__setClaims({ admin: true })
         const res = await request(server).get('/api/getRecipe?id=private-other').set(AUTH_HEADER)
         expect(res.body.authorPhotoURL).toBe('https://img.example/other.jpg')

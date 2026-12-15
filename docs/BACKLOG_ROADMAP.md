@@ -2771,3 +2771,287 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   commit. Smoke test on prod: published a throwaway recipe with a photo as @Prepify (stored at
   `recipeImages/{uid}/{uuid}`), deleted it, and the photo's download URL stopped loading while another recipe's
   image still loaded, so the #359 guard allows the owner's own delete with real prod URLs.
+- **2026-11-06** — Merged [#363](https://github.com/jclind/prepify/pull/363), PR 1a of the review fix plan
+  (#362; CR-6, AC-4, code half of DV-2): `POST /updatePhoto` and `PUT /editRecipe` with a changed image now
+  charge a shared daily `vision` paid-quota surface (20 per account, 1000 global, env-overridable), after
+  validation and only when a scan will run. New `chargePaidQuota` in `server/util/paidQuota.js` charges from
+  inside a handler; the middleware wraps it. 5 of 8 new route tests fail on the old code; full server suite
+  999/999; Codex review found nothing. The audit docs' H1 status line is left for plan step 5a. Not yet in prod.
+- **2026-11-06** — Merged the rest of Phase 1 of the review fix plan except 1e, each with tests shown failing
+  on `development` first and a Codex review with no findings. None is in prod yet.
+  - [#364](https://github.com/jclind/prepify/pull/364) (1b; AC-2, CR-34, rest of AC-1): `addRecipe`,
+    `editRecipe` (changed image only) and `updatePhoto` 400 any image URL that isn't an https Firebase Storage
+    download URL in this project's bucket under the caller's `recipeImages/{uid}/` or `profilePhotos/{uid}`.
+    `moderateImage` fails closed on a non-string; `deleteRecipeImage` checks the bucket; the uid migration's
+    `--delete-old` keeps a flat object shared by two recipes. All 18 prod recipes pass the new check.
+  - [#365](https://github.com/jclind/prepify/pull/365) (1c; run 2 #2, CR-18 reports part): review takedown
+    takes `{recipeId, userId}` from `report.reportedUid`, the takedown email goes by uid, and a rename
+    relabels only reports whose `reportedUid` is the renaming account. Legacy review reports with no uid
+    can't be actioned from the queue.
+  - [#366](https://github.com/jclind/prepify/pull/366) (1d; AC-6, CR-9): autocomplete 400s a query over
+    `TITLE_MAX_LENGTH` and the input stops sending one; trending `limit` clamps to 1..20.
+  - [#367](https://github.com/jclind/prepify/pull/367) (1f; AC-P1 partial): `storage.rules` allows only new
+    objects under `recipeImages/{uid}/` (`resource == null`; the emulator counts an overwrite as `create`).
+    New `npm run test:rules` (emulator, not in CI). Jesse deployed the rules to `prepify-9b974` the same day,
+    so this one is live ahead of the server release.
+  - Left: 1e (quota after validation), which waits on nothing now.
+- **2026-11-06** — Merged [#368](https://github.com/jclind/prepify/pull/368) (1e; AC-5 first half), the last
+  Phase 1 PR. Recipe create, ingredient parse and nutrition now charge the daily paid quota inside the handler
+  after validation, through `chargePaidQuota`, so a malformed body, a caller with no username, or missing
+  Edamam keys no longer spend the shared global allowance. A valid call is still charged before the upstream
+  call, so a failed upstream call still counts. `makePaidQuotaLimiter` is gone. 5 of 8 new tests fail on the
+  old code; server suite 1048/1048; Codex review found nothing. Phase 1 is complete on `development`.
+- **2026-11-07** — Released **1.2.2** to prod ([#370](https://github.com/jclind/prepify/pull/370), `release` at
+  `3fbe16a`; #363 to #368 plus the #369 bump), which ships all of Phase 1 of the review fix plan. `/version`
+  reports 1.2.2 at `3fbe16a` and Netlify published the same commit. Before merging, a local 1.2.2 server on dev
+  infra passed the full suites and a signed-in smoke run with a throwaway account (foreign photo URL 400, no
+  username 400, empty parse and nutrition 400, non-admin moderation 403, no quota counter left by any of them).
+  On prod: site and recipes page 200, autocomplete returns titles and 400s a 51-character query, trending
+  honors `limit=3`, and the changed write routes 401 without a token. The signed-in and admin checks in the
+  PR are left for Jesse.
+- **2026-11-08** — Merged [#372](https://github.com/jclind/prepify/pull/372) (2a; CR-1), the first Phase 2 PR
+  of the review fix plan. The recipe page computes its scaled ingredient list with `useMemo` from the current
+  recipe and servings instead of keeping a copy in state that only rebuilt when servings changed, so moving
+  between two recipes with equal servings no longer shows the first recipe's ingredients. The new test fails
+  on the old code; frontend suite 880 passed, 2 skipped; Codex review found nothing. Not yet in prod.
+- **2026-11-10** — Merged [#373](https://github.com/jclind/prepify/pull/373) (2b; CR-2, CR-25). The save
+  popover's create button waits for the recipe's memberships to load, the rule toggling already had, so a
+  create during the load or after a failed load no longer files the recipe into only the new collection and
+  drops the rest. The first-save "Saved" toast waits for the save; a failed save shows an error instead. 4 of 5
+  new tests fail on the old code; frontend suite 885 passed, 2 skipped; Codex review found nothing. Not yet in
+  prod. Left over, not in any plan PR: unsaving from the popover's "All saved" row also fails silently.
+- **2026-11-12** — Merged [#374](https://github.com/jclind/prepify/pull/374) (2c; CR-3, fixes #371). "Load more"
+  on the Account tabs and recipe reviews advances one page per click, retries a failed or null page instead of
+  skipping it, and keeps loaded cards on screen while the next page loads, so the grid no longer jumps (#371).
+  Offline, the button says it's waiting and the page loads on reconnect; a background or paused refresh of a
+  loaded page no longer blocks it (Codex finding, fixed in the PR). Every new test failed on the code before
+  it; frontend suite 896 passed, 2 skipped; Codex's second review found nothing. Not yet in prod. Queued after
+  Phase 2, approved by Jesse: an inline loading shell in `index.html` so a slow first load isn't a white page.
+- **2026-12-02** — Merged [#377](https://github.com/jclind/prepify/pull/377) (`229baac`): `@jclind/ingredient-parser`
+  2.3.0 to 2.4.0 in both trees. For a new or edited ingredient line, `1,000 g water` is 1000 grams, `1-1/2 cups`
+  is 1.5, `1 large can coconut milk` is one can, and a price from a volume moves where the density moved (almond
+  milk now weighs as milk). Each proxy lookup gives up after 10 seconds, and the comment above
+  `PARSE_TIMEOUT_MS` now says why the 15 second cap stays. Saved recipes keep what they stored. Known and left
+  alone: `1 avocado (for topping)` loses "for topping" from `comment`, so the print view drops that note.
+  Frontend suite 896 passed, 2 skipped; server suite 1048 passed; the installed 2.4.0 parsed the lines above as
+  described. PRs into `development` get no deploy preview, so nobody checked it in a browser. Not yet in prod.
+- **2026-12-02** — Released **1.2.3** to prod ([#379](https://github.com/jclind/prepify/pull/379), `release` at
+  `9de2c9a`; #372, #373, #374 and #377 plus the #378 bump), which ships the three Phase 2 client fixes (2a, 2b,
+  2c) and `@jclind/ingredient-parser` 2.4.0. `/version` reports 1.2.3 at `9de2c9a`, and Netlify and Railway both
+  published that commit. Before merging, a local run of `development` at `6bd28ff` on dev infra passed a
+  signed-in smoke run with a throwaway account: the six parser lines on Add Recipe, Load more on 14 saved
+  recipes (double click, a forced failed page, offline and reconnect), the save toast and its failure path, a
+  second collection that left the first one's membership alone, and three 4-serving recipes in a row. Jesse ran
+  the same flows at desktop width, then the post-deploy list on prod, and all passed. Filed, not fixed: offline,
+  Load more shows six skeleton cards that pulse until the browser reconnects; a failed save shows two toasts;
+  the white "Saved" toast is hard to see over a recipe photo.
+- **2026-12-04** — Released **1.2.4** to prod ([#381](https://github.com/jclind/prepify/pull/381), `release` at
+  `ba74f05`; [#376](https://github.com/jclind/prepify/pull/376) plus its 1.2.4 bump). Dependency fixes only, root
+  tree: `npm audit fix` limited to releases two weeks old, axios 1.16.0 to 1.21.1, firebase 12.13.0 to 12.19.0,
+  react-router-dom 7.18.0 to 7.18.5, the vitest pair to 4.1.12. Audit went from 30 to 10 (production only, 12 to
+  5, no critical). `/version` reports 1.2.4 at `ba74f05`, and Netlify and Railway both published that commit.
+  Before merging, CI passed, and Codex drove the #381 deploy preview (the first preview prepify has had) through
+  30 page checks at desktop and phone width, all passing. Jesse ran the signed-in steps on the preview. Found
+  there: the dev Firebase project only authorizes localhost and its own Firebase domains, so Google sign-in on a
+  deploy preview fails with `auth/unauthorized-domain` until that preview's host is added in the console, and the
+  sign-in catch in `AuthContext.tsx` shows "Something went wrong" without logging the code. Still open: the
+  `server/` audit fix ([#380](https://github.com/jclind/prepify/pull/380), 17 to 8 production vulns) waits to ship
+  alone as 1.2.5, and `websocket-driver` and `cross-spawn` clear with a rerun after 2026-12-12.
+- **2026-12-04** — Released **1.2.5** to prod ([#383](https://github.com/jclind/prepify/pull/383), `release` at
+  `5e49915`; [#380](https://github.com/jclind/prepify/pull/380) plus the [#382](https://github.com/jclind/prepify/pull/382)
+  bump). Server dependency fixes only: `npm audit fix` in `server/` limited to releases two weeks old, lockfile
+  only, production vulnerabilities 17 to 8 (critical 3 to 1, and none of the cleared ones was reachable as
+  configured). express 4.22.3, body-parser 1.20.9, proxy-addr 2.0.8, qs 6.16.2 and other transitives.
+  `/version` reports 1.2.5 at `5e49915`, `/health` is ok, and Netlify and Railway both published that commit.
+  Before merging: #380 rebased in a local merge onto `development` passed 1048 server tests; Railway's dev
+  service ran the release build, and Codex drove the #383 preview against it, 30 of 30 page checks with API
+  response shapes matching prod; Jesse ran the signed-in steps on the preview with email login. Left for the
+  2026-12-12 rerun: `cross-spawn` and `websocket-driver` in both trees.
+- **2026-12-10** — Merged [#375](https://github.com/jclind/prepify/pull/375) (2d; CR-14, CR-27). A public
+  profile that fails to load says so and offers Try again, instead of claiming the cook doesn't exist; only a 404
+  says "Profile not found". "Load more" retries a failed page instead of skipping its recipes, and a first load
+  offline keeps its skeleton until the browser reconnects. All four new tests failed on the code before it; CI
+  passed on `development` after the merge; Codex review found nothing. Not yet in prod.
+- **2026-12-10** — Merged [#395](https://github.com/jclind/prepify/pull/395) (2e; CR-4). A section label no
+  longer takes a step number, so steps after one count on from the last step. Publishing or saving an edit
+  numbers the steps again, which fixes older drafts and recipes on their next save. Both new tests failed on the
+  code before it, and adding, removing, and dragging steps were checked in Chrome; Codex review found nothing.
+  The dev copy of the 18 live recipes had no wrong numbers. Not yet in prod.
+- **2026-12-10** — Merged seven review fixes. Codex review found nothing in any of them, CI passed on each, and
+  each has a new test that failed on the code before it. Not yet in prod.
+  - [#396](https://github.com/jclind/prepify/pull/396) (2f; CR-7, CR-P3). A slow ingredient lookup can't
+    overwrite a newer edit or bring back a removed row, and an edited ingredient has the same 200-character
+    limit as a new one.
+  - [#397](https://github.com/jclind/prepify/pull/397) (2g; CR-5). The recipe filters come from the URL, so
+    Back, Forward, and refresh keep them, and a search no longer drops them.
+  - [#398](https://github.com/jclind/prepify/pull/398) (2h; CR-8). A review without a rating shows no stars, and
+    the review's own date.
+  - [#399](https://github.com/jclind/prepify/pull/399) (2i; CR-26). A draft that fails to delete says so, and the
+    number on the Drafts tab updates.
+  - [#400](https://github.com/jclind/prepify/pull/400) (2j; CR-31). A suspended account no longer sees the same
+    achievement toast on every visit.
+  - [#401](https://github.com/jclind/prepify/pull/401) (2k; CR-29, CR-30). 1.05 cups reads "1", not "1 1/8", and
+    the servings control goes up to 1000.
+  - [#402](https://github.com/jclind/prepify/pull/402) (2o; DV-20 client). Past the daily ingredient lookup limit,
+    the form says to retry tomorrow.
+- **2026-12-10** — Merged the last three review fixes, which finishes Phase 2 of the fix plan (#362). Codex and
+  Gemini reviewed all three, and each was tested in Chrome with Firebase emulators, the real API, and a local
+  database. Not yet in prod.
+  - [#403](https://github.com/jclind/prepify/pull/403) (2n; CR-P4). A draft that won't load shows an error with
+    Try again instead of an empty form that could save over it. Moving between drafts with Back, Forward, or
+    Resume can't save one over another.
+  - [#404](https://github.com/jclind/prepify/pull/404) (2l; CR-15, CR-P7). Signing in returns to the page you
+    came from, Back works through the sign-in pages, and a new user can't skip choosing a username.
+  - [#405](https://github.com/jclind/prepify/pull/405) (2m; CR-24, CR-P8). A username can change its capitals, a
+    profile save that fails partway says what it saved, and an account with no display name can save its profile.
+- **2026-12-10** — Released 1.2.9 through [#407](https://github.com/jclind/prepify/pull/407) (`c56a937`): the rest
+  of Phase 2 of the review fix plan, #375 and #395 to #405. The API reports 1.2.9 and the main pages load.
+- **2026-12-10** — Released 1.2.10 through [#411](https://github.com/jclind/prepify/pull/411) (`d098bc9`): the fixes
+  from the 1.2.9 smoke test, #408 and #409. The rest of the 1.2.9 smoke test passed, Google sign-in included.
+  Filed, not fixed: on the account page, Edit profile is 34px tall beside two 38px icon buttons.
+- **2026-12-10** — Released 1.2.11 through [#414](https://github.com/jclind/prepify/pull/414) (`1457900`): the loading
+  screen, #412. Jesse's check of 1.2.10 passed.
+- **2026-12-10** — Released 1.2.12 through [#418](https://github.com/jclind/prepify/pull/418) (`46c38f2`): the loading
+  screen now shows in Safari, #415. Jesse's check of the 1.2.11 loading screen passed.
+  Filed, not fixed: on a phone, the recipe page's top photo runs past the right margin of the cards below it.
+- **2026-12-11** — Merged D1 of the review fix plan. Not yet in prod: both ship together, with a production
+  backfill (`server/scripts/backfillPublicIdentity.js`).
+  - [#417](https://github.com/jclind/prepify/pull/417). Public names and photos go through moderation.
+  - [#419](https://github.com/jclind/prepify/pull/419). New accounts' names and photos do too.
+- **2026-12-11** — Merged [#420](https://github.com/jclind/prepify/pull/420): slow first visits show an outline of the
+  page instead of a spinner, the font comes from this site, and pages no longer shift as they load. It also fixes the
+  phone photo overflow filed with 1.2.12. Not yet in prod.
+- **2026-12-11** — Released 1.2.13 through [#422](https://github.com/jclind/prepify/pull/422) (`7ade70e`): D1 (#417,
+  #419) and the loading outline (#420). `backfillPublicIdentity.js --apply` ran against production before the merge
+  (5 names and 4 photos approved, out of 6 users with a username) and again after (nothing left to do). One Cypress
+  test failed on `release` from a Firebase emulator outage, so Railway skipped the deploy; it passed on rerun, and
+  the server was deployed with `railway redeploy --from-source`. The API reports 1.2.13.
+- **2026-12-11** — Merged [#423](https://github.com/jclind/prepify/pull/423) (`fe86f15`): a public profile leads with
+  the name, with the @handle under it, as the owner asked after the 1.2.13 smoke test. A user with no public name
+  shows only the @handle, where before the header and tab title repeated the username. Two new tests fail on the old
+  component; ui-check ran at 1440 and 390 on a long two-line name and a no-name user. Not yet in prod.
+- **2026-12-11** — Merged D2 of the review fix plan, [#424](https://github.com/jclind/prepify/pull/424) (`72ecaa9`):
+  `GET /getSingleUserReviews` runs `optionalAuth`, and a private profile's list comes back empty (the same answer as
+  an unknown handle) to everyone but its owner and admins. Names on individual reviews stay. Three of six new tests
+  fail on the old route. Not yet in prod.
+- **2026-12-11** — Merged D3 of the review fix plan, [#425](https://github.com/jclind/prepify/pull/425) (`c9909db`):
+  when the daily quota counter errors, Vision and recipe create fail closed (`503 QUOTA_CHECK_UNAVAILABLE`, no paid
+  call), and ingredient parse and nutrition fail open as before. Tests break the counter for real (a string `count`
+  makes `$inc` throw); four fail on the old limiter. Not yet in prod.
+- **2026-12-11** — Merged D5 of the review fix plan, [#426](https://github.com/jclind/prepify/pull/426) (`c6477bc`):
+  saved and made lists stop at 2,000 each (`409 LIST_FULL`), checked inside the atomic push on save, the
+  collections auto-save, and made. Unsave is never capped. The made route now retries a duplicate-key upsert, and the
+  collections route no longer answers `saved: true` for a push that didn't land. Codex's one finding (the client
+  shows a generic "try again" at the cap) was skipped: about 18 recipes exist. Teardown 4f stays in Phase 4. Not yet
+  in prod.
+- **2026-12-11** — Merged D7 of the review fix plan, [#427](https://github.com/jclind/prepify/pull/427) (`cf73c14`):
+  `GET /getRecipe` shows the author's current handle, looked up from `usernames` by `userId` in parallel with the
+  photo (`withAuthorIdentity`), on the public, owner and admin paths. A missing record, error or timeout keeps the
+  saved handle. Three of five new tests fail on the old route. Not yet in prod.
+- **2026-12-11** — Merged D8 of the review fix plan, [#428](https://github.com/jclind/prepify/pull/428) (`d29d355`):
+  the recipe page saves a serving size only when the reader changes it, with the recipe's base servings
+  (`src/util/servingsMemory.ts`); a changed base or stepping back to the base forgets it, and old entries with no
+  base are ignored. Checked in headless Chrome against the dev API. Not yet in prod.
+- **2026-12-11** — Merged D9 of the review fix plan, [#429](https://github.com/jclind/prepify/pull/429) (`95f4848`),
+  which closes CR-28: a 0-minute prep time loads back as 0 when editing a recipe or resuming a draft
+  (`prepMinToHrMin`, and `TimeInput` shows a zero time as `0`), so saving again no longer fails "Prep time is
+  required". Cook time is unchanged. The first CI run failed on an unhandled rejection from the new test's unmocked
+  `editRecipe`; fixed in the PR. Phase 3 of the plan (D1 to D9) is now merged. Not yet in prod.
+- **2026-12-11** — Merged [#430](https://github.com/jclind/prepify/pull/430) (`3adec55`), two fixes from an
+  adversarial Codex review of the whole 1.2.14 release (7ade70e..eb48364). `PUT /editRecipe` now answers through
+  `withAuthorIdentity`, so after a rename the edit response no longer puts the old handle (and no photo) into the
+  client cache. The save, made, and collections routes refuse a `recipeId` over 64 characters with 400, so 2,000
+  huge ids can't bloat a user document past what D5 meant to bound. Codex round 2 was clean, and a live check on
+  dev passed 60/60. Not yet in prod.
+- **2026-12-12** — Released 1.2.14 through [#432](https://github.com/jclind/prepify/pull/432) (`51fcf03`): #423
+  (profile header), D2 to D9 (#424 to #429), the two adversarial-review fixes (#430), and the bump (#431). CI on
+  `release` passed and Railway deployed on its own. The API reports 1.2.14 at `51fcf03`, and the site bundle is
+  1.2.14. One Cypress flake on the `development` push run (the add-recipe double-click test timed out in setup)
+  passed on rerun. Phase 3 of the review fix plan is in prod.
+- **2026-12-12** — Merged [#433](https://github.com/jclind/prepify/pull/433), from Jesse's 1.2.14 smoke test: a
+  Google sign-up's name and photo went public at signup (#419's background approval) though the create-username
+  page showed an empty, optional name box and no photo, and Settings refused a blank display name. Now the page
+  fills the box with the Google name and shows the photo with Remove/Undo, and only what the user leaves in place
+  is published (`setUsername?keepPhoto=1`, `/updateDisplayName`); a blank name removes it. Codex round 1 found a
+  failed-save Undo that couldn't restore a removed photo (fixed in the PR), round 2 clean. Live check on dev 19/19,
+  and the same script reproduced both bugs on development's code. Existing users unchanged. Not yet in prod.
+- **2026-12-12** — Released 1.2.15 through [#435](https://github.com/jclind/prepify/pull/435) (`989eda8`): #433 (a
+  Google sign-up's name and photo go public only when the user keeps them; blank display names allowed) and the
+  bump (#434). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.15.
+- **2026-12-12** — Merged [#436](https://github.com/jclind/prepify/pull/436), from Jesse's 1.2.15 smoke test: an
+  account with both Google and a password linked was asked for the password to delete itself (and to change its
+  email or password) even when signed in through Google, so a user who never knew that password couldn't delete
+  the account. The reauth method now follows the ID token's `sign_in_provider` (`src/util/reauthMethod.ts`): a
+  Google session confirms through the Google popup, a password session still enters the password. Codex round 1
+  found the email change opening the popup after a network wait (popup could be blocked), round 2 found a rejected
+  Google sign-in landing on the hidden password field; both fixed in the PR. Live check on dev: password path 9/9,
+  Google path 12/12 with the sign-in provider stubbed (a real Google sign-in can't run headless).
+- **2026-12-12** — Released 1.2.16 through [#438](https://github.com/jclind/prepify/pull/438) (`3bc2511`): #436 and
+  the bump (#437). CI on `release` passed and Railway deployed on its own. The API and the site bundle report 1.2.16.
+- **2026-12-12** — Phase 4 of the review fix plan, first group, merged into `development` (each with a test shown
+  failing on `development` first, green CI, and a Codex review with no findings):
+  [#439](https://github.com/jclind/prepify/pull/439) 4a (CR-11, an automod hold no longer overwrites an admin
+  takedown that lands during the moderation calls), [#440](https://github.com/jclind/prepify/pull/440) 4b (CR-21,
+  a non-object ingredient row is a 400, not a 500 or a stored bad row),
+  [#441](https://github.com/jclind/prepify/pull/441) 4c (AC-P3, ingredient parse rejects strings over 200 characters
+  before the quota, proxy, telemetry, and logs), [#442](https://github.com/jclind/prepify/pull/442) 4m (AC-19 and
+  CR-33, reports need an existing recipe; a repeated admin `query` param is a 400), and
+  [#443](https://github.com/jclind/prepify/pull/443) 4n (CR-37, review sorts end in `_id`; the two `getReviews`
+  indexes now end in `_id: -1`, and the old two-key ones stay on existing databases as unused prefixes). Full server
+  suite on the merged `development`: 1,149 of 1,149. Noticed, not fixed: the reports, bug-reports, and audit-log
+  admin lists also page on `createdAt` alone; a review report isn't checked against a real review.
+- **2026-12-12** — Phase 4, second and third groups, merged into `development` (tests failing on `development`
+  first, green CI, Codex at xhigh): [#445](https://github.com/jclind/prepify/pull/445) 4i (CR-20, collection
+  filing that races a save or unsave finishes the filing or returns `409 SAVE_CONFLICT`, never a fake 200),
+  [#446](https://github.com/jclind/prepify/pull/446) 4e (AC-9, CR-19, CR-22: review and rating deletes clear one
+  field and delete the doc only if it is empty and not taken down at write time; a taken-down doc survives so a
+  repost stays hidden; blank review text is a 400; Codex round 1 caught that restoring an emptied takedown showed
+  a blank review, fixed by deleting it on restore), [#447](https://github.com/jclind/prepify/pull/447) 4k (AC-14,
+  one bug-report alert email per 15 minutes across processes through an `alertThrottle` doc,
+  `BUG_REPORT_ALERT_THROTTLE_MS`, fail closed; Codex caught that 0 didn't fully turn it off),
+  [#448](https://github.com/jclind/prepify/pull/448) 4l (AC-17, invisible format characters stripped before the
+  blocklist, and handles and display names rejoin split fragments against exact stems; Codex caught that
+  stripping could join two words and lose a prose match, so text is now scanned both ways), and
+  [#449](https://github.com/jclind/prepify/pull/449) 4o (CR-16, CR-32: bulk selections clear on page change; the
+  report queue pages past 50; the queue sort ends in `_id` and both queue indexes now do too). #444 4h (CR-10,
+  rating aggregate revision check) is open: Codex found a lost write when the newer recompute dies, and the retry
+  fix is past the review size budget, so it waits on Jesse. Noticed, not fixed: the adult-content canary's
+  `adultAlertThrottleMs()` reads `MODERATION_ALERT_THROTTLE_MS=` (empty, as `.env.example` leaves it) as 0, which
+  turns that throttle off; some real surnames are refused by the identity substring match (parked for Jesse).
+- **2026-12-14** — Phase 4 finished. Merged into `development` since the last entry (tests failing on
+  `development` first, green CI, Codex at xhigh): [#444](https://github.com/jclind/prepify/pull/444) 4h (CR-10, a
+  rating recompute claims a `ratingRevision` and retries from a fresh read, up to 5 times, when a newer one wins),
+  [#450](https://github.com/jclind/prepify/pull/450) 4d (CR-P5, recipe shape validated server-side, unknown nested
+  keys dropped, image hosts limited; CR-P5 4q was already fixed by D7),
+  [#451](https://github.com/jclind/prepify/pull/451) 4f (recipe and account deletes share `teardownRecipeDocs`),
+  [#452](https://github.com/jclind/prepify/pull/452) (the canary throttle reads an empty env value as unset),
+  [#453](https://github.com/jclind/prepify/pull/453) (a test fixture fix after #450 and #451 met),
+  [#454](https://github.com/jclind/prepify/pull/454) and [#459](https://github.com/jclind/prepify/pull/459)
+  (untrack and ignore a `server/node_modules` symlink that #444 committed by mistake),
+  [#455](https://github.com/jclind/prepify/pull/455) 4g (account delete takes the user's saves and mades off
+  other recipes' counters; `server/scripts/reconcileSaveMadeCounts.js` recomputes them; Codex found a save in
+  flight can leave one count high, documented as a quiet-hours run plus a second pass),
+  [#456](https://github.com/jclind/prepify/pull/456) 4j (export adds collections and made recipes and drops
+  moderator stamps; account delete clears the user's uid and email on bug reports),
+  [#457](https://github.com/jclind/prepify/pull/457) and [#458](https://github.com/jclind/prepify/pull/458) 4p
+  (account delete needs a sign-in from the last 5 minutes, `401 REAUTH_REQUIRED` otherwise; the client refreshes
+  its token after reauth; admin tokens are checked for revocation and a ban revokes refresh tokens). 4p checked
+  live on dev: a stale session is refused and keeps the account, a wrong password is refused, a password reauth
+  deletes. The Google path is covered by unit tests only. Suites on `development` at 51ddfb19: server 1,286 of
+  1,286, frontend 1,058 passed and 2 skipped. Still parked for Jesse: surnames refused by the identity substring
+  match.
+- **2026-12-15** — 1.2.17 released: Phase 4 (#439 to #459) and [#460](https://github.com/jclind/prepify/pull/460)
+  promoted in [#462](https://github.com/jclind/prepify/pull/462), version bump
+  [#461](https://github.com/jclind/prepify/pull/461). `/version` shows `52bc18b` on 2026-12-15. Before the
+  promotion, a pre-release review covered the four riskiest areas (recipe validator, ratings, account delete,
+  boot indexes): Codex (gpt-6.1-sol) and Gemini 4 Neon read the code, and an Opus agent tested live on dev. All
+  three found that the form let a section label go past the validator's 1000-character cap, which failed every
+  draft save and the publish; #460 caps the add-label box and the inline label edit. The live test showed
+  release lost rating writes under 14 parallel raters and development didn't. Checked against the 2026-12-14
+  production backup in memory: every recipe and draft passes the validator, the blocklist has no hits on
+  existing content, the save and made counters were already right, and the server boots with the new indexes.
+  Noticed, not fixed (Jesse, 2026-12-15, rare and admin-only or no worse than release): a transient Firebase
+  error during the admin token revocation check gives the admin a 401, or an anonymous view on public routes,
+  with no log; `recomputeRecipeRating` returns normally after 5 lost attempts, so the average stays stale only
+  if the last claimant also dies; `deleteAccount` reads the user's rated recipes before its transaction, so a
+  rating posted in that gap isn't recomputed (also in release).

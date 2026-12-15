@@ -91,6 +91,17 @@ describe('moderationBlocklist.checkBlocklist', () => {
     expect(checkBlocklist('Scunthorpe', 'username')).toBeNull()
   })
 
+  it('lets real surnames that contain a soft stem through as names and handles', () => {
+    const names = ['Yamashita', 'Kinoshita', 'Matsushita', 'Takeshita', 'Miyashita', 'Morishita', 'Slutsky', 'Slutskaya']
+    for (const surname of names) {
+      expect(checkBlocklist(`Ken ${surname}`, 'displayName')).toBeNull()
+      expect(checkBlocklist(surname.toLowerCase(), 'username')).toBeNull()
+    }
+    // Only the whole word is exempt: the stem embedded in anything else still fails.
+    expect(checkBlocklist('yamashitlord', 'username')).toMatchObject({ kind: 'slur' })
+    expect(checkBlocklist('slutskyx', 'username')).toMatchObject({ kind: 'slur' })
+  })
+
   it('applies URL/domain spam rules only to identity fields', () => {
     expect(checkBlocklist('visit www.spam.com', 'username')).toMatchObject({ kind: 'spam' })
     // A recipe body legitimately contains links — not flagged by the blocklist.
@@ -127,6 +138,72 @@ describe('moderationBlocklist.checkBlocklist', () => {
     // characters, it does not transliterate whole scripts.
     expect(checkBlocklist('Классический рецепт борща', 'recipe.title')).toBeNull()
     expect(checkBlocklist('Привет, это отличный рецепт', 'review')).toBeNull()
+  })
+
+  // AC-17: invisible characters and separators inside a word.
+  it.each([
+    ['zero-width space', 'fu\u200Bck you', 'review'],
+    ['zero-width joiner', 'sh\u200Dit', 'recipe.title'],
+    ['soft hyphen', 'bit\u00ADch', 'review'],
+    ['word joiner', 'cu\u2060nt', 'review'],
+    ['byte order mark', 'ni\uFEFFgger', 'review'],
+    ['zero-width space in a name', 'Fu\u200Bck', 'displayName'],
+  ])('strips invisible format characters before matching (%s)', (_label, text, context) => {
+    expect(checkBlocklist(text, context)).toMatchObject({ kind: 'slur' })
+  })
+
+  it('still catches what an invisible character used to separate', () => {
+    // Stripping joins the two sides, which must not hide a match the space-like
+    // reading caught before.
+    expect(checkBlocklist('fuck\u200Byou', 'review')).toMatchObject({ kind: 'slur' })
+    expect(checkBlocklist('a\u200Bbuy now', 'review')).toMatchObject({ kind: 'spam' })
+  })
+
+  it('strips invisible characters before the URL rule too', () => {
+    expect(checkBlocklist('spam\u200B.com', 'displayName')).toMatchObject({ kind: 'spam' })
+  })
+
+  it.each([
+    ['fu.ck', 'username'],
+    ['nig_ger', 'username'],
+    ['sh-it', 'username'],
+    ['b.it_ch', 'username'],
+    ['xx_fu.ck_xx', 'username'],
+    ['Fu Ck', 'displayName'],
+    ['a.ss-hole', 'displayName'],
+    ['Sh 1t', 'displayName'],
+  ])('catches a word split into fragments on identity fields: %s', (text, context) => {
+    expect(checkBlocklist(text, context)).toMatchObject({ kind: 'slur' })
+  })
+
+  it('does not join fragments across words in prose', () => {
+    // Neighboring words in a review or recipe can meet into a stem.
+    expect(checkBlocklist('a little fu ck around', 'review')).toBeNull()
+    expect(checkBlocklist('Pierre Tardieu style', 'recipe.title')).toBeNull()
+  })
+
+  // Every one of these but the first two joins into a blocked stem if the words
+  // are glued together and substring-matched. The split-word pass only counts a
+  // join that equals a stem exactly, so they pass.
+  it.each([
+    'Grace Hall',
+    'Cass Mann',
+    'Chris Luther',
+    'Hiroshi Tanaka',
+    'Pierre Tardieu',
+    'Marc Untermann',
+    'Shi Tao',
+    'Andre Tardif',
+  ])('leaves an ordinary display name alone: %s', (name) => {
+    expect(checkBlocklist(name, 'displayName')).toBeNull()
+    expect(checkBlocklist(name.toLowerCase().replace(' ', '.'), 'username')).toBeNull()
+    expect(checkBlocklist(name.toLowerCase().replace(' ', '_'), 'username')).toBeNull()
+  })
+
+  it('leaves names whose invisible characters are legitimate alone', () => {
+    // Persian uses a zero-width non-joiner inside words; emoji use joiners.
+    expect(checkBlocklist('نیک\u200Cنام', 'displayName')).toBeNull()
+    expect(checkBlocklist('Ana \u{1F469}\u200D\u{1F373}', 'displayName')).toBeNull()
   })
 })
 

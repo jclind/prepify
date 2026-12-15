@@ -15,6 +15,14 @@ type SingleReviewProps = {
   review?: OptionalReviewType
   loading: boolean
 }
+
+// A review with no star rating has no rating date, so use the review's own.
+const lastUpdated = (review?: OptionalReviewType): string => {
+  const date =
+    review?.ratingLastUpdated || review?.reviewLastUpdated || review?.reviewCreatedAt
+  return date ? timeElapsedSince(new Date(date)) : ''
+}
+
 const SingleReview: FC<SingleReviewProps> = ({ review, loading }) => {
   const navigate = useNavigate()
   const go = () => !loading && navigate(`/recipes/${review?.recipeId}`)
@@ -65,28 +73,20 @@ const SingleReview: FC<SingleReviewProps> = ({ review, loading }) => {
           ) : (
             <>
               <h4 className='sr-title'>{review?.recipeTitle}</h4>
-              <span className='sr-date'>
-                {timeElapsedSince(review?.ratingLastUpdated ?? '')}
-              </span>
+              <span className='sr-date'>{lastUpdated(review)}</span>
             </>
           )}
         </div>
-        <div className='sr-sub'>
-          {loading ? (
+        {loading ? (
+          <div className='sr-sub'>
             <Skeleton inline baseColor={skeletonColor} width={92} height={14} />
-          ) : (
-            <>
-              <StarRating
-                rating={Number(review?.rating)}
-                size={14}
-                spacing={1}
-              />
-              <span className='sr-num'>
-                {Number(review?.rating).toFixed(1)}
-              </span>
-            </>
-          )}
-        </div>
+          </div>
+        ) : review?.rating != null ? (
+          <div className='sr-sub'>
+            <StarRating rating={Number(review.rating)} size={14} spacing={1} />
+            <span className='sr-num'>{Number(review.rating).toFixed(1)}</span>
+          </div>
+        ) : null}
         {loading ? (
           <p className='sr-text sr-text--skeleton'>
             <Skeleton baseColor={skeletonColor} count={2} width={'95%'} />
@@ -114,6 +114,9 @@ const Ratings: FC = () => {
   const {
     items: reviews,
     isLoading,
+    isLoadingMore,
+    loadMoreOffline,
+    loadMoreError,
     showSkeleton,
     isError,
     refetch,
@@ -132,37 +135,49 @@ const Ratings: FC = () => {
     <div className='user-ratings'>
       {showList ? (
         <>
-          {/* Render the skeleton rows whenever loading so the list reserves its
-              height from frame 1; the flash-guard delay only hides them (sk-hold)
-              until it's worth drawing — no blank-then-grow jump. */}
+          {/* On a first load, render the skeleton rows right away so the list
+              reserves its height from frame 1; the flash-guard delay only hides
+              them (sk-hold) until it's worth drawing. "Load more" keeps the
+              loaded rows and adds skeletons after them. */}
           <div
             className={`thumbnails-container ${
-              isLoading && !showSkeleton ? 'sk-hold' : ''
+              isLoading && !isLoadingMore && !showSkeleton ? 'sk-hold' : ''
             }`}
           >
-            {isLoading ? (
+            {isLoading && !isLoadingMore ? (
               <>
                 <SingleReview loading={true} />
                 <SingleReview loading={true} />
               </>
             ) : (
-              reviews.map(review => {
-                return (
-                  <SingleReview
-                    key={review._id}
-                    review={review}
-                    loading={isLoading}
-                  />
-                )
-              })
+              <>
+                {reviews.map(review => (
+                  <SingleReview key={review._id} review={review} loading={false} />
+                ))}
+                {isLoadingMore && showSkeleton && !loadMoreOffline && (
+                  <>
+                    <SingleReview loading={true} />
+                    <SingleReview loading={true} />
+                  </>
+                )}
+              </>
             )}
           </div>
           {isMoreReviews && reviews.length > 0 ? (
             <button
               className='load-more-btn'
               onClick={handleLoadMoreReviews}
+              disabled={isLoadingMore}
             >
-              Load more reviews <ChevronDownIcon />
+              {loadMoreOffline ? (
+                'You’re offline. More will load when you reconnect'
+              ) : loadMoreError ? (
+                'Couldn’t load more. Try again'
+              ) : (
+                <>
+                  Load more reviews <ChevronDownIcon />
+                </>
+              )}
             </button>
           ) : null}
         </>

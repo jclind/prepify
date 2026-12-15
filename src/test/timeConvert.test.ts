@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { hrMinToMin } from 'src/util/hrMinToMin'
-import { minToHrMin } from 'src/util/minToHrMin'
+import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 
 // Prep/cook time round-trips through these two on the add/edit-recipe form:
 // the form holds { hours, minutes }, the payload stores a minute total.
@@ -26,6 +26,19 @@ describe('minToHrMin', () => {
   it('returns null for 0/null so the field renders empty', () => {
     expect(minToHrMin(0)).toBeNull()
     expect(minToHrMin(null)).toBeNull()
+  })
+})
+
+// D9 (CR-28): prep time is required and 0 minutes is a valid answer, so a
+// stored 0 must come back as a time, not as "unset".
+describe('prepMinToHrMin', () => {
+  it('keeps a stored 0 as { hours: 0, minutes: 0 }', () => {
+    expect(prepMinToHrMin(0)).toEqual({ hours: 0, minutes: 0 })
+  })
+
+  it('otherwise matches minToHrMin', () => {
+    expect(prepMinToHrMin(90)).toEqual({ hours: 1, minutes: 30 })
+    expect(prepMinToHrMin(null)).toBeNull()
   })
 })
 

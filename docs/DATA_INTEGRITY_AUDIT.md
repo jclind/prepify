@@ -4,6 +4,8 @@
 
 > **[Reconciled 2026-09-23]:** Stale: that "one deferred residual" is only half-deferred now. The admin review-takedown endpoint keys on userId (see the D1 note below); the reports-queue handle dedupe is the part that still leans on the rename propagation. Checked: server/routes/reviews.js:524-538; server/routes/reports.js:77-84.
 
+> **[Reconciled 2026-12-15]:** Stale: the note above leaves the reports dedupe as the only part still keyed by handle. Truth: three reads still match `ratings` by `username`: the admin user list's review tally (`server/routes/admin.js:104-105`), the admin user detail's `recentReviews` (`admin.js:250-256`), and the content-report queue's review preview for a legacy report with no `reportedUid` (`server/routes/reports.js:244-246`). The admin user list also counts open reports by `reportedUsername` next to `reportedUid` (`admin.js:130`). These reads keep the `ratings.username_1` index in use and are tracked in [BACKLOG.md](./BACKLOG.md) as "`ratings.username_1` is NOT droppable yet". Checked: tree at 1.2.17.
+
 > **Scope:** data-model / referential-integrity issues, distinct from the security audit
 > (`docs/SECURITY_AUDIT_2026-06-11.md`) and the historical error-handling audit
 > (`docs/archive/server-audit.md`). These are correctness problems in how documents reference each
@@ -78,6 +80,8 @@ moderation/queue lookups to `reportedUid` too.
 
 > **[Reconciled 2026-09-23]:** Stale: the moderation endpoint no longer matches on the handle. Truth: it resolves the handle to the uid and matches `{ userId, recipeId }`, with a uid-based audit targetId (server/routes/reviews.js:506-546; PR #231, merged 2026-07-05). The propagation is still kept for the reports queue's handle-based dedupe (server/routes/reports.js:77-84) and the display fields (server/routes/auth.js:197-206). Checked: tree; gh pr view 231.
 
+> **[Reconciled 2026-12-15]:** Also still handle-keyed: the three admin and report-queue reads of `ratings` by `username` listed in the 2026-12-15 note at the top of this file. The rename propagation now lives at server/routes/auth.js:207-217 and matches reports on `reportedUid`, not the old handle.
+
 **Touches:** `server/routes/reviews.js`, `server/routes/auth.js` (deleteAccount, exportMyData),
 `server/routes/reports.js`, `server/routes/publicProfile.js`, `server/util/accountCounts.js`, plus
 the one-off backfill migration script.
@@ -101,9 +105,9 @@ delete-recipe path and the delete-account cascade). Alternatively a periodic swe
 `ratings` whose `recipeId` has no matching `recipes` doc. Add a regression test asserting no
 orphans remain after a recipe delete.
 
-**Done (PR: cascade):** the account path now runs the same per-recipe teardown as
-`DELETE /deleteRecipe` (see D6) — `ratings.deleteMany({ recipeId })` for each of the departing
-user's recipes — so other users' reviews of those recipes no longer survive. Regression test:
+**Done (PR: cascade):** the account path now runs the same teardown helper as
+`DELETE /deleteRecipe` (see D6), which deletes the ratings of every recipe the departing user
+owned, so other users' reviews of those recipes no longer survive. Regression test:
 `auth.test.js` cascade → "removes other users' ratings of the departing user's recipes".
 
 **Touches:** `server/routes/recipes.js` (deleteRecipe), `server/routes/auth.js` (deleteAccount
@@ -236,6 +240,20 @@ still be a valid open queue item after the reporter leaves; the email helpers al
 `reporterUid`, so an anonymized report just skips reporter notification. Regression tests:
 `auth.test.js` cascade → dangling saved/made refs pulled, reporter anonymized, surrounding data
 intact.
+
+**Correction (4f, Dec 2026):** the "single implementation" claim above stopped being true when the
+cascade was batched: `auth.js` inlined its own `deleteMany`/`$pull` copy and only
+`DELETE /deleteRecipe` called the helper (DV-22). Both also ran their `$pull` with an empty filter,
+so every recipe or account delete walked every `userRecipeData` document (AC-7), and they pulled
+only the string id while `addRecipe` pushed `userRecipes` entries as ObjectIds (CR-23). Now
+`teardownRecipeDocs(db, recipes, session)` takes one recipe or a list and is called by both paths,
+in three writes however many recipes there are. Its `ratings` and `userRecipeData` filters name the
+recipe ids, so only documents that reference them are written, and each hex id is matched as both
+a string and an ObjectId. `addRecipe` now stores the string id. Older ObjectId entries aren't
+migrated; the teardown still removes them. The cascade reads the user's recipes inside the
+transaction, so the teardown covers exactly what the old `recipes.deleteMany({ userId })` did.
+Tests: `server/__tests__/teardownRecipe.test.js` re-runs each captured filter and checks an
+unrelated user's document never matches.
 
 **Touches:** `server/routes/recipes.js` (now delegates to the shared helper);
 `server/util/teardownRecipe.js` (new); `server/routes/auth.js` (deleteAccount).

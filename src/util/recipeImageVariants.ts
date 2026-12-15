@@ -1,9 +1,10 @@
 /**
  * Responsive-image helpers for recipe photos (BACKLOG I1).
  *
- * Recipe images are uploaded full-resolution to Firebase Storage. The Firebase
- * "Resize Images" extension (`storage-resize-images`) generates fixed-width WebP
- * variants next to each original — see `docs/IMAGE_PIPELINE.md` for the install +
+ * Recipe images are uploaded full-resolution to Firebase Storage. The
+ * `generateRecipeImageVariants` Cloud Function (functions/, ported from the
+ * Firebase "Resize Images" extension it replaces) generates fixed-width WebP
+ * variants next to each original. See `docs/IMAGE_PIPELINE.md` for the deploy +
  * backfill runbook. This module turns a stored original-image URL into a
  * `srcset` over those variants so cards and the hero download an appropriately
  * sized image instead of the full original (the main mobile-LCP lever).
@@ -20,15 +21,28 @@
  *      window after an upload before the extension finishes generating variants.
  */
 
-// Variant bounding-box widths, ascending. Each value is BOTH the extension's
-// configured box width (`IMG_SIZES = "400x400,800x800,1600x1600"`) and the
+// Variant bounding-box widths, ascending. Each value is BOTH the resizer's
+// box width (`imageSizes` in functions/src/resize.ts) and the
 // srcset `w` descriptor. This array is the single source of truth for the
-// variant naming built below — keep it in lockstep with the extension config
-// documented in `docs/IMAGE_PIPELINE.md`.
+// variant naming built below. Keep it in lockstep with functions/src/resize.ts.
 export const RECIPE_IMAGE_VARIANT_WIDTHS = [400, 800, 1600] as const
 
-// Output format the extension is configured to emit (`IMAGE_TYPE=webp`).
+// Output format the resizer emits (`IMAGE_TYPE=webp`).
 const VARIANT_EXTENSION = 'webp'
+
+// File extensions the resizer recognizes as images. Only these get swapped for
+// .webp in the variant name. Same list as functions/src/resize.ts.
+const SOURCE_IMAGE_EXTENSIONS = [
+  'jpg',
+  'jpeg',
+  'png',
+  'tif',
+  'tiff',
+  'webp',
+  'gif',
+  'avif',
+  'jfif',
+]
 
 /**
  * Feature flag. The extension must be installed AND existing images backfilled
@@ -74,19 +88,23 @@ export function recipeImageVariantUrl(
   }
 
   // Split dir / filename / extension so the variant sits beside the original,
-  // matching the extension's naming. Since I2 originals are keyed by a bare uuid
-  // with no extension, so the stem is the whole filename:
-  //   recipeImages/{uid}/{uuid}  ->  recipeImages/{uid}/{uuid}_400x400.webp
-  // (The last-dot split still handles a legacy extensioned name too, e.g.
-  //   recipeImages/photo.jpg  ->  recipeImages/photo_400x400.webp.)
+  // using the resizer's naming rule (functions/src/resize.ts, ported from the
+  // Resize Images extension). Only a known image extension is swapped for
+  // .webp. Any other name, including the extensionless uuids that uploads have
+  // used since I2, keeps its full name and gets only the size suffix:
+  //   recipeImages/{uid}/{uuid}  ->  recipeImages/{uid}/{uuid}_400x400
+  //   recipeImages/photo.jpg     ->  recipeImages/photo_400x400.webp
+  // The extensionless variant still has content type image/webp.
   const slash = objectPath.lastIndexOf('/')
   const dir = slash === -1 ? '' : objectPath.slice(0, slash + 1)
   const file = slash === -1 ? objectPath : objectPath.slice(slash + 1)
   const dot = file.lastIndexOf('.')
-  const stem = dot === -1 ? file : file.slice(0, dot)
-  if (!stem) return null // dotfile with no stem, e.g. ".jpg"
+  if (dot === 0) return null // dotfile with no stem, e.g. ".jpg"
+  const ext = dot === -1 ? '' : file.slice(dot + 1).toLowerCase()
 
-  const variantPath = `${dir}${stem}_${width}x${width}.${VARIANT_EXTENSION}`
+  const variantPath = SOURCE_IMAGE_EXTENSIONS.includes(ext)
+    ? `${dir}${file.slice(0, dot)}_${width}x${width}.${VARIANT_EXTENSION}`
+    : `${dir}${file}_${width}x${width}`
   return `${base}${encodeURIComponent(variantPath)}?alt=media`
 }
 

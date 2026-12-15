@@ -100,6 +100,8 @@ now type-check before use.
   unique index closing the set-username race.
 - **Storage deletion** (`util/firebaseStorage.js`): URL parsed with a strict
   pattern; non-Firebase URLs are ignored, errors never fail the request.
+
+  > **[Reconciled 2026-12-15]:** This was not sound. The pattern matched `/b/<bucket>/o/<path>` anywhere in the client-supplied `recipeImage`, and the server deleted that bucket and path with the Admin SDK, so a user could point a recipe at another user's photo or avatar and delete it by deleting the recipe (2026-11-05 abuse-and-cost review, finding 1; docs-vs-code review, F1). Fixed by [#359](https://github.com/jclind/prepify/pull/359) (1.2.1): `deleteRecipeImage` deletes only `recipeImages/{ownerUid}/{file}`. [#364](https://github.com/jclind/prepify/pull/364) (1.2.2) added the bucket check and rejects any `recipeImage` or `photoURL` that isn't the caller's own upload in this project's bucket. Checked: `server/util/firebaseStorage.js`, `gh pr view 359`, `gh pr view 364`.
 - **Admin claims**: not applicable on `development` — no admin routes exist on
   this branch. The admin/reports system lives on the unmerged
   `worktree-feat+admin-service` branch; its `requireAdmin` claims middleware

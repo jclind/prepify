@@ -116,7 +116,7 @@ describe('Smoke: track-3c report + username work (logged in)', () => {
     cy.visit('/u/baduser')
     cy.wait('@getProfile')
 
-    cy.get('.pp-handle-row .report-menu-trigger', { timeout: 5000 }).should('be.visible').click()
+    cy.get('.pp-title-row .report-menu-trigger', { timeout: 5000 }).should('be.visible').click()
     cy.contains('.report-menu-item', /report user/i).click()
     cy.contains('h2', /report this user/i).should('be.visible')
     cy.get('.report-submit-btn').click()

@@ -87,6 +87,13 @@ describe('TimeInput hydration', () => {
     expect(hours.value).toBe('')
     expect(minutes.value).toBe('')
   })
+
+  // D9 (CR-28): 0 minutes is a real time, distinct from no time.
+  it('shows a zero time as 0 minutes, not as empty', () => {
+    const { hours, minutes } = renderWith({ hours: 0, minutes: 0 })
+    expect(minutes.value).toBe('0')
+    expect(hours.value).toBe('')
+  })
 })
 
 // Regression: clearing BOTH fields (on edit) must push null up so the parent

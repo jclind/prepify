@@ -10,6 +10,8 @@ const {
   setUsernameMock,
   updateProfileApiMock,
   updateDisplayNameMock,
+  updatePhotoMock,
+  authUser,
   toastSuccessMock,
   navigateMock,
   logoutMock,
@@ -19,6 +21,14 @@ const {
   setUsernameMock: vi.fn(),
   updateProfileApiMock: vi.fn(),
   updateDisplayNameMock: vi.fn(),
+  updatePhotoMock: vi.fn(),
+  // The signed-in account; a Google one arrives with a name and photo.
+  authUser: {
+    uid: 'u1',
+    displayName: null as string | null,
+    photoURL: null as string | null,
+    reload: vi.fn(),
+  },
   toastSuccessMock: vi.fn(),
   navigateMock: vi.fn(),
   logoutMock: vi.fn(),
@@ -31,6 +41,7 @@ vi.mock('src/api/auth', () => ({
     setUsername: setUsernameMock,
     updateProfile: updateProfileApiMock,
     updateDisplayName: updateDisplayNameMock,
+    updatePhoto: updatePhotoMock,
   },
 }))
 vi.mock('react-hot-toast', () => ({
@@ -42,15 +53,19 @@ vi.mock('react-router-dom', async orig => ({
 }))
 vi.mock('src/context/AuthContext', () => ({
   useAuth: () => ({
-    user: { uid: 'u1', reload: vi.fn().mockResolvedValue(undefined) },
+    user: authUser,
     authLoading: false,
     logout: logoutMock,
   }),
 }))
 
-const renderOnboarding = () =>
+const renderOnboarding = (from?: string) =>
   render(
-    <MemoryRouter>
+    <MemoryRouter
+      initialEntries={[
+        { pathname: '/create-username', state: { from: { pathname: from } } },
+      ]}
+    >
       <CreateUsername />
     </MemoryRouter>
   )
@@ -70,6 +85,10 @@ beforeEach(() => {
   setUsernameMock.mockResolvedValue(undefined)
   updateProfileApiMock.mockResolvedValue(undefined)
   updateDisplayNameMock.mockResolvedValue(undefined)
+  updatePhotoMock.mockResolvedValue(undefined)
+  authUser.displayName = null
+  authUser.photoURL = null
+  authUser.reload.mockResolvedValue(undefined)
 })
 
 describe('CreateUsername (onboarding)', () => {
@@ -98,15 +117,24 @@ describe('CreateUsername (onboarding)', () => {
     fireEvent.click(cont)
 
     await waitFor(() =>
-      expect(setUsernameMock).toHaveBeenCalledWith('validuser')
+      expect(setUsernameMock).toHaveBeenCalledWith('validuser', { keepPhoto: false })
     )
     expect(updateDisplayNameMock).toHaveBeenCalledWith('John Smith')
     expect(updateProfileApiMock).toHaveBeenCalledWith({
       bio: 'I cook.',
       location: 'Toronto',
     })
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
     expect(toastSuccessMock).toHaveBeenCalled()
+  })
+
+  it('goes on to the page the user was headed for', async () => {
+    renderOnboarding('/recipes/1')
+    await screen.findByText('Finish your profile')
+    fireEvent.click(await pickAvailableUsername())
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/recipes/1', { replace: true })
+    )
   })
 
   it('skips the optional saves when those fields are left blank', async () => {
@@ -116,11 +144,97 @@ describe('CreateUsername (onboarding)', () => {
     fireEvent.click(cont)
 
     await waitFor(() =>
-      expect(setUsernameMock).toHaveBeenCalledWith('validuser')
+      expect(setUsernameMock).toHaveBeenCalledWith('validuser', { keepPhoto: false })
     )
     expect(updateDisplayNameMock).not.toHaveBeenCalled()
     expect(updateProfileApiMock).not.toHaveBeenCalled()
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
+  })
+
+  it('shows no photo row for an account without a photo', async () => {
+    renderOnboarding()
+    await screen.findByText('Finish your profile')
+    expect(screen.queryByText('Profile photo')).not.toBeInTheDocument()
+  })
+
+  // A Google account arrives with a name and photo. Nothing of it goes public
+  // unless the user leaves it in place on this page.
+  describe('a Google account', () => {
+    const GOOGLE_PHOTO = 'https://lh3.googleusercontent.com/a/abc=s96-c'
+    beforeEach(() => {
+      authUser.displayName = 'Jane Cook'
+      authUser.photoURL = GOOGLE_PHOTO
+    })
+
+    it('shows the Google name and photo, and publishes both when left in place', async () => {
+      renderOnboarding()
+      await screen.findByText('Finish your profile')
+      expect(screen.getByLabelText('Display name')).toHaveValue('Jane Cook')
+      expect(document.querySelector('.signup-photo img'))
+        .toHaveAttribute('src', GOOGLE_PHOTO)
+      fireEvent.click(await pickAvailableUsername())
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+      expect(setUsernameMock).toHaveBeenCalledWith('validuser', { keepPhoto: true })
+      expect(updateDisplayNameMock).toHaveBeenCalledWith('Jane Cook')
+      expect(updatePhotoMock).not.toHaveBeenCalled()
+    })
+
+    it('publishes neither when the user clears the name and removes the photo', async () => {
+      renderOnboarding()
+      await screen.findByText('Finish your profile')
+      fireEvent.change(screen.getByLabelText('Display name'), { target: { value: '' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+      expect(document.querySelector('.signup-photo img'))
+        .toBeNull()
+      fireEvent.click(await pickAvailableUsername())
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+      expect(setUsernameMock).toHaveBeenCalledWith('validuser', { keepPhoto: false })
+      // Both are removed from the account too, so Settings matches this page.
+      expect(updateDisplayNameMock).toHaveBeenCalledWith('')
+      expect(updatePhotoMock).toHaveBeenCalledWith('')
+    })
+
+    it('can bring the photo back after removing it', async () => {
+      renderOnboarding()
+      await screen.findByText('Finish your profile')
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      fireEvent.click(await pickAvailableUsername())
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+      expect(setUsernameMock).toHaveBeenCalledWith('validuser', { keepPhoto: true })
+      expect(updatePhotoMock).not.toHaveBeenCalled()
+    })
+
+    // A removed photo is gone from the account once updatePhoto ran, so after a
+    // later step fails the page must not offer an Undo that can't restore it.
+    it('drops the photo row after a failed save that already removed the photo', async () => {
+      updateDisplayNameMock.mockRejectedValue(new Error('blocked'))
+      authUser.reload.mockImplementation(async () => {
+        if (updatePhotoMock.mock.calls.length) authUser.photoURL = null
+      })
+      renderOnboarding()
+      await screen.findByText('Finish your profile')
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+      fireEvent.click(await pickAvailableUsername())
+
+      await waitFor(() => expect(document.querySelector('.error')).not.toBeNull())
+      expect(updatePhotoMock).toHaveBeenCalledWith('')
+      expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+      expect(navigateMock).not.toHaveBeenCalled()
+    })
+
+    it('publishes the edited name, not the Google one', async () => {
+      renderOnboarding()
+      await screen.findByText('Finish your profile')
+      fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'JC' } })
+      fireEvent.click(await pickAvailableUsername())
+
+      await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+      expect(updateDisplayNameMock).toHaveBeenCalledWith('JC')
+    })
   })
 
   it('keeps Continue disabled when the username is taken', async () => {
@@ -153,7 +267,7 @@ describe('CreateUsername (onboarding)', () => {
     // getApiErrorMessage prefers the server's reason over the generic axios text.
     await screen.findByText('Username was blocked')
     expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled()
-    expect(navigateMock).not.toHaveBeenCalledWith('/')
+    expect(navigateMock).not.toHaveBeenCalled()
     expect(toastSuccessMock).not.toHaveBeenCalled()
   })
 

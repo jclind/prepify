@@ -1,6 +1,6 @@
 import { LogOutIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { NavMenuData } from './types'
 import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
 
@@ -25,12 +25,14 @@ const AccountCard: FC<AccountCardProps> = ({
 }) => {
   // Fall back to the default avatar if the profile image fails to load.
   const [imgFailed, setImgFailed] = useState(false)
+  const location = useLocation()
 
   if (!isLoggedIn) {
     return (
       <div className='account-card account-card--logged-out'>
         <NavLink
           to='/login'
+          state={{ from: location }}
           className='account-cta account-cta--login'
           onClick={onClose}
         >
@@ -38,6 +40,7 @@ const AccountCard: FC<AccountCardProps> = ({
         </NavLink>
         <NavLink
           to='/signup'
+          state={{ from: location }}
           className='account-cta account-cta--signup'
           onClick={onClose}
         >

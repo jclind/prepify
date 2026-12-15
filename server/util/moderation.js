@@ -32,4 +32,19 @@ const RECIPE_OWNER_VISIBLE = { status: { $nin: ['hidden', 'unpublished'] } }
 // blanks reviewText) so a takedown is reversible and auditable.
 const REVIEW_VISIBLE = { moderationHidden: { $ne: true } }
 
-module.exports = { RECIPE_VISIBLE, RECIPE_OWNER_VISIBLE, REVIEW_VISIBLE }
+// Who took a review down or restored it, and when. The author may see their own
+// review's moderationHidden flag (they were emailed about the takedown), but the
+// admin uid stays internal, as with RECIPE_INTERNAL_STAMPS on recipes. Drop
+// these from every response that returns the author's own ratings doc.
+const REVIEW_INTERNAL_STAMPS = ['moderatedBy', 'moderatedAt']
+const reviewInternalStampsExclusion = Object.fromEntries(
+  REVIEW_INTERNAL_STAMPS.map((f) => [f, 0])
+)
+
+module.exports = {
+  RECIPE_VISIBLE,
+  RECIPE_OWNER_VISIBLE,
+  REVIEW_VISIBLE,
+  REVIEW_INTERNAL_STAMPS,
+  reviewInternalStampsExclusion,
+}

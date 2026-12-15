@@ -1,21 +1,22 @@
 {
   "name": "prepify",
-  "version": "1.2.1",
+  "version": "1.2.18",
   "private": true,
   "engines": {
     "node": ">=24.0.0"
   },
   "dependencies": {
+    "@fontsource-variable/montserrat": "^5.3.1",
     "@formspree/react": "^3.0.0",
     "@hello-pangea/dnd": "^18.0.1",
-    "@jclind/ingredient-parser": "2.3.0",
+    "@jclind/ingredient-parser": "2.5.0",
     "@sentry/react": "^10.57.0",
     "@tanstack/react-query": "^5.100.10",
     "@types/node": "^25.6.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@vitest/coverage-v8": "^4.1.5",
-    "axios": "^1.15.2",
+    "@vitest/coverage-v8": "^4.1.12",
+    "axios": "^1.21.1",
     "firebase": "^12.13.0",
     "hamburger-react": "^2.4.1",
     "react": "^19.2.6",
@@ -45,6 +46,7 @@
     "test:frontend": "vitest run",
     "test:server": "npm test --prefix server",
     "test:unit": "npm run test:frontend && npm run test:server",
+    "test:rules": "firebase emulators:exec --only storage --project demo-prepify 'vitest run --config rules-tests/vitest.config.ts'",
     "test:e2e": "cypress run",
     "test:e2e:dev": "start-server-and-test 'vite --mode test' http://localhost:3000 'cypress open'",
     "test:e2e:ci": "start-server-and-test 'vite --mode test' http://localhost:3000 'cypress run'"
@@ -55,6 +57,7 @@
     }
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@resvg/resvg-js": "^2.6.2",
     "@tanstack/react-query-devtools": "^5.100.10",
     "@testing-library/dom": "^10.4.1",
@@ -70,6 +73,6 @@
     "rollup-plugin-visualizer": "^7.0.1",
     "start-server-and-test": "^2.1.5",
     "vite": "^8.0.11",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.12"
   }
 }

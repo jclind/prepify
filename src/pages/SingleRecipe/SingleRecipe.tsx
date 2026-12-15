@@ -1,7 +1,7 @@
 import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
-import React, { FC, useState, useEffect, useRef } from 'react'
+import React, { FC, useState, useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams, Link } from 'react-router-dom'
+import { useLocation, useParams, Link } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { Helmet } from 'react-helmet-async'
 import Skeleton from 'react-loading-skeleton'
@@ -32,6 +32,9 @@ import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatIngredientQuantity } from 'src/util/formatQuantity'
+import { MAX_SERVINGS } from 'src/util/recipeLimits'
+import { readRememberedServings, rememberServings } from 'src/util/servingsMemory'
+import { RECIPES_PATH } from 'src/routes'
 import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
@@ -39,10 +42,11 @@ import RecipeAPI from 'src/api/recipes'
 import AuthAPI from 'src/api/auth'
 import { serializeRecipeJsonLd } from 'src/pages/SingleRecipe/buildRecipeJsonLd'
 
-type LocalStorageRecipeType = { recipeId: string; numServings: number }
 
 const SingleRecipe: FC = () => {
   const { recipeId } = useParams<{ recipeId: string }>()
+  // The filters on the browse page, when that's where the user came from (RecipeCard).
+  const recipesSearch: string = useLocation().state?.recipesSearch ?? ''
 
   const { data: fetchedRecipe, isPending, isError } = useQuery({
     queryKey: ['recipe', recipeId],
@@ -75,7 +79,6 @@ const SingleRecipe: FC = () => {
   const currRecipe: RecipeType | null =
     !isPending && fetchedRecipe && fetchedRecipe.title ? fetchedRecipe : null
 
-  const [modIngredients, setModIngredients] = useState<IngredientsType[]>([])
   const [servingSize, setServingSize] = useState(0)
   // Draft string for the servings input so the field can be cleared or hold an
   // in-progress value while typing; the committed numeric value is servingSize.
@@ -99,47 +102,21 @@ const SingleRecipe: FC = () => {
     : recipeImageSrcSet(currRecipe?.recipeImage)
   const printedRef = useRef<HTMLDivElement>(null)
 
-  // Reads must be defensive: window.localStorage throws SecurityError when the
-  // browser blocks site data ("Block all cookies", some embedded webviews), and
-  // JSON.parse throws on a corrupt/non-array value. An unguarded throw here would
-  // unwind to the app-wide error boundary and blank the whole recipe page, so we
-  // degrade to "no stored servings" instead. (Mirrors src/util/savedFilters.ts.)
-  const readServingsLS = (): LocalStorageRecipeType[] => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem('recipeServings') || '[]')
-      return Array.isArray(parsed) ? parsed : []
-    } catch {
-      return []
-    }
-  }
-
-  const updateRecipeLocalStorage = (recipeId: string, numServings: number) => {
-    const arr = readServingsLS()
-    const idx = arr.findIndex(item => item.recipeId === recipeId)
-    if (idx !== -1) arr[idx].numServings = numServings
-    else arr.push({ recipeId, numServings })
-    try {
-      localStorage.setItem('recipeServings', JSON.stringify(arr))
-    } catch {
-      /* storage blocked or full — servings persistence is best-effort */
-    }
-  }
-
-  useEffect(() => {
-    if (currRecipe && servingSize > 0) {
-      updateRecipeLocalStorage(currRecipe._id, servingSize)
-      setModIngredients(
-        updateIngredients(currRecipe.ingredients, currRecipe.servings, servingSize)
-      )
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [servingSize])
+  // Derived, not stored: a copy in state only recomputed when servingSize
+  // changed, so moving between two recipes with the same servings kept the
+  // first recipe's ingredients on screen.
+  const ingredients = useMemo<IngredientsType[]>(() => {
+    if (!currRecipe) return []
+    if (servingSize <= 0) return currRecipe.ingredients ?? []
+    return updateIngredients(currRecipe.ingredients ?? [], currRecipe.servings, servingSize)
+  }, [currRecipe, servingSize])
 
   useEffect(() => {
     if (fetchedRecipe && fetchedRecipe.title) {
-      const ls = readServingsLS()
-      const obj = ls.find(item => item.recipeId === fetchedRecipe._id)
-      setServingSize(obj ? obj.numServings : fetchedRecipe.servings)
+      setServingSize(
+        readRememberedServings(fetchedRecipe._id, fetchedRecipe.servings) ??
+          fetchedRecipe.servings
+      )
     }
   }, [fetchedRecipe])
 
@@ -156,9 +133,17 @@ const SingleRecipe: FC = () => {
       return next
     })
   }
+  // The only place a serving size is remembered: the reader changed it (D8).
   const changeServings = (n: number) => {
-    if (n >= 1 && n < 100) setServingSize(n)
+    if (n < 1 || n > MAX_SERVINGS) return
+    setServingSize(n)
+    if (currRecipe) rememberServings(currRecipe._id, currRecipe.servings, n)
   }
+
+  const hold = showSkeleton ? '' : 'sk-hold'
+  const textSkeleton = (width: string) => (
+    <Skeleton inline baseColor={skeletonColor} width={width} containerClassName={hold} />
+  )
 
   const eyebrow = currRecipe
     ? [currRecipe.cuisine, currRecipe.mealTypes?.[0]].filter(Boolean).join(' · ')
@@ -168,8 +153,6 @@ const SingleRecipe: FC = () => {
   const hasPrice = servPrice > 0
   const currUID = AuthAPI.getUID()
   const isOwner = !!currUID && !!currRecipe?.userId && currUID === currRecipe.userId
-  const ingredients =
-    modIngredients.length > 0 ? modIngredients : currRecipe?.ingredients ?? []
   const instructions = currRecipe?.instructions ?? []
 
   const pageUrl =
@@ -315,7 +298,10 @@ const SingleRecipe: FC = () => {
       ) : (
         <div className='page single-recipe-page'>
           <div className='sr-controls'>
-            <Link to='/recipes' className='sr-back'>
+            <Link
+              to={{ pathname: RECIPES_PATH, search: recipesSearch }}
+              className='sr-back'
+            >
               <ArrowLeftIcon /> All recipes
             </Link>
             {/* Quick-access report kebab (the quiet footer link below stays too).
@@ -370,49 +356,61 @@ const SingleRecipe: FC = () => {
               )}
             </div>
             <div className='hero-text'>
-              {eyebrow && <div className='eyebrow'>{eyebrow}</div>}
+              {/* The rating sits on the label's line, so a rated recipe is no taller
+                  than its loading skeleton. The full breakdown still lives in
+                  Ratings & Reviews. Only shown once rated. */}
+              {(loading || eyebrow || ratingCount > 0) && (
+                <div className='eyebrow-row'>
+                  {loading && <div className='eyebrow'>{textSkeleton('9rem')}</div>}
+                  {eyebrow && <div className='eyebrow'>{eyebrow}</div>}
+                {currRecipe && ratingCount > 0 && (
+                  <div className='hero-rating' aria-label={`Rated ${formatRating(currRecipe.rating?.rateValue, ratingCount)} out of 5 from ${ratingCount} ratings`}>
+                    <StarFilledIcon className='hr-star' aria-hidden='true' />
+                    <span className='hr-val'>
+                      {formatRating(currRecipe.rating?.rateValue, ratingCount)}
+                    </span>
+                    <span className='hr-count'>
+                      · {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
+                    </span>
+                  </div>
+                )}
+                </div>
+              )}
               <h1>
-                {/* Render the skeleton through the whole load so the title line
-                    is reserved from frame 1; the flash-guard delay only holds it
-                    invisible (sk-hold) until it's worth drawing — same reserve
-                    pattern as the body, so the text below doesn't grow at ~220ms. */}
+                {/* Render the skeletons through the whole load so the text is
+                    reserved from frame 1; the flash-guard delay only holds them
+                    invisible (sk-hold). Their line counts match most recipes at
+                    each width, so the action bar below stays put. */}
                 {loading ? (
-                  <span
-                    data-testid='header-loading'
-                    className={`title-skeleton ${showSkeleton ? '' : 'sk-hold'}`}
-                  >
-                    <Skeleton inline baseColor={skeletonColor} width='75%' />
+                  <span data-testid='header-loading'>
+                    <span className='title-skeleton'>{textSkeleton('90%')}</span>
+                    <span className='title-skeleton'>{textSkeleton('55%')}</span>
                   </span>
                 ) : (
                   capitalize(currRecipe?.title || '')
                 )}
               </h1>
-              {/* Top-of-page rating echo. 2c moved the action-bar rating tile
-                  out for the per-serving price; this re-surfaces it compactly by
-                  the title (the full breakdown still lives in Ratings & Reviews).
-                  Only shown once rated, so an unrated recipe isn't labelled. */}
-              {currRecipe && ratingCount > 0 && (
-                <div className='hero-rating' aria-label={`Rated ${formatRating(currRecipe.rating?.rateValue, ratingCount)} out of 5 from ${ratingCount} ratings`}>
-                  <StarFilledIcon className='hr-star' aria-hidden='true' />
-                  <span className='hr-val'>
-                    {formatRating(currRecipe.rating?.rateValue, ratingCount)}
-                  </span>
-                  <span className='hr-count'>
-                    · {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
-                  </span>
-                </div>
-              )}
-              {/* Reserve the 2-line description from frame 1 too (held invisible
-                  until the delay) so the action bar below doesn't drop ~2 lines
-                  when the skeleton becomes due on a slow load. */}
               {loading ? (
-                <Skeleton
-                  baseColor={skeletonColor}
-                  count={2}
-                  containerClassName={showSkeleton ? '' : 'sk-hold'}
-                />
+                <div className='description'>
+                  {['100%', '95%', '100%', '60%'].map((width, i) => (
+                    <div key={i}>{textSkeleton(width)}</div>
+                  ))}
+                </div>
               ) : (
                 <p className='description'>{currRecipe?.description}</p>
+              )}
+              {loading && (
+                <div className='author-row'>
+                  <Skeleton
+                    baseColor={skeletonColor}
+                    inline
+                    circle
+                    width={28}
+                    height={28}
+                    containerClassName={`avatar-skeleton ${hold}`}
+                  />
+                  {textSkeleton('10rem')}
+                </div>
               )}
               {currRecipe && (
                 <Link
@@ -442,22 +440,28 @@ const SingleRecipe: FC = () => {
               <div className='m-item'>
                 <span className='m-top'>
                   <ClockIcon className='m-ic' />
-                  <span className='m-v'>{currRecipe?.totalTime ?? '—'} min</span>
+                  <span className='m-v'>
+                    {loading ? textSkeleton('3.9em') : `${currRecipe?.totalTime ?? '—'} min`}
+                  </span>
                 </span>
                 <span className='m-l'>Total time</span>
               </div>
               <div className='m-item'>
                 <span className='m-top'>
                   <GroupAddIcon className='m-ic' />
-                  <span className='m-v'>{servingSize || currRecipe?.servings || '—'}</span>
+                  <span className='m-v'>
+                    {loading ? textSkeleton('0.65em') : servingSize || currRecipe?.servings || '—'}
+                  </span>
                 </span>
                 <span className='m-l'>Servings</span>
               </div>
-              {hasPrice ? (
+              {loading || hasPrice ? (
                 <div className='m-item m-cost'>
                   <span className='m-top'>
                     <TagIcon className='m-ic' />
-                    <span className='m-v'>{formatPrice(servPrice)}</span>
+                    <span className='m-v'>
+                      {loading ? textSkeleton('2.9em') : formatPrice(servPrice)}
+                    </span>
                   </span>
                   <span className='m-l'>Per serving</span>
                 </div>
@@ -496,7 +500,7 @@ const SingleRecipe: FC = () => {
                     inline
                     containerClassName='action-btn-skeleton'
                     width={w}
-                    height={43}
+                    height='100%'
                     borderRadius={12}
                   />
                 ))
@@ -552,6 +556,13 @@ const SingleRecipe: FC = () => {
                       type='tel'
                       className='serv-input'
                       aria-label='Servings'
+                      maxLength={4}
+                      // The pill is sized for two digits.
+                      style={
+                        servDraft.length > 2
+                          ? { width: `calc(${servDraft.length}ch + 6px)` }
+                          : undefined
+                      }
                       value={servDraft}
                       onChange={e => {
                         const raw = e.target.value
@@ -581,7 +592,8 @@ const SingleRecipe: FC = () => {
                 }`}
               >
                 {loading
-                  ? Array.from({ length: 6 }).map((_, i) => (
+                  ? // About as many as most recipes have, so Instructions doesn't jump.
+                    Array.from({ length: 12 }).map((_, i) => (
                       // Mirror the real `.ing` row (checkbox · thumb · text) so the
                       // grid columns and row height match and nothing shifts on load.
                       <li key={i} aria-hidden='true'>
@@ -630,7 +642,7 @@ const SingleRecipe: FC = () => {
                 }`}
               >
                 {loading
-                  ? Array.from({ length: 4 }).map((_, i) => (
+                  ? Array.from({ length: 5 }).map((_, i) => (
                       <li className='step' key={i}>
                         <span className='num'>{i + 1}</span>
                         <Skeleton baseColor={skeletonColor} count={2} />

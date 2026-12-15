@@ -14,6 +14,15 @@ and one flash-guard**. This doc is the convention; the code that implements it i
 Rule of thumb: **if you know the shape of what's coming, draw it as a skeleton; if
 you're just saying "working…", spin.**
 
+## Before the app starts
+
+`index.html` draws a loading shell until React runs. The five pages people land on (Home,
+Recipes, a recipe, Log in, Sign up) get an outline in their own skeletons' shape, and any
+other page gets the header and a spinner. The outline copies those pages by hand, so a
+layout change to one of them means checking its outline too. `loadingShell.test.ts` fails
+if their headings are reworded. The first page skips the flash-guard below, since its
+outline is already on screen.
+
 ## Colour tokens
 
 One grey for every skeleton, one neutral-dark for every page/section spinner. Both
@@ -169,7 +178,7 @@ part, which an earlier thumb-only skeleton left unreserved.
 
 > **Match the row's tallest part, inside the real element.** The fix for both
 > `SingleReview` and the PublicProfile header was the same: render each skeleton bar
-> *inside* the real wrapper (`.sr-title`, `.sr-text`, `.pp-handle`, `b`/`span`) so it
+> *inside* the real wrapper (`.sr-title`, `.sr-text`, `.pp-title`, `b`/`span`) so it
 > inherits that element's font-size/line-height — the line-box that actually sets the
 > row height. A free-floating bar with a fixed pixel height reserves a different line
 > than the real text and the content below it jumps on load. Where a row's height is

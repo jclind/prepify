@@ -275,6 +275,16 @@
     line-height: 1.5;
     margin-bottom: 0.5rem;
   }
+  // Like .rr-error, in body text color, under the Share button: information,
+  // not a problem.
+  .rr-note {
+    font-size: s.$text-sm;
+    color: s.$secondary-text;
+    font-weight: 600;
+    line-height: 1.5;
+    margin-top: 0.75rem;
+    text-align: right;
+  }
 
   /* ---------- summary strip ---------- */
   .rr-sumstrip {

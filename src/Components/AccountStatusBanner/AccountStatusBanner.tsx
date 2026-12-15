@@ -1,7 +1,6 @@
 import React, { FC } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useAuth } from 'src/context/AuthContext'
-import AuthAPI from 'src/api/auth'
+import { useAccountStatus } from 'src/hooks/useAccountStatus'
 import './AccountStatusBanner.scss'
 
 // Persistent, site-wide notice shown to a suspended/banned user so they know
@@ -13,12 +12,7 @@ const AccountStatusBanner: FC = () => {
   const authRes = useAuth()
   const user = authRes?.user
 
-  const { data } = useQuery({
-    queryKey: ['my-status', user?.uid],
-    queryFn: () => AuthAPI.getAccountStatus(),
-    enabled: !!user,
-    staleTime: 60_000,
-  })
+  const data = useAccountStatus(user?.uid)
 
   if (!data || data.status === 'active') return null
 

@@ -1,4 +1,4 @@
-import React, { FC, useState } from 'react'
+import React, { FC, useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { TailSpin } from 'react-loader-spinner'
 import StarRating from 'src/Components/StarRating/StarRating'
@@ -28,10 +28,17 @@ const ReviewComposer: FC<ReviewComposerProps> = ({ recipeId }) => {
   const queryClient = useQueryClient()
   const uid = AuthAPI.getUID()
   const authRes = useAuth()
-  const { rating, changeRating, removeRating } = useOwnRating(recipeId)
+  const { rating, changeRating, removeRating, ownReview } = useOwnRating(recipeId)
+  // The stars update before the save finishes. Only the server's copy
+  // (refetched after a save succeeds) proves the rating is stored.
+  const ratingSaved = rating > 0 && ownReview?.rating === rating
 
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  // A calm note, not an error: the star already saved when it was tapped.
+  const [note, setNote] = useState('')
+  // A new star, a removed one, or a failed save rolling back makes the note stale.
+  useEffect(() => setNote(''), [rating])
   const [submitting, setSubmitting] = useState(false)
 
   // Handle for the DefaultAvatar seed; the same cached query the navbar uses.
@@ -43,6 +50,18 @@ const ReviewComposer: FC<ReviewComposerProps> = ({ recipeId }) => {
 
   const handleSubmit = () => {
     setError('')
+    setNote('')
+    // The star saved on tap, so an empty box isn't a mistake. Say so instead
+    // of asking for words, which read as if the rating didn't count.
+    if (rating > 0 && !text.trim()) {
+      // Still saving: say nothing rather than claim it's saved.
+      if (ratingSaved) {
+        setNote(
+          'Your rating is saved. Write a few words if you want to share a review too.'
+        )
+      }
+      return
+    }
     if (text.length < REVIEW_MIN_LENGTH) {
       setError(
         `Reviews need at least ${REVIEW_MIN_LENGTH} characters — add a few more words.`
@@ -133,6 +152,12 @@ const ReviewComposer: FC<ReviewComposerProps> = ({ recipeId }) => {
           )}
         </button>
       </ReviewTextarea>
+      {/* Below the button, so showing it doesn't move the button under the pointer. */}
+      {note && (
+        <p className='rr-note' role='status'>
+          {note}
+        </p>
+      )}
     </div>
   )
 }

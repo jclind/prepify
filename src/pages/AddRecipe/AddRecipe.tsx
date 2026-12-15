@@ -1,6 +1,6 @@
-import { InfoIcon } from 'src/Components/icons'
-import React, { FC } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { AlertCircleIcon, InfoIcon } from 'src/Components/icons'
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { RecipeType } from 'types'
 import LoadingBar from 'react-top-loading-bar'
 import FormInput from 'src/Components/Form/FormInput'
@@ -16,6 +16,7 @@ import MealTypeSelector from 'src/pages/AddRecipe/MealTypeSelector/MealTypeSelec
 import DietSelector from 'src/pages/AddRecipe/DietSelector/DietSelector'
 import { TITLE_MAX_LENGTH, DESCRIPTION_MAX_LENGTH } from 'src/util/recipeLimits'
 import styles from 'src/_exports.module.scss'
+import EmptyState from 'src/Components/EmptyState/EmptyState'
 import FormField from 'src/pages/AddRecipe/FormField'
 import AddRecipeSummaryBar from 'src/pages/AddRecipe/AddRecipeSummaryBar'
 import { Helmet } from 'react-helmet-async'
@@ -31,7 +32,10 @@ import UnpricedIngredientsModal from 'src/pages/AddRecipe/UnpricedIngredientsMod
 // is the presentation layer.
 type AddRecipeProps = { initialRecipe?: RecipeType }
 
-const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
+const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
+  initialRecipe,
+  startOver,
+}) => {
   const navigate = useNavigate()
   const {
     isEditMode,
@@ -68,13 +72,24 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
     setLoadingProgress,
     draftStatus,
     draftId,
+    draftLoadError,
+    retryDraftLoad,
     resumedFromDraft,
     addRecipeFormRef,
     handleSubmit,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,
-  } = useRecipeForm(initialRecipe)
+  } = useRecipeForm(initialRecipe, startOver)
+
+  // A new recipe starts in the title field. An edit or a resumed draft doesn't.
+  const titleRef = useRef<HTMLInputElement>(null)
+  const [searchParams] = useSearchParams()
+  useEffect(() => {
+    if (isEditMode || searchParams.get('draftId')) return
+    titleRef.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <>
@@ -107,7 +122,23 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
           {!isEditMode && <DraftSaveStatus status={draftStatus} />}
         </div>
         {!isEditMode && !draftId && <DraftResumeBanner />}
-        <div className='container'>
+        {draftLoadError && (
+          <EmptyState
+            icon={<AlertCircleIcon />}
+            title='Couldn’t load your draft'
+            description='Nothing in it has changed. Please try again.'
+            action={{
+              label: draftLoadError.retrying ? 'Trying again' : 'Try again',
+              onClick: retryDraftLoad,
+            }}
+          />
+        )}
+        {/* Hidden, not removed, when a draft won't load: anything half-typed
+            while it was loading stays. */}
+        <div
+          className='container'
+          style={draftLoadError ? { display: 'none' } : undefined}
+        >
           <div className='container-inner' ref={addRecipeFormRef}>
             <FormField
               className='title'
@@ -121,6 +152,7 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
                 placeholder='Add a title to your recipe.'
                 val={title}
                 setVal={setTitle}
+                inputRef={titleRef}
                 characterLimit={TITLE_MAX_LENGTH}
                 invalid={!!errors.title}
                 describedBy={errors.title ? 'error-title' : undefined}
@@ -257,21 +289,23 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
             </FormField>
           </div>
         </div>
-        <AddRecipeSummaryBar
-          servings={servings}
-          prepTime={prepTime}
-          cookTime={cookTime}
-          ingredients={ingredients}
-          isValid={isFormValid}
-          loading={addRecipeLoading}
-          onSubmit={handleSubmit}
-          submitLabel={isEditMode ? 'Save Changes' : 'Create Recipe'}
-          onCancel={
-            isEditMode && initialRecipe
-              ? () => navigate(`/recipes/${initialRecipe._id}`)
-              : undefined
-          }
-        />
+        {!draftLoadError && (
+          <AddRecipeSummaryBar
+            servings={servings}
+            prepTime={prepTime}
+            cookTime={cookTime}
+            ingredients={ingredients}
+            isValid={isFormValid}
+            loading={addRecipeLoading}
+            onSubmit={handleSubmit}
+            submitLabel={isEditMode ? 'Save Changes' : 'Create Recipe'}
+            onCancel={
+              isEditMode && initialRecipe
+                ? () => navigate(`/recipes/${initialRecipe._id}`)
+                : undefined
+            }
+          />
+        )}
         <UnpricedIngredientsModal
           lines={unpricedWarning}
           isEditMode={isEditMode}
@@ -280,6 +314,18 @@ const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
         />
       </div>
     </>
+  )
+}
+
+const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
+  const [formKey, setFormKey] = useState(0)
+  const startOver = useCallback(() => setFormKey(n => n + 1), [])
+  return (
+    <RecipeForm
+      key={formKey}
+      initialRecipe={initialRecipe}
+      startOver={startOver}
+    />
   )
 }
 

@@ -4,23 +4,25 @@ const { ObjectId } = require('mongodb')
 const { getDB, getClient } = require('../db')
 const { verifyToken, optionalAuth, requireAdmin, requireActive } = require('../middleware/auth')
 const { recipeWriteLimiter } = require('../middleware/writeLimiter')
-const { makePaidQuotaLimiter } = require('../util/paidQuota')
+const { chargePaidQuota, VISION_QUOTA } = require('../util/paidQuota')
 const { recipeIdQuery, recipeIdInQuery } = require('../util/recipeIdQuery')
 const { MIN_SIGNAL, selectForYou, tasteScore, weightedSample } = require('../util/forYou')
 const { loadInteractions, buildSeenProfile } = require('../util/tasteContext')
 const { RECIPE_VISIBLE, RECIPE_OWNER_VISIBLE } = require('../util/moderation')
 const { fuzzyRankTitles, toTextSearch } = require('../util/recipeTitleMatch')
 const { recordAudit } = require('../util/auditLog')
-const { resolveAuthorIdentities } = require('../util/authorIdentity')
+const { resolveAuthorIdentities, withTimeout, IDENTITY_LOOKUP_TIMEOUT_MS } = require('../util/authorIdentity')
 const { notifyInBackground, notifyRecipeHidden } = require('../util/email')
-const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds } = require('../util/recipeLimits')
+const { validateRequiredRecipeFields, normalizeRecipeInput, validateRecipeBounds, TITLE_MAX_LENGTH } = require('../util/recipeLimits')
+const { validateRecipeShape } = require('../util/recipeSchema')
 const { upsertWithDupRetry } = require('../util/upsertWithDupRetry')
+const { MAX_SAVED_RECIPES, MAX_MADE_RECIPES, belowCap, listFullBody, recipeIdError } = require('../util/listLimits')
 const { moderateText } = require('../util/textModeration')
 const { moderateImage } = require('../util/imageModeration')
-const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe } = require('../util/automod')
+const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe, TAKEDOWN_STATUSES } = require('../util/automod')
 const { EDITABLE_RECIPE_FIELDS, CREATABLE_RECIPE_FIELDS, pickFields, publicRecipeProjection, publicRecipeCardProjection } = require('../util/recipeFields')
 const { calculateServingPrice } = require('../util/calculateServingPrice')
-const { deleteRecipeImage } = require('../util/firebaseStorage')
+const { deleteRecipeImage, recipeImageUrlError } = require('../util/firebaseStorage')
 const { teardownRecipeDocs } = require('../util/teardownRecipe')
 const { facetsCache } = require('../util/facetsCache')
 
@@ -227,6 +229,12 @@ router.get('/searchAutoCompleteRecipes', asyncHandler(async (req, res) => {
   const db = getDB()
   const title = typeof req.query.title === 'string' ? req.query.title.trim() : ''
   if (!title) return res.json([])
+  // No title is longer than TITLE_MAX_LENGTH, so a longer query can't match one.
+  // Refuse it before the three tiers below, the last of which runs Levenshtein
+  // over up to FUZZY_CANDIDATE_CAP titles at a cost that grows with its length.
+  if (title.length > TITLE_MAX_LENGTH) {
+    return res.status(400).json({ error: `Search text cannot exceed ${TITLE_MAX_LENGTH} characters` })
+  }
 
   // Accumulate up to AUTOCOMPLETE_LIMIT unique results across the tiers below,
   // preserving insertion order (tier 1 first) and skipping any _id already added.
@@ -315,7 +323,9 @@ router.get('/searchAutoCompleteRecipes', asyncHandler(async (req, res) => {
 // GET /getTrendingRecipes
 router.get('/getTrendingRecipes', asyncHandler(async (req, res) => {
   const db = getDB()
-  const limit = Math.min(parseInt(req.query.limit) || 4, 20)
+  // Clamp both ends: Mongo reads a negative limit as "one batch of |n|", so
+  // ?limit=-1000 used to return up to 1000 recipes.
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 4, 1), 20)
   // Admin-curated `featured` picks are pinned to the front of the row, then
   // the usual most-viewed ordering fills the rest.
   const recipes = await db
@@ -443,18 +453,47 @@ router.get('/recipes/random', optionalAuth, asyncHandler(async (req, res) => {
   res.json(random)
 }))
 
-// The author's profile photo lives on their Firebase Auth record, not the
+// The author's profile photo lives on their userProfiles doc, not the
 // recipe, so a changed photo shows up on every recipe without rewriting them.
 // Keyed on the recipe's stored uid, never a client value. The lookup is bounded
 // and respects a private profile (see util/authorIdentity); a slow or failed
 // lookup gives null, the client falls back to DefaultAvatar, and it never fails
 // the request.
-async function withAuthorPhoto(db, recipe, req) {
-  const identities = await resolveAuthorIdentities(db, [recipe.userId], {
-    viewerUid: req.uid ?? null,
-    isAdmin: Boolean(req.isAdmin),
-  })
-  return { ...recipe, authorPhotoURL: identities.get(recipe.userId)?.photoURL ?? null }
+//
+// The byline handle works the same way (D7 of the 2026-11-06 review fix plan):
+// authorUsername is saved at creation and goes stale on a rename, so the
+// author's current handle replaces it here. A handle is already public on every
+// recipe, so a private profile doesn't hide it. A missing record (legacy data;
+// deleting an account deletes its recipes too), a failed lookup, or a slow one
+// keeps the saved handle.
+async function withAuthorIdentity(db, recipe, req) {
+  const [identities, currentHandle] = await Promise.all([
+    resolveAuthorIdentities(db, [recipe.userId], {
+      viewerUid: req.uid ?? null,
+      isAdmin: Boolean(req.isAdmin),
+    }),
+    currentAuthorHandle(db, recipe.userId),
+  ])
+  return {
+    ...recipe,
+    authorUsername: currentHandle ?? recipe.authorUsername,
+    authorPhotoURL: identities.get(recipe.userId)?.photoURL ?? null,
+  }
+}
+
+async function currentAuthorHandle(db, uid) {
+  if (!uid) return null
+  try {
+    const doc = await withTimeout(
+      db.collection('usernames').findOne({ _id: uid }, { projection: { username: 1 } }),
+      IDENTITY_LOOKUP_TIMEOUT_MS,
+      'author handle lookup'
+    )
+    return doc?.username ?? null
+  } catch (err) {
+    console.warn('currentAuthorHandle: lookup failed, keeping the saved handle:', err?.message || err)
+    return null
+  }
 }
 
 // GET /getRecipe — fetch single recipe and increment view count.
@@ -480,7 +519,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
       )
       recipe.automodClassifier = report?.classifier || null
     }
-    return res.json(await withAuthorPhoto(db, recipe, req))
+    return res.json(await withAuthorIdentity(db, recipe, req))
   }
 
   // Public: a soft-hidden/unpublished recipe is "not found" — and the
@@ -508,7 +547,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
           // notice) + their own userId, but not the admin moderation stamps.
           { projection: publicRecipeProjection }
         )
-      if (own) return res.json(await withAuthorPhoto(db, own, req))
+      if (own) return res.json(await withAuthorIdentity(db, own, req))
     }
     return res.status(404).json({ error: 'Not found' })
   }
@@ -519,7 +558,7 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
     { $inc: { totalRecipeViews: 1 } }
   )
 
-  res.json(await withAuthorPhoto(db, recipe, req))
+  res.json(await withAuthorIdentity(db, recipe, req))
 }))
 
 // Daily spend ceiling on recipe CREATES (audit H1): every create runs a paid
@@ -528,22 +567,40 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
 // a Sybil swarm's cumulative Vision/OpenAI spend. 50 creates/account/day is far
 // above any human authoring cadence. Overridable via PAID_QUOTA_RECIPE_USER_DAILY
 // / PAID_QUOTA_RECIPE_GLOBAL_DAILY. (editRecipe re-scans the image only when it
-// actually changes, so it isn't unconditionally metered here.)
-const recipeCreateQuota = makePaidQuotaLimiter({
+// actually changes, so it charges the separate 'vision' quota in the handler.)
+// Charged after validation and the username check, so a request that fails
+// those is never counted (review fix 1e). Fails closed on a counter error, since
+// every create runs Vision and OpenAI (D3).
+const RECIPE_CREATE_QUOTA = {
   surface: 'recipe',
   perUserDaily: 50,
   globalDaily: 2000,
+  failClosed: true,
   message: 'Daily recipe-creation limit reached — please try again tomorrow.',
-})
+}
+
+// A recipe may have no image, but a stored image must be the caller's own
+// upload (util/firebaseStorage.recipeImageUrlError). Checked before any paid
+// scan or quota charge. Returns an error string for a 400, or null.
+function recipeImageError(body, uid) {
+  if (body.recipeImage == null || body.recipeImage === '') return null
+  return recipeImageUrlError(body.recipeImage, uid)
+}
 
 // POST /addRecipe
-router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, recipeCreateQuota, asyncHandler(async (req, res) => {
+router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
   const body = req.body
   const uid = req.uid
   const requiredError = validateRequiredRecipeFields(body)
   if (requiredError) {
     return res.status(400).json({ error: requiredError })
+  }
+  // Nested rows, tags, and nutritionData; runs before the servingPrice
+  // recompute walks the ingredient rows.
+  const shapeError = validateRecipeShape(body)
+  if (shapeError) {
+    return res.status(400).json({ error: shapeError })
   }
   // Trim the title before bounds + persistence so surrounding whitespace is never
   // stored (matches the client's submit-time trim) and the length cap sees the
@@ -561,6 +618,10 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, recipe
   if (boundsError) {
     return res.status(400).json({ error: boundsError })
   }
+  const imageError = recipeImageError(body, uid)
+  if (imageError) {
+    return res.status(400).json({ error: imageError })
+  }
 
   // Derive the author handle server-side from the caller's uid (audit M3): the
   // client no longer supplies authorUsername (removed from CREATABLE_RECIPE_FIELDS),
@@ -571,6 +632,7 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, recipe
   if (!authorDoc) {
     return res.status(400).json({ error: 'You must set a username before publishing a recipe' })
   }
+  if (!(await chargePaidQuota(req, res, RECIPE_CREATE_QUOTA))) return
 
   // Automated moderation on BOTH axes — text and the recipe image — collapsed to
   // the most severe verdict. High-confidence → block the write (4xx). Medium →
@@ -627,9 +689,11 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, recipe
   // the TTL. (Held/pending recipes count too — the facets distinct is unfiltered
   // by status.)
   facetsCache.invalidate()
+  // List references are stored as the string id, like savedRecipes and
+  // madeRecipes (CR-23).
   await db.collection('userRecipeData').updateOne(
     { _id: uid },
-    { $push: { userRecipes: { recipeId: newId } } },
+    { $push: { userRecipes: { recipeId: String(newId) } } },
     { upsert: true }
   )
   let pendingReview = false
@@ -663,6 +727,12 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   if (requiredError) {
     return res.status(400).json({ error: requiredError })
   }
+  // Nested rows, tags, and nutritionData; runs before the servingPrice
+  // recompute walks the ingredient rows.
+  const shapeError = validateRecipeShape(body)
+  if (shapeError) {
+    return res.status(400).json({ error: shapeError })
+  }
   // Trim the title before bounds + persistence (see addRecipe) so an edit can't
   // reintroduce surrounding whitespace the create path already strips.
   normalizeRecipeInput(body)
@@ -677,6 +747,14 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   if (boundsError) {
     return res.status(400).json({ error: boundsError })
   }
+  // An unchanged image is accepted as stored, so a recipe with a legacy flat or
+  // pre-validation URL can still be edited. A new one must be the caller's own.
+  if (body.recipeImage !== recipe.recipeImage) {
+    const imageError = recipeImageError(body, uid)
+    if (imageError) {
+      return res.status(400).json({ error: imageError })
+    }
+  }
 
   // Re-moderate the edited text + (only if it changed) the new image — same tiers
   // as create. High → reject the edit; the previously-saved version stays as-is.
@@ -685,6 +763,9 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // adding new flags). The image is re-scanned only when the URL actually changed,
   // so a plain text edit doesn't pay for (or re-hold on) an already-cleared image.
   const newImage = body.recipeImage && body.recipeImage !== recipe.recipeImage ? body.recipeImage : null
+  // A changed image costs a Vision scan, so charge the daily Vision quota now
+  // that the body has passed validation. Text-only edits aren't charged.
+  if (newImage && !(await chargePaidQuota(req, res, VISION_QUOTA))) return
   // Run the two scans concurrently (see addRecipe) — independent calls that both
   // resolve internally, so Promise.all is safe.
   const [textVerdict, imageVerdict] = await Promise.all([
@@ -712,8 +793,10 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // Medium → re-hold as 'pending_review', BUT never downgrade an admin takedown:
   // if the recipe is already 'hidden'/'unpublished', an owner edit must not lift
   // it back to the weaker, owner-visible pending state (only an admin clears a
-  // takedown). Re-holding an already-pending/active recipe is fine.
-  const TAKEDOWN_STATUSES = ['hidden', 'unpublished']
+  // takedown). Re-holding an already-pending/active recipe is fine. This check
+  // covers a recipe already down when the edit began. holdRecipeForReview
+  // re-checks at write time, for a takedown that lands during the moderation
+  // calls above.
   const shouldHold = verdict.severity === 'medium' && !TAKEDOWN_STATUSES.includes(recipe.status)
 
   const updated = await db.collection('recipes').findOneAndUpdate(
@@ -733,7 +816,9 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     const held = await holdRecipeForReview(db, { recipeId, title: body.title, verdict })
     if (held) updated.status = 'pending_review'
   }
-  res.json(updated)
+  // The client puts this response straight into its recipe cache, so it carries
+  // the same author handle and photo GET /getRecipe does (D7).
+  res.json(await withAuthorIdentity(db, updated, req))
 }))
 
 // DELETE /deleteRecipe
@@ -916,8 +1001,9 @@ router.patch('/admin/recipes/:id/feature', verifyToken, requireAdmin, asyncHandl
 router.post('/recipes/:id/save', verifyToken, requireActive, asyncHandler(async (req, res) => {
   const db = getDB()
   const recipeId = req.params.id
-  if (!recipeId) {
-    return res.status(400).json({ error: 'recipeId is required' })
+  const idError = recipeIdError(recipeId)
+  if (idError) {
+    return res.status(400).json({ error: idError })
   }
   const uid = req.uid
   // Add the recipe to savedRecipes in ONE atomic conditional write, and bump
@@ -932,13 +1018,25 @@ router.post('/recipes/:id/save', verifyToken, requireActive, asyncHandler(async 
   // member ⇒ modifiedCount 1). upsertWithDupRetry covers the first-ever save
   // racing a concurrent insert of this user's doc (unique _id ⇒ E11000 ⇒ retry
   // as a plain update against the doc that now exists).
+  // The filter also requires the list to be under its cap (D5), checked under
+  // the same lock, so a full list refuses the push the same way.
   const addResult = await upsertWithDupRetry(
     db.collection('userRecipeData'),
-    { _id: uid, 'savedRecipes.recipeId': { $ne: recipeId } },
+    {
+      _id: uid,
+      'savedRecipes.recipeId': { $ne: recipeId },
+      ...belowCap('savedRecipes', MAX_SAVED_RECIPES),
+    },
     { $push: { savedRecipes: { recipeId, dateSaved: Date.now().toString() } } }
   )
   const newlySaved = addResult.upsertedCount > 0 || addResult.modifiedCount > 0
   if (!newlySaved) {
+    const alreadySaved = await db
+      .collection('userRecipeData')
+      .findOne({ _id: uid, 'savedRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+    if (!alreadySaved) {
+      return res.status(409).json(listFullBody('saved recipes', MAX_SAVED_RECIPES))
+    }
     return res.status(409).json({ error: 'Recipe already saved' })
   }
   await db.collection('recipes').updateOne(
@@ -1008,8 +1106,9 @@ router.delete('/recipes/:id/save', verifyToken, requireActive, asyncHandler(asyn
 router.post('/madeRecipe', verifyToken, requireActive, asyncHandler(async (req, res) => {
   const db = getDB()
   const { recipeId } = req.query
-  if (!recipeId) {
-    return res.status(400).json({ error: 'recipeId is required' })
+  const idError = recipeIdError(recipeId)
+  if (idError) {
+    return res.status(400).json({ error: idError })
   }
   const uid = req.uid
   // Record the made-recipe first and only bump the global counter when this is
@@ -1019,11 +1118,25 @@ router.post('/madeRecipe', verifyToken, requireActive, asyncHandler(async (req, 
   // the dedup the save route gets from its alreadySaved guard, off the atomic
   // write result (a fresh user doc shows as an upsert; a new set member as a
   // modifiedCount of 1) so there's no read-then-write race.
-  const addResult = await db.collection('userRecipeData').updateOne(
-    { _id: uid },
-    { $addToSet: { madeRecipes: { recipeId } } },
-    { upsert: true }
+  //
+  // The filter also requires the list to be under its cap (D5). A full list
+  // makes the upsert try to insert a second doc with this _id; the retry turns
+  // that into a plain update that matches nothing.
+  const addResult = await upsertWithDupRetry(
+    db.collection('userRecipeData'),
+    { _id: uid, ...belowCap('madeRecipes', MAX_MADE_RECIPES) },
+    { $addToSet: { madeRecipes: { recipeId } } }
   )
+  if (addResult.matchedCount === 0 && addResult.upsertedCount === 0) {
+    // Full. Marking a recipe that's already in the list is still a success.
+    const alreadyMade = await db
+      .collection('userRecipeData')
+      .findOne({ _id: uid, 'madeRecipes.recipeId': recipeId }, { projection: { _id: 1 } })
+    if (!alreadyMade) {
+      return res.status(409).json(listFullBody('recipes marked as made', MAX_MADE_RECIPES))
+    }
+    return res.json({ made: true })
+  }
   const newlyMade = addResult.upsertedCount > 0 || addResult.modifiedCount > 0
   if (newlyMade) {
     await db.collection('recipes').updateOne(

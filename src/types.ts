@@ -232,10 +232,11 @@ export type IngredientsType =
   | {
       error?: {
         message: string
-        // Set only for a rate-limited lookup (server 429, code RATE_LIMITED):
+        // Set for a rate-limited lookup (server 429, code RATE_LIMITED):
         // 'code' lets the UI branch on it instead of string-matching the
         // message, 'retryAt' (epoch ms, from the server's Retry-After header)
-        // is when a retry is likely to succeed.
+        // is when a retry is likely to succeed. A lookup past the day's limit
+        // (429, code DAILY_QUOTA_EXCEEDED) sets 'code' alone.
         code?: string
         retryAt?: number
       }
@@ -264,7 +265,9 @@ export interface NutritionDataType {
   cautions: string[]
   totalNutrients: Record<string, NutrientInfo>
   totalDaily: Record<string, NutrientInfo>
-  ingredients: unknown[] // TODO: Edamam parsed-ingredient shape — not accessed directly in this codebase
+  // Edamam's per-ingredient breakdown. Nothing reads it, so the server stops
+  // storing it (util/recipeSchema); only older documents still have it.
+  ingredients?: unknown[]
   totalNutrientsKCal: Record<string, NutrientInfo>
 }
 
@@ -410,6 +413,9 @@ export interface ReportType {
 // Report enriched with a snapshot of the reported content, as returned by the
 // admin GET /reports queue.
 export interface AdminReportType extends ReportType {
+  // The reported account's uid, captured when the report was filed. Only the
+  // admin queue sees it. Missing on legacy reports.
+  reportedUid?: string | null
   target: {
     recipe: {
       _id: string
@@ -679,7 +685,7 @@ export type Gamification = {
 }
 
 // Public, read-only profile returned by GET /getPublicProfile. Identity comes
-// from Firebase Auth (displayName/photoURL); `achievements` are earned-only.
+// from userProfiles, moderated (displayName/photoURL); `achievements` are earned-only.
 export type PublicProfile = {
   username: string
   displayName: string

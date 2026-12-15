@@ -13,21 +13,25 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
   isActive ? 'dnav__link is-active' : 'dnav__link'
 
 /** Logged-out actions: ghost Log in + accent Sign up CTAs. */
-const DesktopCTAs: FC = () => (
-  <>
-    <NavLink
-      to='/login'
-      className={({ isActive }) =>
-        isActive ? 'dnav__cta dnav__cta--login is-active' : 'dnav__cta dnav__cta--login'
-      }
-    >
-      Log in
-    </NavLink>
-    <NavLink to='/signup' className='dnav__cta dnav__cta--signup'>
-      Sign up
-    </NavLink>
-  </>
-)
+const DesktopCTAs: FC = () => {
+  const location = useLocation()
+  return (
+    <>
+      <NavLink
+        to='/login'
+        state={{ from: location }}
+        className={({ isActive }) =>
+          isActive ? 'dnav__cta dnav__cta--login is-active' : 'dnav__cta dnav__cta--login'
+        }
+      >
+        Log in
+      </NavLink>
+      <NavLink to='/signup' state={{ from: location }} className='dnav__cta dnav__cta--signup'>
+        Sign up
+      </NavLink>
+    </>
+  )
+}
 
 /**
  * The desktop nav bar (>725px): prominent persistent search · Recipes · Create ·

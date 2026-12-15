@@ -37,12 +37,6 @@
     border-radius: s.$radius-3xl;
     box-shadow: s.$elevation-3;
     padding: 1.15rem 1.25rem;
-    transition: transform s.$hover-timing, box-shadow s.$hover-timing;
-
-    &:hover {
-      transform: translateY(s.$hover-lift-card);
-      box-shadow: s.$elevation-4;
-    }
 
     .head {
       display: flex;

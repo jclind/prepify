@@ -188,9 +188,13 @@ async function ensureIndexes() {
   // `reviewText` predicates stay FETCH residuals). Both are needed because a single
   // recipeId-prefixed index can only order by one trailing key. (In startup, not the
   // migration script — same hot-path rationale as the browse-popular index above.)
+  // Both sorts end in an `_id: -1` tiebreaker (CR-37), so `_id` is the last index
+  // key too; without it the index can't supply the full sort and the query falls
+  // back to an in-memory SORT. The older two-key versions of these indexes are
+  // now unused prefixes on databases that already have them.
   try {
-    await db.collection('ratings').createIndex({ recipeId: 1, reviewCreatedAt: -1 })
-    await db.collection('ratings').createIndex({ recipeId: 1, rating: -1 })
+    await db.collection('ratings').createIndex({ recipeId: 1, reviewCreatedAt: -1, _id: -1 })
+    await db.collection('ratings').createIndex({ recipeId: 1, rating: -1, _id: -1 })
   } catch (err) {
     console.error('Failed to create getReviews indexes on ratings:', err.message)
   }
@@ -201,11 +205,13 @@ async function ensureIndexes() {
   // recipeId), and the one-open-report-per-target rate-limit lookup on POST.
   try {
     const reports = db.collection('reports')
-    await reports.createIndex({ status: 1, createdAt: -1 })
+    // The queue sorts newest first with an `_id` tiebreaker, so `_id` ends the
+    // key too and the index still supplies the whole order.
+    await reports.createIndex({ status: 1, createdAt: -1, _id: -1 })
     await reports.createIndex({ reportedUsername: 1 })
     await reports.createIndex({ recipeId: 1 })
     // Backs the admin analytics reportsOverTime series (createdAt range bucketing).
-    await reports.createIndex({ createdAt: -1 })
+    await reports.createIndex({ createdAt: -1, _id: -1 })
   } catch (err) {
     console.error('Failed to create indexes on reports:', err.message)
   }

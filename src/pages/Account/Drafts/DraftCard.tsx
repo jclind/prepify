@@ -3,6 +3,7 @@ import React, { FC, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
+import { isStep } from 'src/util/numberSteps'
 import { RecipeDraftType } from 'types'
 
 const formatUpdated = (updatedAt: string) => {
@@ -56,8 +57,10 @@ const DraftCard: FC<DraftCardProps> = ({ draft, loading = false, onDelete }) => 
 
   const updated = formatUpdated(draft.updatedAt)
   const isUntitled = !draft.title?.trim()
-  const ingredientCount = draft.ingredients?.length ?? 0
-  const instructionCount = draft.instructions?.length ?? 0
+  // Section labels share these lists, and don't count.
+  const ingredientCount =
+    draft.ingredients?.filter(ingr => 'parsedIngredient' in ingr).length ?? 0
+  const instructionCount = draft.instructions?.filter(isStep).length ?? 0
   const summary = `${ingredientCount} ${
     ingredientCount === 1 ? 'ingredient' : 'ingredients'
   } · ${instructionCount} ${instructionCount === 1 ? 'step' : 'steps'}`

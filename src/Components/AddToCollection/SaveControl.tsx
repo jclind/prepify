@@ -55,7 +55,7 @@ const SaveControl: FC<Props> = ({
 }) => {
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
-  const { isSaved, toggle } = useSaveRecipe(recipeId)
+  const { isSaved, isLoading, toggle } = useSaveRecipe(recipeId)
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -110,9 +110,10 @@ const SaveControl: FC<Props> = ({
     onMutated?.()
   }
 
-  const handleClick = (e: React.MouseEvent) => {
+  const handleClick = async (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    if (isLoading) return
     // Logged out: toggle() surfaces the "please login" toast and no-ops.
     if (!uid) {
       toggle()
@@ -122,8 +123,14 @@ const SaveControl: FC<Props> = ({
       setOpen(o => !o)
       return
     }
-    // First save: instant + optimistic, with a nudge toward collections.
-    toggle()
+    // First save: the bookmark fills at once (optimistic), but the "Saved" nudge
+    // waits for the write. A failed save rolls the bookmark back, so announcing
+    // it up front told the user the opposite of what happened.
+    const ok = await toggle()
+    if (!ok) {
+      toast.error('Could not save the recipe. Please try again.')
+      return
+    }
     toast(
       t => (
         <span className='save-toast'>
@@ -158,20 +165,24 @@ const SaveControl: FC<Props> = ({
     if (wasSaved) setOpen(false)
   }
 
-  const Icon = isSaved ? BookmarkFilledIcon : BookmarkIcon
+  const Icon = !isLoading && isSaved ? BookmarkFilledIcon : BookmarkIcon
 
   return (
     <div className={`save-control ${className ?? ''}`.trim()}>
       <button
         ref={triggerRef}
         type='button'
-        className={`save-control__trigger ${isSaved ? 'is-saved' : ''} ${
+        className={`save-control__trigger ${isLoading ? 'is-loading' : isSaved ? 'is-saved' : ''} ${
           triggerClassName ?? ''
         }`.trim()}
+        aria-busy={isLoading || undefined}
+        aria-disabled={isLoading || undefined}
         aria-haspopup={uid ? 'dialog' : undefined}
         aria-expanded={uid ? open : undefined}
         aria-label={
-          variant === 'icon'
+          isLoading
+            ? `Checking saved state for ${title}`
+            : variant === 'icon'
             ? isSaved
               ? `${title} saved — edit collections`
               : `Save ${title}`
@@ -180,7 +191,22 @@ const SaveControl: FC<Props> = ({
         onClick={handleClick}
       >
         <Icon className='icon' />
-        {variant === 'button' && <span>{isSaved ? 'Saved' : 'Save'}</span>}
+        {variant === 'button' && (
+          <span className='save-control__label'>
+            <span
+              style={{ visibility: !isLoading && !isSaved ? 'visible' : 'hidden' }}
+              aria-hidden={isLoading || isSaved}
+            >
+              Save
+            </span>
+            <span
+              style={{ visibility: !isLoading && isSaved ? 'visible' : 'hidden' }}
+              aria-hidden={isLoading || !isSaved}
+            >
+              Saved
+            </span>
+          </span>
+        )}
         {variant === 'button' && uid && (
           <ChevronDownIcon className='save-control__caret' />
         )}

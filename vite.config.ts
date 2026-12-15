@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
+import { stylesheetAfterShell } from './vite/stylesheetAfterShell'
 
 // The app version, injected at build time (VITE_APP_VERSION) so components can
 // render it without importing package.json from inside src/ (which reaches out
@@ -17,6 +18,7 @@ export default defineConfig(async () => ({
   },
   plugins: [
     react(),
+    stylesheetAfterShell(),
     // Opt-in bundle analysis: `ANALYZE=1 npm run build` writes reports/stats.html
     // (treemap of what each chunk is made of). Kept out of build/ so an analyze
     // run can never leak the module map into the deployed site. Dynamic import

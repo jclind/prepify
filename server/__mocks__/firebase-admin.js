@@ -43,9 +43,22 @@ function notFound() {
 // the account-page suites (which override __getUser / __verifyIdToken directly)
 // and the admin suites (which use the __setClaims / __setUsers setters) both work
 // against this one mock.
-const verifyIdToken = jest
-  .fn()
-  .mockImplementation(async () => ({ uid: 'test-uid', ...extraClaims }))
+// auth_time defaults to "just signed in" so routes that need a recent sign-in
+// pass; a test sets an older one with __setClaims({ auth_time }). With
+// checkRevoked, a uid passed to revokeRefreshTokens fails the way Firebase does.
+let revokedUids = new Set()
+const verifyIdToken = jest.fn().mockImplementation(async (token, checkRevoked) => {
+  const decoded = { uid: 'test-uid', auth_time: Math.floor(Date.now() / 1000), ...extraClaims }
+  if (checkRevoked && revokedUids.has(decoded.uid)) {
+    const err = new Error('The Firebase ID token has been revoked.')
+    err.code = 'auth/id-token-revoked'
+    throw err
+  }
+  return decoded
+})
+const revokeRefreshTokens = jest.fn().mockImplementation(async uid => {
+  revokedUids.add(uid)
+})
 const getUser = jest.fn().mockImplementation(async uid => {
   const u = users.find(x => x.uid === uid)
   if (!u) throw notFound()
@@ -56,31 +69,42 @@ const getUserByEmail = jest.fn().mockImplementation(async email => {
   if (!u) throw notFound()
   return toFbUser(u)
 })
-// Batched lookup used by GET /getReviews to resolve reviewer avatar/displayName.
-// Mirrors the Admin SDK shape: takes [{ uid }], returns { users, notFound }.
-const getUsers = jest.fn().mockImplementation(async identifiers => {
-  const found = []
-  const notFoundList = []
-  for (const id of identifiers) {
-    const u = users.find(x => x.uid === id.uid)
-    if (u) found.push(toFbUser(u))
-    else notFoundList.push(id)
-  }
-  return { users: found, notFound: notFoundList }
-})
 // Used by POST /deleteAccount. Resolves by default; tests assert the uid it was
 // called with via admin.__deleteUser.
 const deleteUser = jest.fn().mockResolvedValue(undefined)
 // Used by POST /updatePhoto to set the moderated photoURL. Resolves by default;
 // tests assert the (uid, props) it was called with via admin.__updateUser.
 const updateUser = jest.fn().mockResolvedValue(undefined)
-const authInstance = { verifyIdToken, getUser, getUsers, getUserByEmail, deleteUser, updateUser }
+// Paged user list, for the identity backfill script: one page holding every
+// registered user.
+const listUsers = jest.fn().mockImplementation(async () => ({ users: users.map(toFbUser) }))
+const authInstance = {
+  verifyIdToken,
+  getUser,
+  getUserByEmail,
+  deleteUser,
+  updateUser,
+  listUsers,
+  revokeRefreshTokens,
+}
 
-// Storage chain used by util/firebaseStorage. deleteFile is exported so tests
-// can assert (or override) image-deletion behavior.
+// Storage chain used by util/firebaseStorage. Each call is recorded with the
+// object path it was made on, so tests can assert (or override) what was
+// deleted, copied, or tagged.
+const copyFile = jest.fn().mockResolvedValue([{}])
+const saveFile = jest.fn().mockResolvedValue(undefined)
+const setFileMetadata = jest.fn().mockResolvedValue([{}])
+const deleteFiles = jest.fn().mockResolvedValue(undefined)
 const storageInstance = {
   bucket: jest.fn(() => ({
-    file: jest.fn(() => ({ delete: deleteFile })),
+    file: jest.fn(path => ({
+      name: path,
+      delete: () => deleteFile(path),
+      copy: dest => copyFile(path, dest.name),
+      save: (data, options) => saveFile(path, data, options),
+      setMetadata: metadata => setFileMetadata(path, metadata),
+    })),
+    deleteFiles,
   })),
 }
 
@@ -88,11 +112,18 @@ const admin = {
   __authInstance: authInstance,
   __storageInstance: storageInstance,
   __deleteFile: deleteFile,
+  __copyFile: copyFile,
+  __saveFile: saveFile,
+  __setFileMetadata: setFileMetadata,
+  __deleteFiles: deleteFiles,
   __verifyIdToken: verifyIdToken,
   __getUser: getUser,
-  __getUsers: getUsers,
   __deleteUser: deleteUser,
   __updateUser: updateUser,
+  __revokeRefreshTokens: revokeRefreshTokens,
+  __resetRevoked: () => {
+    revokedUids = new Set()
+  },
   __setClaims: claims => {
     extraClaims = claims
   },

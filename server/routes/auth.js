@@ -4,22 +4,32 @@ const Sentry = require('@sentry/node')
 const { asyncHandler } = require('../util/asyncHandler')
 const router = express.Router()
 const { getDB, getClient } = require('../db')
-const { verifyToken, requireActive } = require('../middleware/auth')
+const { verifyToken, requireActive, requireRecentSignIn } = require('../middleware/auth')
 const { profileWriteLimiter } = require('../middleware/writeLimiter')
 const { recordAudit } = require('../util/auditLog')
-const { deleteRecipeImage, deleteProfilePhoto } = require('../util/firebaseStorage')
+const {
+  deleteRecipeImage,
+  deleteProfilePhoto,
+  deleteApprovedPhoto,
+  deleteApprovedPhotos,
+  profilePhotoUrlError,
+} = require('../util/firebaseStorage')
+// A namespace import too, so tests can wait on approveSignupPhoto.
+const approvedIdentity = require('../util/approvedIdentity')
+const { DISPLAY_NAME_MAX_LENGTH, setPublicField, screenPhoto } = approvedIdentity
 // Imported as a namespace (not a destructured binding) so tests can spy on the
 // recompute — deleteAccount's post-commit reconciliation must survive a failing
 // recompute without going silent.
 const recipeRating = require('../util/recipeRating')
 const { recipeIdInQuery } = require('../util/recipeIdQuery')
-const { RECIPE_VISIBLE } = require('../util/moderation')
+const { teardownRecipeDocs } = require('../util/teardownRecipe')
+const { RECIPE_VISIBLE, reviewInternalStampsExclusion } = require('../util/moderation')
 const {
   publicRecipeProjection,
   recipeInternalStampsExclusion,
 } = require('../util/recipeFields')
 const { moderateText } = require('../util/textModeration')
-const { moderateImage } = require('../util/imageModeration')
+const { chargePaidQuota, VISION_QUOTA } = require('../util/paidQuota')
 const { respondBlocked } = require('../util/automod')
 
 const USERNAME_MIN_LENGTH = 3
@@ -28,7 +38,6 @@ const USERNAME_MAX_LENGTH = 30
 // URL-clean character set: letters, digits, and a small set of separators
 // (. _ -). Everything else (spaces, @, /, emoji, punctuation) is rejected.
 const USERNAME_ALLOWED = /^[a-zA-Z0-9._-]+$/
-const DISPLAY_NAME_MAX_LENGTH = 50
 
 const BIO_MAX_LENGTH = 300
 const LOCATION_MAX_LENGTH = 80
@@ -190,8 +199,9 @@ router.post('/setUsername', verifyToken, requireActive, profileWriteLimiter, asy
   // with a same-handle stranger and survives future handle reuse. NOTE: a
   // legacy rating row missing userId (pre-D1 residue) is intentionally NOT
   // updated by this — userId is now the source of truth for "this user's rows".
-  // Review reports separately denormalize the username via their own
-  // reportedUsername field and still need that propagated too. New name is
+  // Reports separately denormalize the username via their own reportedUsername
+  // field and still need that propagated too, matched on the reported uid: a
+  // report filed against a previous holder of this handle keeps its label. New name is
   // guaranteed free (checked above), so there's no collision with another
   // user's rows.
   if (prevUsername && prevUsername !== username) {
@@ -201,12 +211,18 @@ router.post('/setUsername', verifyToken, requireActive, profileWriteLimiter, asy
     await db
       .collection('reports')
       .updateMany(
-        { reportedUsername: prevUsername },
+        { reportedUid: uid },
         { $set: { reportedUsername: username } }
       )
   }
 
   res.json({ success: true })
+
+  // The create-username page kept the photo the account came with (a Google
+  // photo): check it after the response. Not only on the first username, so a
+  // retry after a failed save still works; it publishes nothing once the user
+  // has a photo or removed one. The name is never published from here.
+  if (req.query.keepPhoto === '1') void approvedIdentity.approveSignupPhoto(db, uid)
 }))
 
 // GET /getProfile
@@ -258,64 +274,92 @@ router.post('/updateProfile', verifyToken, requireActive, profileWriteLimiter, a
 }))
 
 // POST /updatePhoto
-// Sets (or clears) the authenticated user's Firebase Auth photoURL, AFTER
-// screening the image. Profile photos are uploaded client-side straight to
-// Storage and the photoURL is otherwise written client-side directly to Firebase
-// Auth — there is no server upload path to intercept — so this server-owned
+// Sets (or clears) the authenticated user's photo, AFTER screening it. Profile
+// photos are uploaded client-side straight to Storage, so this server-owned
 // endpoint is the moderation hook: the client uploads the file, then POSTs the
-// resulting download URL here and the SERVER applies it only if it passes.
+// resulting download URL here. The server copies the upload somewhere its owner
+// can't change it, screens the copy, and only if that passes publishes the copy
+// (userProfiles.publicPhotoURL, what other people see) and sets it as the
+// Firebase Auth photoURL (what the user's own client shows them).
 //
 // Like a review/bio (and unlike a recipe), a photo has no owner-only "pending"
 // state to fall back to, so BOTH high and medium confidence block (422); the
 // image fails CLOSED, so a scan outage also rejects rather than applying an
-// unscanned photo. Clearing the photo (empty URL) needs no scan.
+// unscanned photo. Clearing the photo (empty URL) needs no scan. A scan is
+// charged against the shared daily Vision quota (util/paidQuota) before it runs.
 router.post('/updatePhoto', verifyToken, requireActive, profileWriteLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
   const { photoURL } = req.body || {}
   if (photoURL != null && typeof photoURL !== 'string') {
     return res.status(400).json({ error: 'photoURL must be a string' })
   }
-  const url = typeof photoURL === 'string' ? photoURL.trim() : ''
+  let url = typeof photoURL === 'string' ? photoURL.trim() : ''
 
   if (url) {
-    const verdict = await moderateImage(url, 'profile.photo')
-    if (!verdict.allowed) {
-      return respondBlocked(res, { db, uid: req.uid, surface: 'profile.photo', verdict })
+    // Only the caller's own profilePhotos/{uid} upload may become the avatar.
+    const urlError = profilePhotoUrlError(url, req.uid)
+    if (urlError) {
+      return res.status(400).json({ error: urlError })
     }
+    if (!(await chargePaidQuota(req, res, VISION_QUOTA))) return
+    let screened
+    try {
+      screened = await screenPhoto(req.uid, url)
+    } catch (err) {
+      if (err.code === 404) return res.status(400).json({ error: 'Photo upload not found' })
+      throw err
+    }
+    if (!screened.url) {
+      return respondBlocked(res, { db, uid: req.uid, surface: 'profile.photo', verdict: screened.verdict })
+    }
+    url = screened.url
   }
 
+  // Publish before touching Auth: if the second write fails, the user's client
+  // still shows the old photo, so they can save the new one again.
+  let previous
+  try {
+    previous = await setPublicField(db, req.uid, 'publicPhotoURL', url || null)
+  } catch (err) {
+    await deleteApprovedPhoto(url, req.uid)
+    throw err
+  }
   // Admin SDK clears the avatar with null (an empty string is rejected).
   await getAuth().updateUser(req.uid, { photoURL: url || null })
+  await deleteApprovedPhoto(previous, req.uid)
   res.json({ success: true, photoURL: url })
 }))
 
 // POST /updateDisplayName
-// Sets the authenticated user's Firebase Auth displayName, AFTER moderation.
-// A displayName is otherwise written client-side straight to Firebase Auth
-// (updateProfile in AuthContext) — there's no server path to intercept — so,
-// exactly like updatePhoto for photoURL, this server-owned endpoint is the
-// moderation hook: the client POSTs the desired name and the SERVER applies it
-// only if it passes. Like a username (and unlike a recipe) a name has no
+// Sets the authenticated user's display name, AFTER moderation: publishes it
+// (userProfiles.publicName, what other people see) and sets the Firebase Auth
+// displayName (what the user's own client shows them). Like a username (and unlike a recipe) a name has no
 // owner-only "pending" state, so BOTH high and medium confidence block (422).
 // The 'displayName' context also applies the identity-only spam rules (no
-// URLs/domains in a name).
+// URLs/domains in a name). A blank name removes it from both.
 router.post('/updateDisplayName', verifyToken, requireActive, profileWriteLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
   const { displayName } = req.body || {}
-  if (typeof displayName !== 'string' || !displayName.trim()) {
-    return res.status(400).json({ error: 'displayName is required' })
+  if (typeof displayName !== 'string') {
+    return res.status(400).json({ error: 'displayName must be a string' })
   }
   const name = displayName.trim()
   if (name.length > DISPLAY_NAME_MAX_LENGTH) {
     return res.status(400).json({ error: `Display name must be at most ${DISPLAY_NAME_MAX_LENGTH} characters` })
   }
 
-  const verdict = await moderateText(name, 'displayName')
-  if (!verdict.allowed) {
-    return respondBlocked(res, { db, uid: req.uid, surface: 'displayName', verdict })
+  // A blank name removes it: the public profile falls back to the @username.
+  if (name) {
+    const verdict = await moderateText(name, 'displayName')
+    if (!verdict.allowed) {
+      return respondBlocked(res, { db, uid: req.uid, surface: 'displayName', verdict })
+    }
   }
 
-  await getAuth().updateUser(req.uid, { displayName: name })
+  // Publish first, as in /updatePhoto: Settings won't resend a name Auth has.
+  await setPublicField(db, req.uid, 'publicName', name || null)
+  // Admin SDK removes the name with null (an empty string is rejected).
+  await getAuth().updateUser(req.uid, { displayName: name || null })
   res.json({ success: true, displayName: name })
 }))
 
@@ -355,7 +399,8 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
   // Firebase uids. An exclusion projection (drop only those 6 keys) rather than
   // the public card whitelist: this is the author's own content, so keep
   // everything else. (Saved recipes below go through publicRecipeProjection —
-  // those are OTHER users' recipes, read as a non-owner would.)
+  // those are OTHER users' recipes, read as a non-owner would.) The user's
+  // ratings drop the review moderation stamps the same way (CR-17).
   const [profile, userRecipeData, recipes, drafts, ratings] = await Promise.all([
     db.collection('userProfiles').findOne({ _id: uid }),
     db.collection('userRecipeData').findOne({ _id: uid }),
@@ -367,7 +412,10 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
       .collection('recipeDrafts')
       .find({ userId: uid }, { projection: recipeInternalStampsExclusion })
       .toArray(),
-    db.collection('ratings').find({ userId: uid }).toArray(),
+    db
+      .collection('ratings')
+      .find({ userId: uid }, { projection: reviewInternalStampsExclusion })
+      .toArray(),
   ])
 
   // Hydrate the saved-recipe references into the actual recipe bodies so the
@@ -409,9 +457,14 @@ router.get('/exportMyData', verifyToken, asyncHandler(async (req, res) => {
           location: profile.location ?? '',
           isPublic: profile.isPublic ?? true,
           hideLocation: profile.hideLocation ?? false,
+          publicName: profile.publicName ?? null,
+          publicPhotoURL: profile.publicPhotoURL ?? null,
         }
       : null,
     savedRecipes,
+    // Collection definitions, so the collectionIds on saved entries resolve (CR-36).
+    collections: userRecipeData?.collections ?? [],
+    madeRecipes: userRecipeData?.madeRecipes ?? [],
     recipes,
     drafts,
     ratings,
@@ -443,6 +496,25 @@ async function recomputeWithRetry(db, recipeId) {
   throw lastErr
 }
 
+// CR-12: take a deleted user's saves and made marks back off the recipes'
+// numTimesSaved and numTimesMade, floored at 0. List entries hold the id as a
+// string or an ObjectId, so each id is matched in both forms. Recipes in
+// skipIds (the user's own, deleted in the same transaction) are left out.
+async function removeListCounts(db, userData, skipIds, session) {
+  const lists = { numTimesSaved: 'savedRecipes', numTimesMade: 'madeRecipes' }
+  for (const [field, list] of Object.entries(lists)) {
+    const entries = Array.isArray(userData?.[list]) ? userData[list] : []
+    const ids = [...new Set(entries.filter((e) => e && e.recipeId != null).map((e) => String(e.recipeId)))]
+      .filter((id) => !skipIds.has(id))
+    if (ids.length === 0) continue
+    await db.collection('recipes').updateMany(
+      recipeIdInQuery(ids),
+      [{ $set: { [field]: { $max: [{ $subtract: [`$${field}`, 1] }, 0] } } }],
+      { session }
+    )
+  }
+}
+
 // POST /deleteAccount
 // Permanently deletes the authenticated user and all of their data. Removes the
 // Mongo records first (across every collection that keys on the user) and the
@@ -452,7 +524,8 @@ async function recomputeWithRetry(db, recipeId) {
 // Intentionally NOT behind requireActive (unlike updateProfile/updatePrivacy): a
 // suspended or banned user must still be able to delete their account and export
 // their data — those are the two writes a moderated user is always allowed.
-router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
+// requireRecentSignIn refuses a token from a sign-in more than five minutes old.
+router.post('/deleteAccount', verifyToken, requireRecentSignIn, asyncHandler(async (req, res) => {
   const uid = req.uid
   const db = getDB()
 
@@ -460,49 +533,36 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
   // below keys on the stable uid (ratings carry `userId` since D1).
   const usernameDoc = await db.collection('usernames').findOne({ _id: uid })
   const username = usernameDoc?.username || null
+  const profile = await db.collection('userProfiles').findOne({ _id: uid })
 
-  // Read what we need BEFORE the transaction:
-  //  - the user's recipe docs themselves (for the per-recipe teardown + their
-  //    Storage images), and
-  //  - the distinct recipes the user REVIEWED, so we can fix surviving recipes'
-  //    rating aggregates after their reviews are removed (D4).
-  const ownRecipes = await db.collection('recipes').find({ userId: uid }).toArray()
-  const ownRecipeIds = new Set(ownRecipes.map((r) => String(r._id)))
+  // The distinct recipes the user REVIEWED, so we can fix surviving recipes'
+  // rating aggregates after their reviews are removed (D4).
   const reviewedRecipeIds = await db
     .collection('ratings')
     .distinct('recipeId', { userId: uid })
 
-  // Cascade the Mongo-side deletes atomically (D3) — a partial failure here
-  // leaves nothing half-removed. teardownRecipeDocs reuses the exact per-recipe
-  // teardown DELETE /deleteRecipe uses (D6), so the account path can't drift:
-  // other users' reviews of this user's recipes (D2) and their saved/made
-  // references to them are cleaned up too — not just the recipe rows.
-  const ownRecipeIdList = [...ownRecipeIds]
+  // Cascade the Mongo-side deletes atomically (D3), so a partial failure leaves
+  // nothing half-removed. The user's recipes go through teardownRecipeDocs, the
+  // same helper DELETE /deleteRecipe uses (D6), which also removes other users'
+  // reviews of them (D2) and their saved/made references to them.
+  // ownRecipes is read inside the transaction so the teardown covers exactly the
+  // recipes the transaction sees; the post-commit steps reuse it for the images.
+  let ownRecipes = []
   const session = getClient().startSession()
   try {
     await session.withTransaction(async () => {
-      // Per-recipe teardown, batched into O(1) collection passes (not one set of
-      // writes per recipe). A prolific owner could otherwise run hundreds of
-      // full-collection updateMany scans inside a single transaction and blow the
-      // transaction time/oplog limit, rolling back the whole delete. Same effect
-      // as calling teardownRecipeDocs for each recipe, in three writes total.
-      await db.collection('recipes').deleteMany({ userId: uid }, { session })
-      await db
-        .collection('ratings')
-        .deleteMany({ recipeId: { $in: ownRecipeIdList } }, { session })
-      await db.collection('userRecipeData').updateMany(
-        {},
-        {
-          $pull: {
-            savedRecipes: { recipeId: { $in: ownRecipeIdList } },
-            madeRecipes: { recipeId: { $in: ownRecipeIdList } },
-            userRecipes: { recipeId: { $in: ownRecipeIdList } },
-          },
-        },
-        { session }
-      )
+      ownRecipes = await db.collection('recipes').find({ userId: uid }, { session }).toArray()
+      // Read the lists before the teardown pulls the user's own recipes out of
+      // them. A save in flight during the delete can still add one count back;
+      // scripts/reconcileSaveMadeCounts.js cleans that up (accepted race).
+      const userData = await db
+        .collection('userRecipeData')
+        .findOne({ _id: uid }, { projection: { savedRecipes: 1, madeRecipes: 1 }, session })
+      const ownIds = new Set(ownRecipes.map((r) => String(r._id)))
+      await removeListCounts(db, userData, ownIds, session)
+      await teardownRecipeDocs(db, ownRecipes, session)
       // The user's own reviews of OTHER people's recipes (their reviews of their
-      // own recipes were already removed by the ratings delete above).
+      // own recipes were already removed by the teardown above).
       await db.collection('ratings').deleteMany({ userId: uid }, { session })
       await db.collection('usernames').deleteOne({ _id: uid }, { session })
       await db.collection('userProfiles').deleteOne({ _id: uid }, { session })
@@ -515,6 +575,15 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
       await db
         .collection('reports')
         .updateMany({ reporterUid: uid }, { $set: { reporterUid: null } }, { session })
+      // CR-35: bug reports the user filed. Keep the report for the admin queue
+      // but drop the uid and the follow-up email.
+      await db
+        .collection('bugReports')
+        .updateMany(
+          { reporterUid: uid },
+          { $set: { reporterUid: null, reporterEmail: null } },
+          { session }
+        )
     })
   } finally {
     await session.endSession()
@@ -533,6 +602,7 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
   // review, so we retry, then escalate any hold-outs to Sentry AND stamp their
   // ids onto the audit entry below — a durable to-do the S6 reconciliation script
   // can sweep — instead of losing them in a console line.
+  const ownRecipeIds = new Set(ownRecipes.map((r) => String(r._id)))
   const staleRatingRecipeIds = []
   for (const recipeId of reviewedRecipeIds) {
     if (ownRecipeIds.has(recipeId)) continue
@@ -554,6 +624,7 @@ router.post('/deleteAccount', verifyToken, asyncHandler(async (req, res) => {
     await deleteRecipeImage(recipe.recipeImage, uid)
   }
   await deleteProfilePhoto(uid)
+  await deleteApprovedPhotos(uid, profile?.publicPhotoURL)
 
   // Leave a trail in the audit log (best-effort) so an admin can see that the
   // account was self-deleted rather than removed by moderation. actorType 'user'

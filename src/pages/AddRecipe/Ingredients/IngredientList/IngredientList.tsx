@@ -13,6 +13,7 @@ type IngredientListProps = {
   setItemStatus: (id: string, status: IngredientStatus | null) => void
   removeIngredient: (id: string) => void
   retryIngredient: (id: string) => void
+  startLookup: (id: string) => () => boolean
 }
 const IngredientList: FC<IngredientListProps> = ({
   ingredients,
@@ -21,6 +22,7 @@ const IngredientList: FC<IngredientListProps> = ({
   setItemStatus,
   removeIngredient,
   retryIngredient,
+  startLookup,
 }) => {
   const handlListChange = (updatedList: IngredientsType[]) =>
     setIngredients(updatedList)
@@ -40,6 +42,7 @@ const IngredientList: FC<IngredientListProps> = ({
                 errored={status === 'error'}
                 removeIngredient={removeIngredient}
                 retryIngredient={retryIngredient}
+                startLookup={startLookup}
                 setIngredients={setIngredients}
               />
             </Drag>

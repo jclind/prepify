@@ -7,6 +7,7 @@ import {
 import {
   TITLE_MAX_LENGTH,
   DESCRIPTION_MAX_LENGTH,
+  INGREDIENT_MAX_LENGTH,
   MAX_INGREDIENTS,
   MAX_INSTRUCTIONS,
 } from 'src/util/recipeLimits'
@@ -138,6 +139,30 @@ describe('validateRecipeForm', () => {
     )
     expect(errors.instructions).toBe(
       `A recipe cannot have more than ${MAX_INSTRUCTIONS} instructions`
+    )
+  })
+
+  it('caps the length of each ingredient line', () => {
+    const withLine = (length: number) => {
+      const row = ingredient('i2') as Extract<IngredientsType, { parsedIngredient: unknown }>
+      return validateRecipeForm({
+        ...validForm(),
+        ingredients: [
+          ingredient('i1'),
+          { id: 'l1', label: 'a'.repeat(INGREDIENT_MAX_LENGTH + 1) },
+          {
+            ...row,
+            parsedIngredient: {
+              ...row.parsedIngredient,
+              originalIngredientString: 'a'.repeat(length),
+            },
+          },
+        ],
+      }).ingredients
+    }
+    expect(withLine(INGREDIENT_MAX_LENGTH)).toBeUndefined()
+    expect(withLine(INGREDIENT_MAX_LENGTH + 1)).toBe(
+      `An ingredient cannot exceed ${INGREDIENT_MAX_LENGTH} characters`
     )
   })
 

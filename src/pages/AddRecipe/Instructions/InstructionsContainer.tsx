@@ -4,6 +4,7 @@ import FormInput from 'src/Components/Form/FormInput'
 import { v4 as uuidv4 } from 'uuid'
 import AddLabel from 'src/pages/AddRecipe/AddLabel/AddLabel'
 import InstructionList from 'src/pages/AddRecipe/Instructions/InstructionList/InstructionList'
+import { isStep, numberSteps } from 'src/util/numberSteps'
 import { INSTRUCTION_MAX_LENGTH } from 'src/util/recipeLimits'
 
 type InstructionsContainerProps = {
@@ -24,37 +25,16 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
     })
   }
   const removeInstruction = (removeId: string) => {
-    setInstructions(prev => {
-      const filtered = prev.filter(instr => instr.id !== removeId)
-      let indexCounter: number = 0
-      return filtered.map(instr => {
-        if ('index' in instr) {
-          indexCounter++
-          return { ...instr, index: indexCounter }
-        }
-        return instr
-      })
-    })
+    setInstructions(prev => numberSteps(prev.filter(instr => instr.id !== removeId)))
   }
 
   const addInstruction = (data: { label: string } | { content: string }) => {
     setInstructions(prev => {
       const id = uuidv4().toString()
-      let instructionData: InstructionsType
-      if ('label' in data) {
-        instructionData = { ...data, id }
-      } else {
-        // Get array of instructions without headers for proper indexing
-        const instructionOnlyArr = prev.filter(instr => {
-          if ('content' in instr) return instr
-          else return instr
-        })
-        instructionData = {
-          ...data,
-          index: instructionOnlyArr.length + 1,
-          id,
-        }
-      }
+      const instructionData: InstructionsType =
+        'label' in data
+          ? { ...data, id }
+          : { ...data, index: prev.filter(isStep).length + 1, id }
       return [...prev, instructionData]
     })
   }
@@ -65,7 +45,7 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
     addInstruction({ content: inputVal })
   }
 
-  const stepCount = instructions.filter(instr => 'content' in instr).length
+  const stepCount = instructions.filter(isStep).length
 
   return (
     <div className='ingredients-container'>

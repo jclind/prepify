@@ -3,6 +3,7 @@ import React, { FC, useEffect, useRef, useState } from 'react'
 import { LabelType } from 'types'
 import { v4 as uuidv4 } from 'uuid'
 import FormInput from 'src/Components/Form/FormInput'
+import { LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
 import './AddLabel.scss'
 
 type AddLabelProps = {
@@ -40,6 +41,7 @@ const AddLabel: FC<AddLabelProps> = ({ addToList }) => {
           inputRef={inputRef}
           onEnter={handleEnter}
           onBlur={handleEnter}
+          characterLimit={LABEL_MAX_LENGTH}
           placeholder={'Add a ingredient group label/title.'}
         />
       ) : (

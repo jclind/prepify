@@ -1,6 +1,7 @@
 import React, { Dispatch, FC, SetStateAction } from 'react'
 import { InstructionsType } from 'types'
 import { DndContext, Drag } from 'src/pages/AddRecipe/Dnd'
+import { numberSteps } from 'src/util/numberSteps'
 import InstructionItem from 'src/pages/AddRecipe/Instructions/InstructionItem/InstructionItem'
 
 type InstructionListProps = {
@@ -15,16 +16,7 @@ const InstructionList: FC<InstructionListProps> = ({
   removeInstruction,
 }) => {
   const handleListChange = (updatedList: InstructionsType[]) => {
-    let indexCounter: number = 0
-
-    const indexedData = updatedList.map(ingr => {
-      if ('index' in ingr) {
-        indexCounter++
-        return { ...ingr, index: indexCounter }
-      }
-      return ingr
-    })
-    setInstructions(indexedData)
+    setInstructions(numberSteps(updatedList))
   }
 
   return (

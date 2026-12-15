@@ -33,7 +33,7 @@ vi.mock('react-hot-toast', () => {
 })
 
 vi.mock('src/api/recipes', () => ({
-  default: { addRecipe: vi.fn() },
+  default: { addRecipe: vi.fn(), editRecipe: vi.fn() },
   ADD_RECIPE_AUTH_ERROR: 'AUTH_ERROR',
 }))
 
@@ -177,14 +177,29 @@ vi.mock('src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContain
 
 vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
   default: ({ setInstructions }: any) => (
-    <button
-      data-testid='add-instruction'
-      onClick={() =>
-        setInstructions([{ id: 'instr-1', content: 'Mix well', index: 1 }])
-      }
-    >
-      Add Instruction
-    </button>
+    <>
+      <button
+        data-testid='add-instruction'
+        onClick={() =>
+          setInstructions([{ id: 'instr-1', content: 'Mix well', index: 1 }])
+        }
+      >
+        Add Instruction
+      </button>
+      {/* What the form saved while a section label still took a step number. */}
+      <button
+        data-testid='add-misnumbered-instructions'
+        onClick={() =>
+          setInstructions([
+            { id: 'lbl-1', label: 'For the sauce' },
+            { id: 'instr-1', content: 'Melt the butter', index: 2 },
+            { id: 'instr-2', content: 'Stir in the flour', index: 3 },
+          ])
+        }
+      >
+        Add Misnumbered Instructions
+      </button>
+    </>
   ),
 }))
 
@@ -439,6 +454,22 @@ describe('AddRecipe form', () => {
     expect(typeof payload.servings).toBe('number')
   })
 
+  it('numbers the steps again on submit, skipping section labels', async () => {
+    const user = userEvent.setup()
+    mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
+    renderAddRecipe()
+    await fillAllFields(user)
+    await user.click(screen.getByTestId('add-misnumbered-instructions'))
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
+
+    expect(mockAddRecipe.mock.calls[0][0].instructions).toEqual([
+      { id: 'lbl-1', label: 'For the sauce' },
+      { id: 'instr-1', content: 'Melt the butter', index: 1 },
+      { id: 'instr-2', content: 'Stir in the flour', index: 2 },
+    ])
+  })
+
   it('navigates to the new recipe page after a successful submission', async () => {
     const user = userEvent.setup()
     mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
@@ -689,6 +720,49 @@ describe('AddRecipe form', () => {
       )
       expect(screen.queryByText('Prep time is required')).toBeNull()
     })
+
+    // D9 (CR-28): 0 minutes is a valid prep time, so a recipe saved with it must
+    // open in the edit form with it, not as a blank required field.
+    it('a recipe saved with 0 minutes of prep opens for editing without a prep-time error', async () => {
+      const user = userEvent.setup()
+      renderAddRecipe({
+        initialRecipe: {
+          _id: 'r0',
+          title: 'No-prep salad',
+          recipeImage: 'https://img.test/r0.png',
+          description: 'Toss and serve',
+          servings: 2,
+          prepTime: 0,
+          cookTime: 0,
+          fridgeLife: 0,
+          freezerLife: 0,
+          ingredients: [
+            {
+              id: 'row-ok',
+              parsedIngredient: {
+                ingredient: 'greens',
+                quantity: 1,
+                unit: 'cup',
+                comment: null,
+                originalIngredientString: '1 cup greens',
+              },
+              ingredientData: { totalPriceUSACents: 120, imagePath: '' },
+            },
+          ],
+          instructions: [{ id: 's1', content: 'Toss', index: 1 }],
+          cuisine: '',
+          mealTypes: ['lunch'],
+          nutritionLabels: [],
+        },
+      })
+      const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+      editRecipe.mockResolvedValue({ status: 'success', recipe: { _id: 'r0', status: 'published' } })
+      await user.click(screen.getByText('Save Changes'))
+      expect(screen.queryByText('Prep time is required')).toBeNull()
+      // The save goes through, still with 0 minutes of prep.
+      await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+      expect(editRecipe.mock.calls[0][1].prepTime).toBe(0)
+    })
   })
 
   describe('submit gate while ingredient enrichment is in flight (bug-hunt M3)', () => {
@@ -841,15 +915,14 @@ describe('AddRecipe form', () => {
     })
   })
 
-  describe('transient resume-hydration failure recovers (W16 seed 2)', () => {
-    it('retries the hydration on the next edit instead of wedging autosave forever', async () => {
+  describe('a draft that fails to load (CR-P4)', () => {
+    const tryAgain = async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    it('keeps the form away until a retry loads the draft, so nothing overwrites it', async () => {
       const user = userEvent.setup()
-      // The first `?draftId` GET fails transiently (5xx) — the draft still
-      // exists. Pre-W16 this was terminal: autosave stayed disabled for the
-      // session and the ONLY signal (an edit) never re-attempted the load, so
-      // the resumed content never arrived and nothing ever autosaved again. The
-      // retry lands the draft on the next edit.
       draftGet
+        .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
         .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
         .mockResolvedValueOnce({
           _id: 'd1',
@@ -861,34 +934,24 @@ describe('AddRecipe form', () => {
         })
       renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
 
-      // First attempt fires and fails; wait for the transient-failure toast so
-      // the retry is armed before we type.
-      await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(toastError).toHaveBeenCalled())
-
-      // The user keeps working — a single edit must re-attempt the hydration
-      // (pre-fix draftGet is only ever called once).
-      await user.type(
-        screen.getByPlaceholderText('Add a title to your recipe.'),
-        'X'
-      )
+      await tryAgain(user)
       await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
-
-      // The retry succeeds: the untouched description hydrates from the draft,
-      // while the title the user was typing is preserved (merge guard).
-      await waitFor(() =>
-        expect(
-          screen.getByPlaceholderText('Add a description to your recipe')
-        ).toHaveValue('from the server')
-      )
+      const title = screen.getByPlaceholderText('Add a title to your recipe.')
+      expect(title).not.toBeVisible()
       expect(
-        screen.getByPlaceholderText('Add a title to your recipe.')
-      ).toHaveValue('X')
+        screen.queryByRole('button', { name: 'Create Recipe' })
+      ).toBeNull()
+
+      await tryAgain(user)
+      await waitFor(() => expect(title).toBeVisible())
+      expect(title).toHaveValue('Recovered draft')
+      expect(
+        screen.getByPlaceholderText('Add a description to your recipe')
+      ).toHaveValue('from the server')
     })
 
-    it('a retry that 404s falls through to a fresh start (draft truly gone)', async () => {
+    it('starts fresh when the retry finds the draft is gone', async () => {
       const user = userEvent.setup()
-      // Transient failure first, then the draft turns out to be gone on retry.
       draftGet
         .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
         .mockRejectedValueOnce({
@@ -896,20 +959,16 @@ describe('AddRecipe form', () => {
           response: { status: 404, data: { error: 'Draft not found' } },
         })
       renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
-      await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(toastError).toHaveBeenCalled())
 
-      // The edit retries; the 404 routes to the "start a new one" recovery.
-      await user.type(
-        screen.getByPlaceholderText('Add a title to your recipe.'),
-        'Fresh'
-      )
-      await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
+      await tryAgain(user)
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith(
           "Couldn't load that draft — starting a new one."
         )
       )
+      expect(
+        screen.getByPlaceholderText('Add a title to your recipe.')
+      ).toHaveValue('')
     })
   })
 

@@ -25,9 +25,12 @@ vi.mock('src/api/auth', () => ({
   },
 }))
 
+// Mutable so a test can switch recipes in place, the way a route change from
+// one recipe link to another reuses the mounted page.
+const mockParams = vi.hoisted(() => ({ recipeId: 'recipe-1' }))
 vi.mock('react-router-dom', async importOriginal => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
-  return { ...actual, useParams: () => ({ recipeId: 'recipe-1' }) }
+  return { ...actual, useParams: () => mockParams }
 })
 
 // Isolate from complex sub-component trees
@@ -97,10 +100,10 @@ const nutritionDataFixture = {
 const createTestQueryClient = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const renderSingleRecipe = () =>
+const renderSingleRecipe = (client = createTestQueryClient(), state?: unknown) =>
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <MemoryRouter initialEntries={['/recipes/recipe-1']}>
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[{ pathname: '/recipes/recipe-1', state }]}>
         <HelmetProvider>
           <SingleRecipe />
         </HelmetProvider>
@@ -108,10 +111,17 @@ const renderSingleRecipe = () =>
     </QueryClientProvider>
   )
 
+const ingredientRow = (id: string, quantity: number, unit: string, ingredient: string) => ({
+  id,
+  parsedIngredient: { quantity, minQty: quantity, maxQty: quantity, unit, ingredient, comment: null },
+  ingredientData: null,
+})
+
 describe('SingleRecipe page', () => {
   beforeEach(() => {
     mockGetRecipe.mockReset()
     localStorage.clear()
+    mockParams.recipeId = 'recipe-1'
   })
 
   it('shows loading state in header while API call is pending', async () => {
@@ -121,6 +131,33 @@ describe('SingleRecipe page', () => {
     // the header skeleton appears once the delay elapses.
     expect(await screen.findByTestId('header-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('ratings-section')).toBeNull()
+  })
+
+  // Each stands where a fact about the recipe will be, so it can't be mistaken for one.
+  it('shows no made-up facts while loading', async () => {
+    mockGetRecipe.mockReturnValue(new Promise(() => {}))
+    renderSingleRecipe()
+    await screen.findByTestId('header-loading')
+    expect(screen.queryByText(/—/)).toBeNull()
+    expect(screen.queryByText('No ratings')).toBeNull()
+  })
+
+  it('sends "All recipes" back to the filters you came from', () => {
+    mockGetRecipe.mockReturnValue(new Promise(() => {}))
+    renderSingleRecipe(undefined, { recipesSearch: '?cuisine=Italian' })
+    expect(screen.getByRole('link', { name: /all recipes/i })).toHaveAttribute(
+      'href',
+      '/recipes?cuisine=Italian'
+    )
+  })
+
+  it('sends "All recipes" to the plain list otherwise', () => {
+    mockGetRecipe.mockReturnValue(new Promise(() => {}))
+    renderSingleRecipe()
+    expect(screen.getByRole('link', { name: /all recipes/i })).toHaveAttribute(
+      'href',
+      '/recipes'
+    )
   })
 
   it('renders recipe title after the API resolves', async () => {
@@ -183,7 +220,7 @@ describe('SingleRecipe page', () => {
   it('serving size is read from localStorage on mount', async () => {
     localStorage.setItem(
       'recipeServings',
-      JSON.stringify([{ recipeId: 'recipe-1', numServings: 8 }])
+      JSON.stringify([{ recipeId: 'recipe-1', numServings: 8, baseServings: 4 }])
     )
     mockGetRecipe.mockResolvedValue(baseRecipe)
     renderSingleRecipe()
@@ -213,10 +250,111 @@ describe('SingleRecipe page', () => {
       const stored = JSON.parse(localStorage.getItem('recipeServings') || '[]')
       expect(stored).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ recipeId: 'recipe-1', numServings: 5 }),
+          expect.objectContaining({ recipeId: 'recipe-1', numServings: 5, baseServings: 4 }),
         ])
       )
     })
+  })
+
+  // D8 (CR-13): remember only a size the reader chose, and drop it when the
+  // author changes the recipe's base servings.
+  describe('remembered serving size (D8)', () => {
+    const stored = () => JSON.parse(localStorage.getItem('recipeServings') || '[]')
+    const servingsBox = () => screen.getByRole('textbox', { name: 'Servings' })
+
+    it('opening a recipe remembers nothing', async () => {
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
+      expect(stored()).toEqual([])
+    })
+
+    it('ignores a remembered size once the author changes the base servings', async () => {
+      localStorage.setItem(
+        'recipeServings',
+        JSON.stringify([{ recipeId: 'recipe-1', numServings: 8, baseServings: 2 }])
+      )
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
+    })
+
+    it('ignores a size saved by the old code, which recorded no base', async () => {
+      localStorage.setItem(
+        'recipeServings',
+        JSON.stringify([{ recipeId: 'recipe-1', numServings: 8 }])
+      )
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
+    })
+
+    it('forgets the size when the reader steps back to the base', async () => {
+      mockGetRecipe.mockResolvedValue(baseRecipe)
+      const user = userEvent.setup()
+      renderSingleRecipe()
+      await screen.findByText('Chicken Tacos')
+
+      await user.click(screen.getByRole('button', { name: 'Increase servings' }))
+      await waitFor(() => expect(stored()).toHaveLength(1))
+      await user.click(screen.getByRole('button', { name: 'Decrease servings' }))
+      await waitFor(() => expect(stored()).toEqual([]))
+    })
+  })
+
+  it.each([
+    [99, 'Increase servings', '100'],
+    [250, 'Decrease servings', '249'],
+    [1000, 'Increase servings', '1000'],
+    [1, 'Decrease servings', '1'],
+  ])('from %i servings, "%s" gives %s', async (servings, button, shown) => {
+    mockGetRecipe.mockResolvedValue({ ...baseRecipe, servings })
+    const user = userEvent.setup()
+    renderSingleRecipe()
+    await screen.findByText('Chicken Tacos')
+
+    await user.click(screen.getByRole('button', { name: button }))
+    expect(screen.getByRole('textbox', { name: 'Servings' })).toHaveValue(shown)
+  })
+
+  it('shows the new recipe\'s ingredients after navigating between recipes with equal servings', async () => {
+    // The scaled list used to live in state and only recompute when the serving
+    // count changed. Two recipes with the same servings left the first recipe's
+    // ingredients on the second recipe's page.
+    const tacos = {
+      ...baseRecipe,
+      ingredients: [ingredientRow('t1', 1, 'lb', 'chicken thighs')],
+    }
+    const pancakes = {
+      ...baseRecipe,
+      _id: 'recipe-2',
+      title: 'Pancakes',
+      ingredients: [ingredientRow('p1', 2, 'cups', 'flour')],
+    }
+    mockGetRecipe.mockImplementation(async (id: string) =>
+      id === 'recipe-2' ? pancakes : tacos
+    )
+    const client = createTestQueryClient()
+    const { rerender } = renderSingleRecipe(client)
+    await screen.findByText('chicken thighs')
+
+    mockParams.recipeId = 'recipe-2'
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/recipes/recipe-2']}>
+          <HelmetProvider>
+            <SingleRecipe />
+          </HelmetProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+
+    await screen.findByText('Pancakes')
+    expect(await screen.findByText('flour')).toBeInTheDocument()
+    expect(screen.queryByText('chicken thighs')).toBeNull()
   })
 
   it('renders the recipe when recipeServings localStorage holds invalid JSON (no crash)', async () => {

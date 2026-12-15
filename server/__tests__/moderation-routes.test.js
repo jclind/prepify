@@ -45,8 +45,8 @@ const RECIPE_BODY = {
   title: 'Tuscan Chicken Skillet',
   description: 'A great dish',
   cuisine: 'Italian',
-  mealTypes: ['dinner'],
-  nutritionLabels: ['low-carb'],
+  mealTypes: ['Dinner'],
+  nutritionLabels: ['Low-Carb'],
   rating: { rateCount: 0, rateValue: 0 },
   createdAt: '1000000',
   // Real client shapes (src/types.ts): parsed-ingredient row + step row.
@@ -58,7 +58,7 @@ const RECIPE_BODY = {
     },
   ],
   instructions: [{ content: 'Cook the chicken', index: 0, id: 's1' }],
-  recipeImage: 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2Ft.jpg?alt=media&token=abc',
+  recipeImage: 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2Ftest-uid%2Ft.jpg?alt=media&token=abc',
 }
 
 // content.blocked audit rows are written fire-and-forget by respondBlocked (so a
@@ -345,7 +345,7 @@ describe('PUT /editRecipe — image only re-scanned when it changed', () => {
   it('scans (and can block on) a changed image URL', async () => {
     await seedRecipe({ ...RECIPE_BODY, _id: 'e-img2', userId: TEST_UID })
     moderateImage.mockResolvedValue(IMG_HIGH)
-    const changed = { ...RECIPE_BODY, recipeImage: 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2FNEW.jpg?alt=media&token=z' }
+    const changed = { ...RECIPE_BODY, recipeImage: 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2Ftest-uid%2FNEW.jpg?alt=media&token=z' }
     const res = await request(app).put('/api/editRecipe?recipeId=e-img2').set(AUTH).send(changed)
     expect(res.status).toBe(422)
     expect(moderateImage).toHaveBeenCalledWith(changed.recipeImage, 'recipe.image')
@@ -355,10 +355,12 @@ describe('PUT /editRecipe — image only re-scanned when it changed', () => {
 describe('POST /updatePhoto — profile photo moderation', () => {
   const PHOTO = 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/profilePhotos%2Ftest-uid?alt=media&token=p'
 
-  it('clean photo → 200 and applied to Firebase Auth', async () => {
+  it('clean photo → 200 and its approved copy applied to Firebase Auth', async () => {
     const res = await request(app).post('/api/updatePhoto').set(AUTH).send({ photoURL: PHOTO })
     expect(res.status).toBe(200)
-    expect(admin.__updateUser).toHaveBeenCalledWith('test-uid', { photoURL: PHOTO })
+    expect(admin.__updateUser).toHaveBeenCalledWith('test-uid', {
+      photoURL: expect.stringContaining('/o/approvedPhotos%2Ftest-uid%2F'),
+    })
   })
 
   it('high|medium|fail-closed photo → 422 and NOT applied', async () => {
@@ -398,11 +400,11 @@ describe('POST /updateDisplayName — display name moderation', () => {
     }
   })
 
-  it('empty/whitespace name → 400 and never scanned or applied', async () => {
+  it('empty/whitespace name → 200, never scanned, and removes the Auth name', async () => {
     const res = await request(app).post('/api/updateDisplayName').set(AUTH).send({ displayName: '   ' })
-    expect(res.status).toBe(400)
+    expect(res.status).toBe(200)
     expect(moderateText).not.toHaveBeenCalled()
-    expect(admin.__updateUser).not.toHaveBeenCalled()
+    expect(admin.__updateUser).toHaveBeenCalledWith('test-uid', { displayName: null })
   })
 })
 

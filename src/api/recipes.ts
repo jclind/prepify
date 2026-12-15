@@ -1,4 +1,4 @@
-import { parseIngredientString } from '@jclind/ingredient-parser'
+import { CONTAINER_UNITS, parse, parseIngredientString, UNITS } from '@jclind/ingredient-parser'
 import axios, { type AxiosResponse } from 'axios'
 import {
   deleteObject,
@@ -37,6 +37,9 @@ export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 // on a 429 body ({ error, code: 'RATE_LIMITED' }) — the ingredient-parse
 // limiter (server/routes/ingredients.js) is built from that same factory.
 export const INGREDIENT_RATE_LIMIT_CODE = 'RATE_LIMITED'
+// The other 429: server/util/paidQuota.js, when lookups are used up for the day.
+// A minute's wait doesn't help with that one.
+export const INGREDIENT_DAILY_LIMIT_CODE = 'DAILY_QUOTA_EXCEEDED'
 // Fallback wait when the server didn't send a usable Retry-After header
 // (shouldn't happen — express-rate-limit sets it whenever standardHeaders is
 // on — but a stale proxy/CDN could strip it).
@@ -86,6 +89,10 @@ type RecipeFacets = {
   diets: string[]
   mealTypes: string[]
 }
+
+// A size that opens an ingredient's note, like "5-pound" or "10- to 12-inch".
+const NOTED_SIZE_RE =
+  /^\d[\d\s./]*(?:-? ?(?:to|or) [\d\s./]+|-[\d\s./]+)?-(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|inch(?:es)?|cm)\b/i
 
 class RecipeAPIClass {
   async getAllRecipes({
@@ -474,9 +481,21 @@ class RecipeAPIClass {
     const ingr: string[] = []
     ingrArr.forEach(ing => {
       if ('parsedIngredient' in ing) {
-        const { quantity, unit, ingredient } = ing.parsedIngredient
-        if (quantity) {
-          ingr.push(`${quantity} ${unit || ''} ${ingredient}`)
+        const { quantity, unit, ingredient, comment, originalIngredientString } =
+          ing.parsedIngredient
+        // "2 15-oz cans beans" is saved as 2 cans. Send the label's weight, since
+        // a can alone could be any size.
+        const size =
+          unit && CONTAINER_UNITS.has(unit)
+            ? parse(originalIngredientString ?? '').containerSize
+            : null
+        // Likewise "1 5-pound chicken" is saved as 1 chicken, noted "5-pound".
+        const measured = UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))
+        const noted = measured ? null : comment?.match(NOTED_SIZE_RE)?.[0]
+        if (quantity && size) {
+          ingr.push(`${quantity * size.value} ${size.unit.name} ${ingredient}`)
+        } else if (quantity) {
+          ingr.push(`${quantity} ${noted ? `${noted} ` : ''}${unit || ''} ${ingredient}`)
         }
       }
     })
@@ -655,6 +674,23 @@ class RecipeAPIClass {
             message: `Too many ingredient lookups — wait ${retryAfterSec}s and retry.`,
             code: INGREDIENT_RATE_LIMIT_CODE,
             retryAt: Date.now() + retryAfterSec * 1000,
+          },
+          parsedIngredient,
+          ingredientData: null,
+          id: uuidv4(),
+        }
+      }
+      if (
+        axios.isAxiosError(err) &&
+        err.response?.status === 429 &&
+        (err.response.data as { code?: string } | undefined)?.code ===
+          INGREDIENT_DAILY_LIMIT_CODE
+      ) {
+        return {
+          error: {
+            message:
+              'Ingredient lookups have reached today’s limit. You can keep adding ingredients without prices and retry them tomorrow.',
+            code: INGREDIENT_DAILY_LIMIT_CODE,
           },
           parsedIngredient,
           ingredientData: null,

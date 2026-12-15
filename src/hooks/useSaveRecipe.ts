@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import AuthAPI from 'src/api/auth'
 import RecipeAPI from 'src/api/recipes'
+import { useAuth } from 'src/context/AuthContext'
 
 /**
  * Shared save/unsave logic for a single recipe, used by both the browse grid
@@ -27,17 +28,19 @@ import RecipeAPI from 'src/api/recipes'
  *     of leaving a stuck bookmark. This is what actually fixes the reported bug.
  */
 export const useSaveRecipe = (recipeId: string) => {
+  const authLoading = useAuth()?.authLoading ?? false
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
   const queryKey = ['savedRecipeIds', uid]
 
-  const { data: savedIds } = useQuery({
+  const { data: savedIds, isPending } = useQuery({
     queryKey,
     queryFn: () => RecipeAPI.getSavedRecipeIds(),
     enabled: !!uid,
   })
 
   const isSaved = !!savedIds?.includes(recipeId)
+  const isLoading = authLoading || (!!uid && isPending)
 
   const mutation = useMutation({
     mutationFn: (nextSaved: boolean) =>
@@ -88,5 +91,5 @@ export const useSaveRecipe = (recipeId: string) => {
     }
   }
 
-  return { isSaved, toggle, isLoggedIn: !!uid }
+  return { isSaved, isLoading, toggle, isLoggedIn: !!uid }
 }

@@ -3,11 +3,11 @@ const Sentry = require('@sentry/node')
 const { ingredientParser } = require('@jclind/ingredient-parser')
 const { verifyToken, requireActive } = require('../middleware/auth')
 const { makeUserLimiter } = require('../middleware/writeLimiter')
-const { makePaidQuotaLimiter } = require('../util/paidQuota')
+const { chargePaidQuota } = require('../util/paidQuota')
 const { GENERIC_500_MESSAGE } = require('../util/respondServerError')
 const { asyncHandler } = require('../util/asyncHandler')
 const { getDB } = require('../db')
-const { MAX_INGREDIENTS } = require('../util/recipeLimits')
+const { MAX_INGREDIENTS, INGREDIENT_MAX_LENGTH } = require('../util/recipeLimits')
 const { withTimeout: sharedWithTimeout } = require('../util/authorIdentity')
 
 const router = Router()
@@ -21,10 +21,11 @@ const router = Router()
 // investigation, where `1 cup strawberries` enriched to $25.34. Tune here.
 const PRICE_OUTLIER_CENTS = 1500
 
-// The parser's proxy call has no timeout of its own. A hung lookup would hold
-// the request until the platform or the site's edge gives up (the Netlify edge
-// forward allows about 26s), so give up at 15s and let the client's retry
-// button take over.
+// Since 2.4.0 the parser gives each proxy lookup 10s of its own (`timeoutMs`),
+// so a hung proxy now fails there first. A slow miss can still go on to name
+// fallbacks that each get another 10s, and the site's edge gives up at about
+// 26s (the Netlify edge forward), so cap the whole call at 15s and let the
+// client's retry button take over.
 const PARSE_TIMEOUT_MS = 15000
 
 function withTimeout(promise, ms) {
@@ -103,12 +104,14 @@ const parseLimiter = makeUserLimiter({
 // several max-size recipes a day stays well under 600 — while the global ceiling
 // bounds total spend regardless of account count. Overridable via
 // PAID_QUOTA_INGREDIENTS_USER_DAILY / PAID_QUOTA_INGREDIENTS_GLOBAL_DAILY.
-const parseQuota = makePaidQuotaLimiter({
+// Charged in the handler after the body is validated, so a malformed request
+// never spends anyone's daily allowance (review fix 1e).
+const PARSE_QUOTA = {
   surface: 'ingredients',
   perUserDaily: 600,
   globalDaily: 20000,
   message: 'Daily ingredient-lookup limit reached — please try again tomorrow.',
-})
+}
 
 // Spoonacular migrated CDNs: the old spoonacular.com/cdn host now 301-redirects;
 // img.spoonacular.com serves the image directly. The parser's buildImageUrl
@@ -157,11 +160,20 @@ function mapIngredientData(data) {
 // requireActive sits between verifyToken and the limiter (the house write-surface
 // order) so a just-suspended/banned account — whose ID token stays valid for up to
 // ~1h — can't keep burning paid Spoonacular quota through the enrichment proxy.
-router.post('/parse', verifyToken, requireActive, parseLimiter, parseQuota, asyncHandler(async (req, res) => {
+router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(async (req, res) => {
   const { ingredientString } = req.body
   if (!ingredientString || typeof ingredientString !== 'string') {
     return res.status(400).json({ error: 'ingredientString must be a non-empty string' })
   }
+  // Same cap as a saved ingredient line, which the add and edit forms already
+  // enforce. Checked before the quota, the proxy call, telemetry, and logging,
+  // so a hand-made request can't push a huge string into any of them (AC-P3).
+  if (ingredientString.length > INGREDIENT_MAX_LENGTH) {
+    return res
+      .status(400)
+      .json({ error: `ingredientString cannot exceed ${INGREDIENT_MAX_LENGTH} characters` })
+  }
+  if (!(await chargePaidQuota(req, res, PARSE_QUOTA))) return
   try {
     // v2 is key-free on the client: the parser calls the hosted proxy (which
     // holds the Spoonacular key), so no API key is passed here. The proxy URL is
