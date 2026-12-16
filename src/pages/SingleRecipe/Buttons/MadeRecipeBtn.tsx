@@ -50,31 +50,47 @@ const MadeRecipeBtn: FC<MadeRecipeBtnProps> = ({ recipeId }) => {
       })
   }
 
+  // Nothing at all when signed out. The row is a flex item in the page body, so an
+  // empty one would leave a double gap between the cards around it.
   if (!uid) return null
 
   return (
-    <div className='made-this-recipe'>
-      <div className='content'>
-        <button
-          className={`made-recipe btn${made ? ' is-made' : ''}`}
-          onClick={handleMadeRecipe}
-          disabled={loading || made}
-        >
-          {loading ? (
-            <TailSpin
-              height='26'
-              width='26'
-              color={spinnerColor}
-              ariaLabel='loading'
-            />
-          ) : made ? (
-            <>
-              <CheckIcon aria-hidden='true' /> Made it
-            </>
-          ) : (
-            'Made It'
-          )}
-        </button>
+    <div className='made-row'>
+      <div className='made-this-recipe'>
+        <div className='content'>
+          <button
+            className={`made-recipe btn${made ? ' is-made' : ''}`}
+            onClick={handleMadeRecipe}
+            disabled={loading || made}
+          >
+            {/* Both labels share one grid cell and the spinner sits on top, so
+                the button is the same size in every state. */}
+            <span className='made-recipe__label'>
+              <span
+                style={{ visibility: made ? 'hidden' : 'visible' }}
+                aria-hidden={made}
+              >
+                Made It
+              </span>
+              <span
+                style={{ visibility: made ? 'visible' : 'hidden' }}
+                aria-hidden={!made}
+              >
+                <CheckIcon aria-hidden='true' /> Made it
+              </span>
+            </span>
+            {loading && (
+              <span className='btn-overlay'>
+                <TailSpin
+                  height='24'
+                  width='24'
+                  color={spinnerColor}
+                  ariaLabel='loading'
+                />
+              </span>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   )

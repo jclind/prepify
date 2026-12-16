@@ -518,6 +518,7 @@ $soft-radius: 16px;
     // Teal-tinted "made it" toggle on the `.btn` base (pill + reset/layout); the
     // tint fill/border/hover + sizing are bespoke, kept off the colour variants.
     .made-recipe {
+      position: relative;
       width: auto;
       height: auto;
       padding: 0.75rem 1.5rem;
@@ -530,16 +531,22 @@ $soft-radius: 16px;
       // Completed state: made is one-way per user, so the button disables once
       // marked. Read it as "done" (solid teal, full opacity), not unavailable
       // (the `.btn:disabled` 0.6 fade) — with the leading check aligned.
-      &.is-made {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        &:disabled {
-          opacity: 1;
-          cursor: default;
-          background: rgba(s.$secondary, 0.2);
+      &.is-made:disabled {
+        opacity: 1;
+        cursor: default;
+        background: rgba(s.$secondary, 0.2);
+      }
+      .made-recipe__label {
+        display: inline-grid;
+        > span {
+          grid-area: 1 / 1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.4rem;
         }
       }
+      .btn-overlay { border-radius: s.$radius-pill; }
     }
   }
 
