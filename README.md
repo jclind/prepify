@@ -78,3 +78,7 @@ npm start                          # site on http://localhost:3000
 ```
 
 `npm test` runs the frontend tests, `npm run test:server` the API tests, and `npm run test:e2e` the Cypress specs. `CLAUDE.md` lists every environment variable.
+
+## License
+
+[MIT](LICENSE)
