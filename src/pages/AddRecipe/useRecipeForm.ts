@@ -22,6 +22,7 @@ import {
 } from 'types'
 import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
+import { checkAchievements } from 'src/util/gamificationQuery'
 import { numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI from 'src/api/recipes'
@@ -269,7 +270,8 @@ export function useRecipeForm(
   // Drafts are per-user; a signed-out visitor can still open /add-recipe (it's
   // not auth-guarded), so autosave must know when there's nobody to save for —
   // it then shows calm "sign in to save" copy instead of erroring.
-  const isSignedIn = !!useAuth()?.user
+  const uid = useAuth()?.user?.uid
+  const isSignedIn = !!uid
 
   // ─── Draft autosave (create flow only) ────────────────────────────────────
   // Edit mode never touches drafts. In create mode the form is autosaved to a
@@ -647,6 +649,8 @@ export function useRecipeForm(
           notifyPendingReview()
         } else {
           toast.success('Recipe published.')
+          // Only a public recipe counts, so a held one has nothing to check.
+          void checkAchievements(queryClient, uid)
         }
         navigate(`/recipes/${result.id}`)
       } else {

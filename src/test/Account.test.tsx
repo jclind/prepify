@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Account from 'src/pages/Account/Account'
+import AchievementsToast from 'src/Components/AchievementsToast/AchievementsToast'
 import AuthAPI from 'src/api/auth'
 import RecipeAPI from 'src/api/recipes'
 import GamificationAPI from 'src/api/gamification'
@@ -68,9 +69,12 @@ const createTestQueryClient = () =>
 
 // Account uses <Outlet /> — supply stub child routes so the router
 // tree is valid. The stubs need no logic; Account is what's under test.
+// AchievementsToast sits beside it as it does in App: it announces whatever the
+// page's gamification query turns up.
 const renderAccount = (initialPath = '/account/saved-recipes') =>
   render(
     <QueryClientProvider client={createTestQueryClient()}>
+      <AchievementsToast />
       <MemoryRouter initialEntries={[initialPath]}>
         <HelmetProvider>
           <Routes>

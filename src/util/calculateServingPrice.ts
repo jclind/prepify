@@ -1,4 +1,5 @@
 import { IngredientsType } from 'types'
+import { ingredientPriceCents } from 'src/util/ingredientPrice'
 
 // Each ingredient's `totalPriceUSACents` is the cost (in cents) of the full
 // quantity used in the recipe, so summing them across all ingredients gives the
@@ -11,13 +12,10 @@ export const calculateServingPrice = (
 ) => {
   if (numServings <= 0) return 0
 
-  let totalRecipeCents = 0
-  ingredientsList.forEach(ingr => {
-    if ('parsedIngredient' in ingr && ingr.ingredientData) {
-      const ingrPrice = Number(ingr.ingredientData.totalPriceUSACents)
-      if (!isNaN(ingrPrice)) totalRecipeCents += ingrPrice
-    }
-  })
+  const totalRecipeCents = ingredientsList.reduce(
+    (sum, ingr) => sum + (ingredientPriceCents(ingr) ?? 0),
+    0
+  )
 
   return Math.round(totalRecipeCents / numServings)
 }

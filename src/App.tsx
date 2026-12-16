@@ -15,6 +15,7 @@ import Signup from 'src/pages/Signup/Signup'
 import NotFound from 'src/pages/404/404'
 import PrivateRoute from 'src/Components/PrivateRoute'
 import AdminRoute from 'src/Components/AdminRoute'
+import AchievementsToast from 'src/Components/AchievementsToast/AchievementsToast'
 import Layout from 'src/Components/Layout/Layout'
 
 import { Toaster } from 'react-hot-toast'
@@ -134,6 +135,7 @@ const App: FC = () => {
       <HelmetProvider>
         <AuthProvider>
         <Toaster position='bottom-center' toastOptions={{ duration: 5000 }} />
+        <AchievementsToast />
         <ScrollToTop />
         <Routes>
             <Route

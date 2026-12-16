@@ -6,6 +6,7 @@ import UserAvatar from 'src/Components/UserAvatar/UserAvatar'
 import AuthAPI from 'src/api/auth'
 import RecipeAPI from 'src/api/recipes'
 import { useAuth } from 'src/context/AuthContext'
+import { checkAchievements } from 'src/util/gamificationQuery'
 import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import { spinnerColor } from 'src/util/loadingStyles'
 import { useOwnRating } from 'src/pages/SingleRecipe/DataSections/RatingsAndReviews/useOwnRating'
@@ -75,6 +76,7 @@ const ReviewComposer: FC<ReviewComposerProps> = ({ recipeId }) => {
         queryClient.invalidateQueries({ queryKey: ['check-made', recipeId] })
         queryClient.invalidateQueries({ queryKey: ['reviews', recipeId] })
         setText('')
+        void checkAchievements(queryClient, uid)
       })
       .catch(err => {
         // Surface the server's reason (e.g. a 422 moderation block) inline so

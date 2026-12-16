@@ -11,6 +11,7 @@ import AddLabel from 'src/pages/AddRecipe/AddLabel/AddLabel'
 import IngredientList from 'src/pages/AddRecipe/Ingredients/IngredientList/IngredientList'
 import IngredientsInput from 'src/pages/AddRecipe/Ingredients/IngredientsInput'
 import { AddBoxHandle } from 'src/pages/AddRecipe/leftoverText'
+import { ingredientPriceCents } from 'src/util/ingredientPrice'
 import { isUnpricedIngredient } from 'src/util/unpricedIngredients'
 import {
   IngredientEnrichTimeoutError,
@@ -170,13 +171,10 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   // Sum of the enriched per-ingredient prices (cents). Shown as a subtotal so
   // the cook sees the total grocery cost; the page's summary bar handles the
   // per-serving figure separately.
-  const subtotalCents = ingredients.reduce((sum, ingr) => {
-    if ('ingredientData' in ingr && ingr.ingredientData) {
-      const cents = Number(ingr.ingredientData.totalPriceUSACents)
-      if (!isNaN(cents)) return sum + cents
-    }
-    return sum
-  }, 0)
+  const subtotalCents = ingredients.reduce(
+    (sum, ingr) => sum + (ingredientPriceCents(ingr) ?? 0),
+    0
+  )
 
   // True when at least one ingredient row contributes nothing to that sum, so
   // the subtotal is a floor rather than a total. Until the price-confidence work
