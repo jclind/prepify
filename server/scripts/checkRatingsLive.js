@@ -167,9 +167,9 @@ async function main() {
     await client.connect()
     await run(client.db('prepify'), accounts)
   } finally {
-    // The author's recipe goes with the account.
+    // The author's recipe goes with the account. One failure doesn't stop the rest.
     for (const { uid, call } of accounts) {
-      const res = await call('POST', '/deleteAccount')
+      const res = await call('POST', '/deleteAccount').catch(err => err.message)
       if (res.status !== 200) {
         failed++
         console.log(`FAIL could not delete ${uid}: ${JSON.stringify(res)}`)
