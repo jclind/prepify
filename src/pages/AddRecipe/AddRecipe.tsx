@@ -96,6 +96,16 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
   const submitRef = useRef<HTMLButtonElement>(null)
   const refocusSubmit = () =>
     submitRef.current?.focus({ preventScroll: true })
+  // Going busy also drops the button's focus. A save that failed gives it back.
+  const questionOpen = leftoverText !== null || unpricedWarning !== null
+  const wasLoading = useRef(false)
+  useEffect(() => {
+    const finished = wasLoading.current && !addRecipeLoading
+    wasLoading.current = addRecipeLoading
+    if (finished && !questionOpen && document.activeElement === document.body) {
+      refocusSubmit()
+    }
+  }, [addRecipeLoading, questionOpen])
 
   // A new recipe starts in the title field. An edit or a resumed draft doesn't.
   const titleRef = useRef<HTMLInputElement>(null)

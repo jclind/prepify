@@ -242,6 +242,19 @@ describe('publishing with text left in an add box', () => {
     expect(editRecipe).not.toHaveBeenCalled()
   })
 
+  it('gives focus back to the button when the save fails', async () => {
+    const user = userEvent.setup()
+    editRecipe.mockResolvedValue({ status: 'error', message: 'Try again' })
+    renderForm()
+    await user.type(instructionBox(), 'Serve warm')
+    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
+    await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(save()).toHaveFocus())
+    // The added step is kept for the next try.
+    expect(screen.getAllByText('Serve warm').length).toBeGreaterThan(0)
+  })
+
   it('does not save when the ingredient box refuses the text', async () => {
     const user = userEvent.setup()
     renderForm()

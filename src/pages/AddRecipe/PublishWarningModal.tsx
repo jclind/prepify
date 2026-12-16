@@ -21,12 +21,6 @@ type PublishWarningModalProps = {
   onAfterClose?: () => void
 }
 
-// Safari can't scroll a list from the keyboard unless the list takes focus. Only
-// a list that scrolls gets the extra Tab stop.
-const focusableIfScrolls = (list: HTMLUListElement | null) => {
-  if (list && list.scrollHeight > list.clientHeight) list.tabIndex = 0
-}
-
 // The shared shell of the questions asked between "Create Recipe" and the
 // publish itself: what's wrong, the rows it applies to, and the ways out.
 const PublishWarningModal: FC<PublishWarningModalProps> = ({
@@ -68,7 +62,8 @@ const PublishWarningModal: FC<PublishWarningModalProps> = ({
     </button>
     <h2 className='heading'>{heading}</h2>
     {children && <p className='text'>{children}</p>}
-    <ul className='rows' ref={focusableIfScrolls}>
+    {/* Focusable, or Safari can't scroll a long list from the keyboard. */}
+    <ul className='rows' tabIndex={0}>
       {rows?.map(({ marker, text }, i) => (
         <li key={`${i}-${text}`}>
           {marker}
