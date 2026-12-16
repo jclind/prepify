@@ -126,6 +126,21 @@ async function deleteRecipeImage(url, ownerUid) {
   }
 }
 
+// True only when Storage says the file behind an accepted recipe image URL isn't
+// there. An error counts as present, so a Storage outage can't drop a photo the
+// caller really did upload.
+async function isRecipeImageMissing(url) {
+  const parsed = parseUploadUrl(url)
+  if (!parsed) return false
+  try {
+    const [exists] = await getStorage().bucket(parsed.bucket).file(parsed.path).exists()
+    return !exists
+  } catch (err) {
+    console.error('Failed to check a recipe image in storage:', err.message)
+    return false
+  }
+}
+
 // Best-effort deletion of a user's profile photo, which (unlike recipe images)
 // we only know by its Storage PATH — `profilePhotos/{uid}`, written by the
 // client's AuthContext.updateProfileData — not by a download URL. Never throws,
@@ -260,6 +275,7 @@ module.exports = {
   recipeImageUrlError,
   profilePhotoUrlError,
   deleteRecipeImage,
+  isRecipeImageMissing,
   deleteProfilePhoto,
   copyProfilePhoto,
   isGooglePhotoUrl,

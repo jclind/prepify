@@ -22,7 +22,11 @@ const { moderateImage } = require('../util/imageModeration')
 const { gatherRecipeText, holdRecipeForReview, respondBlocked, worstVerdict, openAutomodReportQuery, restoreHeldRecipe, TAKEDOWN_STATUSES } = require('../util/automod')
 const { EDITABLE_RECIPE_FIELDS, CREATABLE_RECIPE_FIELDS, pickFields, publicRecipeProjection, publicRecipeCardProjection } = require('../util/recipeFields')
 const { calculateServingPrice } = require('../util/calculateServingPrice')
-const { deleteRecipeImage, recipeImageUrlError } = require('../util/firebaseStorage')
+const {
+  deleteRecipeImage,
+  isRecipeImageMissing,
+  recipeImageUrlError,
+} = require('../util/firebaseStorage')
 const { teardownRecipeDocs } = require('../util/teardownRecipe')
 const { facetsCache } = require('../util/facetsCache')
 
@@ -703,6 +707,22 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   res.status(201).json({ _id: newId, pendingReview })
 }))
 
+// Delete the photo an edit replaced, so it doesn't stay in Storage with nothing
+// pointing at it. Best-effort, after the edit has committed. Kept when another
+// of the author's recipes uses the same file.
+async function deleteReplacedImage(db, before, after) {
+  const oldImage = before.recipeImage
+  if (!oldImage || after.recipeImage === oldImage) return
+  try {
+    const usedElsewhere = await db
+      .collection('recipes')
+      .findOne({ userId: before.userId, recipeImage: oldImage }, { projection: { _id: 1 } })
+    if (!usedElsewhere) await deleteRecipeImage(oldImage, before.userId)
+  } catch (err) {
+    console.error('Failed to clean up a replaced recipe image:', err.message)
+  }
+}
+
 // PUT /editRecipe — owner-only edit. Social/derived counters and immutable
 // metadata are never writable here (only EDITABLE_RECIPE_FIELDS are copied), so
 // an edit can never reset a recipe's ratings, saves, or made-count. editedAt is
@@ -754,6 +774,12 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     if (imageError) {
       return res.status(400).json({ error: imageError })
     }
+    // The form sends back the photo it loaded with. If the photo was replaced in
+    // another tab since, that file is deleted (below): keep the current photo and
+    // save the rest of the edit, rather than point the recipe at nothing.
+    if (body.recipeImage && (await isRecipeImageMissing(body.recipeImage))) {
+      delete body.recipeImage
+    }
   }
 
   // Re-moderate the edited text + (only if it changed) the new image — same tiers
@@ -799,16 +825,27 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // calls above.
   const shouldHold = verdict.severity === 'medium' && !TAKEDOWN_STATUSES.includes(recipe.status)
 
+  // Only while the photo is still the one read above. Otherwise another edit
+  // replaced it during the moderation calls, and this one would bring back a
+  // photo that edit deleted.
   const updated = await db.collection('recipes').findOneAndUpdate(
-    recipeIdQuery(recipeId),
+    { ...recipeIdQuery(recipeId), recipeImage: recipe.recipeImage ?? null },
     { $set: update },
     { returnDocument: 'after' }
   )
   // The recipe can be deleted between the ownership check and this update; don't
   // 200 with a null body (and don't file a report against a recipe that's gone).
   if (!updated) {
-    return res.status(404).json({ error: 'Recipe not found' })
+    const exists = await db
+      .collection('recipes')
+      .findOne(recipeIdQuery(recipeId), { projection: { _id: 1 } })
+    if (!exists) return res.status(404).json({ error: 'Recipe not found' })
+    return res.status(409).json({
+      error: 'This recipe was just changed somewhere else. Please try saving again.',
+      code: 'EDIT_CONFLICT',
+    })
   }
+  await deleteReplacedImage(db, recipe, updated)
   // An edit can change cuisine/diet/mealType (introduce a new value or drop the
   // last of an old one), so refresh the facets cache on the next load.
   facetsCache.invalidate()
