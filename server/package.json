@@ -1,6 +1,6 @@
 {
   "name": "prepify-server",
-  "version": "1.2.20",
+  "version": "1.2.21",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -17,7 +17,7 @@
     "express-rate-limit": "^8.5.2",
     "firebase-admin": "^14.1.0",
     "helmet": "^8.2.0",
-    "mongodb": "^6.0.0",
+    "mongodb": "^7.9.1",
     "resend": "^6.12.4"
   },
   "overrides": {

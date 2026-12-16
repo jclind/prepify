@@ -1,3 +1,4 @@
+const os = require('node:os')
 const { MongoClient } = require('mongodb')
 
 let client
@@ -11,9 +12,11 @@ async function connectDB(uri, dbName = 'prepify') {
   // The explicit-`uri` path is test-only (Jest's in-memory Mongo; index.js calls
   // connectDB() bare), and a CPU-starved test run can stall the topology monitor
   // past a tight selection window — so it keeps the driver's default 30s instead
-  // of prod's deliberate 5s fail-fast.
+  // of prod's deliberate 5s fail-fast. It also hands the driver `os` directly:
+  // since 7.6 the driver loads it with a dynamic import(), which Jest blocks, and
+  // the server then rejects every handshake ("Missing required sub-document 'driver'").
   const options = uri
-    ? { serverSelectionTimeoutMS: 30000 }
+    ? { serverSelectionTimeoutMS: 30000, runtimeAdapters: { os } }
     : { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 45000, maxPoolSize: 10 }
 
   // Force TLS for the remote (Atlas/prod) MONGO_URI connection, but never for a
