@@ -1,1 +1,4 @@
+# A missing asset has to be a 404. The app fallback below would answer 200 with
+# index.html, and _headers would have the browser keep that HTML for a year.
+/assets/*  /index.html  404
 /*  /index.html  200
