@@ -94,4 +94,32 @@ describe('Single Recipe', () => {
     cy.wait('@unsaveRecipe')
     cy.get('button.save-recipe-btn').should('be.visible').and('not.have.class', 'is-saved')
   })
+
+  // Signed in, Save also carries a caret, and flexbox used to squeeze both icons
+  // to fit: 10px at 375, 1px at 320. 305 is 320 minus a 15px scrollbar.
+  it('keeps the action button icons full size on a phone when logged in', () => {
+    cy.intercept('GET', `${api()}/api/getTrendingRecipes*`, { fixture: 'trending-recipes.json' })
+    cy.intercept('GET', `${api()}/api/getSavedRecipe*`, { body: [] })
+    cy.intercept('GET', `${api()}/api/getUsername*`, { body: 'testinguser' })
+    cy.visit('/')
+    cy.login()
+    cy.get('.dnav__create', { timeout: 10000 }).should('be.visible')
+
+    cy.visit(`/recipes/${recipeId}`)
+    cy.wait('@getRecipe')
+    ;[375, 320, 305].forEach(width => {
+      cy.viewport(width, 800)
+      cy.get('button.save-recipe-btn:not(.is-loading)', { timeout: 5000 }).should('be.visible')
+      cy.get('.sr-actions .btn > .icon').should($icons => {
+        expect($icons).to.have.length(3)
+        $icons.each((_, icon) => {
+          expect(icon.getBoundingClientRect().width).to.equal(18)
+        })
+      })
+      cy.get('.sr-actions .btn').should($btns => {
+        const tops = new Set([...$btns].map(b => b.getBoundingClientRect().top))
+        expect(tops.size, 'buttons share one row').to.equal(1)
+      })
+    })
+  })
 })
