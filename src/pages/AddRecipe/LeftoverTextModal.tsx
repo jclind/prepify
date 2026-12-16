@@ -32,20 +32,22 @@ const LeftoverTextModal: FC<LeftoverTextModalProps> = ({
   const lines = leftover
     ? [leftover.ingredient, leftover.instruction].filter(Boolean)
     : null
+  const it = lines && lines.length > 1 ? 'them' : 'it'
   return (
     <PublishWarningModal
       lines={lines}
       heading={leftover ? heading(leftover) : ''}
       contentLabel="Text you didn't add"
       secondary={{
-        label: isEditMode ? 'Discard and save' : 'Discard and publish',
+        label: `${isEditMode ? 'Save' : 'Publish'} without ${it}`,
         onClick: onDiscard,
       }}
       primary={{
-        label: lines && lines.length > 1 ? 'Add them' : 'Add it',
+        label: `Add ${it}`,
         onClick: onAdd,
       }}
       onClose={onClose}
+      closeLabel='Go back'
     />
   )
 }

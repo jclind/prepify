@@ -91,7 +91,7 @@
           border: 1.5px solid s.$gray-400;
           border-radius: s.$radius-pill;
           background: s.$primary-background;
-          font-size: s.$text-base;
+          font-size: s.$text-md; // 16px, or iPhones zoom in (see index.scss)
           // Reserve the right gutter for the "Search" button, which mounts once
           // the user types (matches the /recipes field).
           padding: 0.1rem 6.5rem 0.1rem 2.85rem;

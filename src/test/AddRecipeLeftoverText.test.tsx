@@ -1,7 +1,7 @@
 import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { UserEvent } from '@testing-library/user-event'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -122,24 +122,28 @@ describe('publishing with text left in an add box', () => {
     ])
   })
 
-  it('"Discard and save" saves without it and empties the box', async () => {
+  it('"Save without it" saves the rest and empties the box', async () => {
     const user = userEvent.setup()
     renderForm()
     await user.type(instructionBox(), 'Serve warm')
     await user.click(save())
-    await user.click(await screen.findByRole('button', { name: 'Discard and save' }))
+    await user.click(await screen.findByRole('button', { name: 'Save without it' }))
     await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
     expect(savedData().instructions).toHaveLength(1)
     expect(instructionBox()).toHaveValue('')
   })
 
-  it('Escape goes back to the form with the text still in the box', async () => {
+  it.each([
+    ['"Go back"', (user: UserEvent) =>
+      user.click(screen.getByRole('button', { name: 'Go back' }))],
+    ['Escape', (user: UserEvent) => user.keyboard('{Escape}')],
+  ])('%s returns to the form with the text still in the box', async (_, close) => {
     const user = userEvent.setup()
     renderForm()
     await user.type(instructionBox(), 'Serve warm')
     await user.click(save())
     await screen.findByText("You have an instruction you didn't add")
-    await user.keyboard('{Escape}')
+    await close(user)
     await waitFor(() =>
       expect(
         screen.queryByText("You have an instruction you didn't add")
@@ -147,6 +151,31 @@ describe('publishing with text left in an add box', () => {
     )
     expect(instructionBox()).toHaveValue('Serve warm')
     expect(editRecipe).not.toHaveBeenCalled()
+  })
+
+  it('adding an ingredient after going back shows no "still loading" error', async () => {
+    const user = userEvent.setup()
+    let finishLookup = (_: unknown) => {}
+    getIngredientData.mockReturnValue(new Promise(r => (finishLookup = r)))
+    renderForm()
+    await user.type(ingredientBox(), '1 cup milk')
+    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Go back' }))
+    await user.type(ingredientBox(), '{Enter}')
+    expect(ingredientBox()).toHaveValue('')
+    expect(screen.queryByText(/still loading/i)).not.toBeInTheDocument()
+
+    // Saving while the price is still loading is what the message is for.
+    await user.click(save())
+    expect(screen.getByText(/still loading/i)).toBeInTheDocument()
+    expect(editRecipe).not.toHaveBeenCalled()
+    finishLookup({
+      parsedIngredient: parsed('1 cup milk', 'milk'),
+      ingredientData: { name: 'milk', totalPriceUSACents: 80 },
+    })
+    await waitFor(() =>
+      expect(screen.queryByText(/still loading/i)).not.toBeInTheDocument()
+    )
   })
 
   it('adds a leftover ingredient with its price lookup', async () => {
