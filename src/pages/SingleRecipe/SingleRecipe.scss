@@ -689,6 +689,7 @@ $soft-radius: 16px;
     .sr-actions {
       width: 100%;
       gap: 0.5rem;
+      flex-wrap: nowrap;
       // Grow from the content's own width, not from equal thirds: Save carries a
       // caret the others don't, and a third of a phone row can't hold it.
       .save-recipe, .add-rating, .print-recipe { flex: 1 1 auto; min-width: 0; }

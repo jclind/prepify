@@ -96,7 +96,7 @@ describe('Single Recipe', () => {
   })
 
   // Signed in, Save also carries a caret, and flexbox used to squeeze both icons
-  // to fit: 10px at 375, 1px at 320.
+  // to fit: 10px at 375, 1px at 320. 305 is 320 minus a 15px scrollbar.
   it('keeps the action button icons full size on a phone when logged in', () => {
     cy.intercept('GET', `${api()}/api/getTrendingRecipes*`, { fixture: 'trending-recipes.json' })
     cy.intercept('GET', `${api()}/api/getSavedRecipe*`, { body: [] })
@@ -107,7 +107,7 @@ describe('Single Recipe', () => {
 
     cy.visit(`/recipes/${recipeId}`)
     cy.wait('@getRecipe')
-    ;[375, 320].forEach(width => {
+    ;[375, 320, 305].forEach(width => {
       cy.viewport(width, 800)
       cy.get('button.save-recipe-btn:not(.is-loading)', { timeout: 5000 }).should('be.visible')
       cy.get('.sr-actions .btn > .icon').should($icons => {
