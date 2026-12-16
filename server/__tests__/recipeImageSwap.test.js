@@ -19,8 +19,8 @@ const UID = 'test-uid'
 const ID = 'recipe-1'
 const CLEAN = { allowed: true, severity: 'clean', reason: null, category: null, source: 'openai' }
 const path = name => `recipeImages/${UID}/${name}`
-const url = name =>
-  `https://firebasestorage.googleapis.com/v0/b/test-bucket/o/${encodeURIComponent(path(name))}?alt=media&token=t`
+const url = (name, query = '?alt=media&token=t') =>
+  `https://firebasestorage.googleapis.com/v0/b/test-bucket/o/${encodeURIComponent(path(name))}${query}`
 
 const edit = (body = {}) =>
   request(app)
@@ -40,8 +40,6 @@ const deleted = () => admin.__deleteFile.mock.calls.map(([p]) => p)
 beforeEach(async () => {
   await getDB().collection('recipes').deleteMany({})
   admin.__deleteFile.mockClear()
-  admin.__fileExists.mockReset()
-  admin.__fileExists.mockResolvedValue([true])
   moderateText.mockReset()
   moderateText.mockResolvedValue(CLEAN)
   moderateImage.mockReset()
@@ -69,6 +67,7 @@ describe('never deletes', () => {
   it.each([
     ['when the photo is unchanged', () => ({ recipeImage: url('old') })],
     ['when the edit sends no photo', () => ({})],
+    ['the current file sent under another URL', () => ({ recipeImage: url('old', '?token=z') })],
   ])('%s', async (_name, body) => {
     expect((await edit(body())).status).toBe(200)
     expect((await stored()).recipeImage).toBe(url('old'))
@@ -82,13 +81,16 @@ describe('never deletes', () => {
     expect(deleted()).toEqual([])
   })
 
-  it('a file another of the author\'s recipes uses', async () => {
-    await seedRecipe({ _id: 'recipe-2', title: 'Twin', userId: UID, recipeImage: url('old') })
+  it.each([
+    ['the same URL', url('old')],
+    ['another URL for the file', url('old', '?token=z')],
+  ])("a file another of the author's recipes uses, by %s", async (_name, recipeImage) => {
+    await seedRecipe({ _id: 'recipe-2', title: 'Twin', userId: UID, recipeImage })
     expect((await edit({ recipeImage: url('new') })).status).toBe(200)
     expect(deleted()).toEqual([])
   })
 
-  it('a file outside the author\'s own folder', async () => {
+  it("a file outside the author's own folder", async () => {
     const legacy = 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2Fphoto.jpg?alt=media'
     await getDB().collection('recipes').updateOne({ _id: ID }, { $set: { recipeImage: legacy } })
     expect((await edit({ recipeImage: url('new') })).status).toBe(200)
@@ -96,49 +98,88 @@ describe('never deletes', () => {
   })
 })
 
+describe('a flagged edit', () => {
+  it('is hidden before the old photo is deleted', async () => {
+    moderateImage.mockResolvedValue({ ...CLEAN, severity: 'medium', reason: 'x', category: 'x' })
+    let statusAtDelete
+    admin.__deleteFile.mockImplementationOnce(async () => {
+      statusAtDelete = (await stored()).status
+    })
+    const res = await edit({ recipeImage: url('new') })
+    expect(res.body.status).toBe('pending_review')
+    expect(statusAtDelete).toBe('pending_review')
+  })
+})
+
 describe('an edit from a tab that still has the old photo', () => {
-  it('saves the text and keeps the current photo when the old file is gone', async () => {
-    // Another tab already replaced "older" with "old" and "older" was deleted.
-    admin.__fileExists.mockImplementation(async p => [p !== path('older')])
-    const res = await edit({ recipeImage: url('older'), title: 'Fixed typo' })
+  it('saves the text and keeps the current photo', async () => {
+    await edit({ recipeImage: url('new') })
+    admin.__deleteFile.mockClear()
+    moderateImage.mockClear()
+    const res = await edit({ recipeImage: url('old'), title: 'Fixed typo' })
     expect(res.status).toBe(200)
-    expect(res.body.recipeImage).toBe(url('old'))
-    expect(await stored()).toMatchObject({ title: 'Fixed typo', recipeImage: url('old') })
+    expect(res.body.recipeImage).toBe(url('new'))
+    expect(await stored()).toMatchObject({ title: 'Fixed typo', recipeImage: url('new') })
     expect(deleted()).toEqual([])
     expect(moderateImage).toHaveBeenCalledWith(null, 'recipe.image')
   })
 
-  it('takes a new photo at its word when Storage cannot answer', async () => {
-    admin.__fileExists.mockRejectedValue(new Error('storage down'))
-    expect((await edit({ recipeImage: url('new') })).status).toBe(200)
-    expect((await stored()).recipeImage).toBe(url('new'))
+  it('keeps the current photo even before the old file is deleted', async () => {
+    let late
+    admin.__deleteFile.mockImplementationOnce(async () => {
+      late = await edit({ recipeImage: url('old'), title: 'Fixed typo' })
+    })
+    await edit({ recipeImage: url('new') })
+    expect(late.status).toBe(200)
+    expect(await stored()).toMatchObject({ title: 'Fixed typo', recipeImage: url('new') })
+    expect(deleted()).toEqual([path('old')])
   })
 
   it('is refused, not applied, when the photo is replaced while it is being checked', async () => {
-    moderateText.mockImplementation(async () => {
-      await getDB().collection('recipes').updateOne({ _id: ID }, { $set: { recipeImage: url('other') } })
+    moderateText.mockImplementationOnce(async () => {
+      expect((await edit({ recipeImage: url('new') })).status).toBe(200)
       return CLEAN
     })
     const res = await edit({ recipeImage: url('old'), title: 'Late edit' })
     expect(res.status).toBe(409)
     expect(res.body.code).toBe('EDIT_CONFLICT')
-    expect(await stored()).toMatchObject({ title: 'Skillet', recipeImage: url('other') })
-    expect(deleted()).toEqual([])
+    expect(await stored()).toMatchObject({ title: 'Updated Title', recipeImage: url('new') })
+    expect(deleted()).toEqual([path('old')])
   })
 
   it('still answers 404 when the recipe is deleted while it is being checked', async () => {
-    moderateText.mockImplementation(async () => {
+    moderateText.mockImplementationOnce(async () => {
       await getDB().collection('recipes').deleteOne({ _id: ID })
       return CLEAN
     })
     expect((await edit({ recipeImage: url('new') })).status).toBe(404)
     expect(deleted()).toEqual([])
   })
+})
 
-  it('edits a recipe that never had a photo', async () => {
+describe('the rest of the edit route', () => {
+  it('gives a recipe its first photo', async () => {
     await getDB().collection('recipes').updateOne({ _id: ID }, { $unset: { recipeImage: '' } })
     expect((await edit({ recipeImage: url('new') })).status).toBe(200)
     expect((await stored()).recipeImage).toBe(url('new'))
     expect(deleted()).toEqual([])
+  })
+
+  it('refuses a malformed photo URL with a 400', async () => {
+    const bad = 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/%E0%A4%A?alt=media'
+    expect((await edit({ recipeImage: bad })).status).toBe(400)
+  })
+
+  it('keeps the list of replaced photos out of every response', async () => {
+    expect((await edit({ recipeImage: url('new') })).body).not.toHaveProperty('replacedImages')
+    expect((await stored()).replacedImages).toEqual([`test-bucket/${path('old')}`])
+    const read = await request(app).get(`/api/getRecipe?id=${ID}`)
+    expect(read.status).toBe(200)
+    expect(read.body).not.toHaveProperty('replacedImages')
+    const mine = await request(app)
+      .get('/api/exportMyData')
+      .set({ Authorization: 'Bearer fake-test-token' })
+    expect(mine.status).toBe(200)
+    expect(JSON.stringify(mine.body)).not.toContain('replacedImages')
   })
 })

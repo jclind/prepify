@@ -91,8 +91,6 @@ const authInstance = {
 // Storage chain used by util/firebaseStorage. Each call is recorded with the
 // object path it was made on, so tests can assert (or override) what was
 // deleted, copied, or tagged.
-// Every file exists unless a test says otherwise.
-const fileExists = jest.fn().mockResolvedValue([true])
 const copyFile = jest.fn().mockResolvedValue([{}])
 const saveFile = jest.fn().mockResolvedValue(undefined)
 const setFileMetadata = jest.fn().mockResolvedValue([{}])
@@ -102,7 +100,6 @@ const storageInstance = {
     file: jest.fn(path => ({
       name: path,
       delete: () => deleteFile(path),
-      exists: () => fileExists(path),
       copy: dest => copyFile(path, dest.name),
       save: (data, options) => saveFile(path, data, options),
       setMetadata: metadata => setFileMetadata(path, metadata),
@@ -115,7 +112,6 @@ const admin = {
   __authInstance: authInstance,
   __storageInstance: storageInstance,
   __deleteFile: deleteFile,
-  __fileExists: fileExists,
   __copyFile: copyFile,
   __saveFile: saveFile,
   __setFileMetadata: setFileMetadata,

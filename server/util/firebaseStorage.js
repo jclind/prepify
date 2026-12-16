@@ -13,6 +13,19 @@ function parseStorageUrl(url) {
   return { bucket: match[1], path: decodeURIComponent(match[2]) }
 }
 
+// Which file a URL points at, as `bucket/path`, or null when it isn't a Storage
+// URL. Two URLs for one file can differ in their token or query string, so
+// compare these, never the URLs, before deciding a file is unused.
+function storageObjectKey(url) {
+  try {
+    const parsed = parseStorageUrl(url)
+    return parsed && `${parsed.bucket}/${parsed.path}`
+  } catch {
+    // A malformed escape in a URL a client sent.
+    return null
+  }
+}
+
 // Buckets that belong to this Firebase project: FIREBASE_STORAGE_BUCKET, plus
 // both default bucket names for the service account's project (older projects
 // use `<id>.appspot.com`, newer ones `<id>.firebasestorage.app`). Prod's images
@@ -122,21 +135,6 @@ async function deleteRecipeImage(url, ownerUid) {
     return true
   } catch (err) {
     console.error('Failed to delete recipe image from storage:', err.message)
-    return false
-  }
-}
-
-// True only when Storage says the file behind an accepted recipe image URL isn't
-// there. An error counts as present, so a Storage outage can't drop a photo the
-// caller really did upload.
-async function isRecipeImageMissing(url) {
-  const parsed = parseUploadUrl(url)
-  if (!parsed) return false
-  try {
-    const [exists] = await getStorage().bucket(parsed.bucket).file(parsed.path).exists()
-    return !exists
-  } catch (err) {
-    console.error('Failed to check a recipe image in storage:', err.message)
     return false
   }
 }
@@ -275,7 +273,7 @@ module.exports = {
   recipeImageUrlError,
   profilePhotoUrlError,
   deleteRecipeImage,
-  isRecipeImageMissing,
+  storageObjectKey,
   deleteProfilePhoto,
   copyProfilePhoto,
   isGooglePhotoUrl,

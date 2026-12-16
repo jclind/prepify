@@ -24,8 +24,8 @@ const { EDITABLE_RECIPE_FIELDS, CREATABLE_RECIPE_FIELDS, pickFields, publicRecip
 const { calculateServingPrice } = require('../util/calculateServingPrice')
 const {
   deleteRecipeImage,
-  isRecipeImageMissing,
   recipeImageUrlError,
+  storageObjectKey,
 } = require('../util/firebaseStorage')
 const { teardownRecipeDocs } = require('../util/teardownRecipe')
 const { facetsCache } = require('../util/facetsCache')
@@ -708,16 +708,17 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
 }))
 
 // Delete the photo an edit replaced, so it doesn't stay in Storage with nothing
-// pointing at it. Best-effort, after the edit has committed. Kept when another
-// of the author's recipes uses the same file.
-async function deleteReplacedImage(db, before, after) {
-  const oldImage = before.recipeImage
-  if (!oldImage || after.recipeImage === oldImage) return
+// pointing at it. Best-effort, after the edit has committed. Kept when any of the
+// author's recipes still uses the file.
+async function deleteReplacedImage(db, { userId, recipeImage }) {
   try {
-    const usedElsewhere = await db
+    const key = storageObjectKey(recipeImage)
+    const recipes = await db
       .collection('recipes')
-      .findOne({ userId: before.userId, recipeImage: oldImage }, { projection: { _id: 1 } })
-    if (!usedElsewhere) await deleteRecipeImage(oldImage, before.userId)
+      .find({ userId }, { projection: { recipeImage: 1 } })
+      .toArray()
+    if (recipes.some(r => storageObjectKey(r.recipeImage) === key)) return
+    await deleteRecipeImage(recipeImage, userId)
   } catch (err) {
     console.error('Failed to clean up a replaced recipe image:', err.message)
   }
@@ -769,16 +770,24 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   }
   // An unchanged image is accepted as stored, so a recipe with a legacy flat or
   // pre-validation URL can still be edited. A new one must be the caller's own.
-  if (body.recipeImage !== recipe.recipeImage) {
+  //
+  // The form sends back the photo it loaded with. If that photo was replaced in
+  // another tab since, its file is deleted (below), so keep the current photo and
+  // save the rest of the edit. The same when it's the current file under another
+  // URL: that isn't a replacement, and treating it as one would delete it.
+  const currentImageKey = storageObjectKey(recipe.recipeImage)
+  const sentImageKey = storageObjectKey(body.recipeImage)
+  if (
+    sentImageKey &&
+    (sentImageKey === currentImageKey || recipe.replacedImages?.includes(sentImageKey))
+  ) {
+    delete body.recipeImage
+  }
+  const imageChanged = 'recipeImage' in body && body.recipeImage !== recipe.recipeImage
+  if (imageChanged) {
     const imageError = recipeImageError(body, uid)
     if (imageError) {
       return res.status(400).json({ error: imageError })
-    }
-    // The form sends back the photo it loaded with. If the photo was replaced in
-    // another tab since, that file is deleted (below): keep the current photo and
-    // save the rest of the edit, rather than point the recipe at nothing.
-    if (body.recipeImage && (await isRecipeImageMissing(body.recipeImage))) {
-      delete body.recipeImage
     }
   }
 
@@ -788,7 +797,7 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // an existing hold/takedown — only an admin clears those (the edit just stops
   // adding new flags). The image is re-scanned only when the URL actually changed,
   // so a plain text edit doesn't pay for (or re-hold on) an already-cleared image.
-  const newImage = body.recipeImage && body.recipeImage !== recipe.recipeImage ? body.recipeImage : null
+  const newImage = (imageChanged && body.recipeImage) || null
   // A changed image costs a Vision scan, so charge the daily Vision quota now
   // that the body has passed validation. Text-only edits aren't charged.
   if (newImage && !(await chargePaidQuota(req, res, VISION_QUOTA))) return
@@ -825,13 +834,17 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // calls above.
   const shouldHold = verdict.severity === 'medium' && !TAKEDOWN_STATUSES.includes(recipe.status)
 
-  // Only while the photo is still the one read above. Otherwise another edit
-  // replaced it during the moderation calls, and this one would bring back a
-  // photo that edit deleted.
+  // `replacedImages` remembers the old file in the same write that drops it, so no
+  // later edit can bring it back. The filter covers an edit already past that
+  // check: it only lands while the photo is still the one read above.
+  const replacesImage = imageChanged && currentImageKey !== null
   const updated = await db.collection('recipes').findOneAndUpdate(
     { ...recipeIdQuery(recipeId), recipeImage: recipe.recipeImage ?? null },
-    { $set: update },
-    { returnDocument: 'after' }
+    {
+      $set: update,
+      ...(replacesImage && { $addToSet: { replacedImages: currentImageKey } }),
+    },
+    { returnDocument: 'after', projection: { replacedImages: 0 } }
   )
   // The recipe can be deleted between the ownership check and this update; don't
   // 200 with a null body (and don't file a report against a recipe that's gone).
@@ -845,7 +858,6 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
       code: 'EDIT_CONFLICT',
     })
   }
-  await deleteReplacedImage(db, recipe, updated)
   // An edit can change cuisine/diet/mealType (introduce a new value or drop the
   // last of an old one), so refresh the facets cache on the next load.
   facetsCache.invalidate()
@@ -853,6 +865,8 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     const held = await holdRecipeForReview(db, { recipeId, title: body.title, verdict })
     if (held) updated.status = 'pending_review'
   }
+  // After the hold, so a slow delete can't leave flagged content public.
+  if (replacesImage) await deleteReplacedImage(db, recipe)
   // The client puts this response straight into its recipe cache, so it carries
   // the same author handle and photo GET /getRecipe does (D7).
   res.json(await withAuthorIdentity(db, updated, req))
