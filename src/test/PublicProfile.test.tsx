@@ -73,19 +73,48 @@ describe('PublicProfile', () => {
     mockGetRecipes.mockReset()
   })
 
-  it('renders identity, bio, earned badges, and recipes', async () => {
+  it('renders identity, bio, location, rank in words, and recipes', async () => {
     mockGet.mockResolvedValue(sampleProfile)
     renderAt()
 
     expect(await screen.findByText('Cool Cook')).toBeInTheDocument()
-    // Identity is split across the header: @handle, a "location · Lv N" line,
-    // and the bio. Rank is now a title attr on the level pill, not body text.
     expect(screen.getByText('@CoolUser')).toBeInTheDocument()
-    expect(screen.getByText('Lv 3')).toBeInTheDocument()
-    expect(document.querySelector('.pp-loc')?.textContent).toContain('PDX')
+    expect(document.querySelector('.pp-line')?.textContent).toContain('PDX')
+    expect(screen.getByText('Home Cook')).toBeInTheDocument()
     expect(screen.getByText('I cook weeknight dinners')).toBeInTheDocument()
-    expect(screen.getByText(/First Recipe/)).toBeInTheDocument()
     expect(screen.getByText('Garlic Pasta')).toBeInTheDocument()
+    // Level progress and achievements stay on the cook's own Account page.
+    expect(screen.queryByText(/Lv 3/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/First Recipe/)).not.toBeInTheDocument()
+  })
+
+  it('leaves out the starting rank, zero counts, and an empty location', async () => {
+    mockGet.mockResolvedValue({
+      ...sampleProfile,
+      bio: '',
+      location: '',
+      level: 1,
+      rank: 'New Cook',
+      recipes: [],
+      recipesTotalCount: 0,
+      recipesSavesTotal: 0,
+      recipesMadeTotal: 0,
+    })
+    renderAt()
+
+    expect(await screen.findByText('No recipes yet')).toBeInTheDocument()
+    expect(screen.queryByText('New Cook')).not.toBeInTheDocument()
+    expect(document.querySelector('.pp-line')).toBeNull()
+    expect(document.querySelector('.pp-counts')).toBeNull()
+  })
+
+  it('shows only the counts above zero, with a singular label for one', async () => {
+    mockGet.mockResolvedValue({ ...sampleProfile, recipesSavesTotal: 0 })
+    renderAt()
+
+    await screen.findByText('Cool Cook')
+    expect(document.querySelector('.pp-counts')?.textContent).toBe('1Recipe7Made')
+    expect(document.querySelectorAll('.pp-div')).toHaveLength(1)
   })
 
   it('leads with the name, with the @handle under it', async () => {
