@@ -770,26 +770,25 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   }
   // An unchanged image is accepted as stored, so a recipe with a legacy flat or
   // pre-validation URL can still be edited. A new one must be the caller's own.
-  //
-  // The form sends back the photo it loaded with. If that photo was replaced in
-  // another tab since, its file is deleted (below), so keep the current photo and
-  // save the rest of the edit. The same when it's the current file under another
-  // URL: that isn't a replacement, and treating it as one would delete it.
   const currentImageKey = storageObjectKey(recipe.recipeImage)
-  const sentImageKey = storageObjectKey(body.recipeImage)
-  if (
-    sentImageKey &&
-    (sentImageKey === currentImageKey || recipe.replacedImages?.includes(sentImageKey))
-  ) {
-    delete body.recipeImage
-  }
-  const imageChanged = 'recipeImage' in body && body.recipeImage !== recipe.recipeImage
-  if (imageChanged) {
+  if (body.recipeImage !== recipe.recipeImage) {
     const imageError = recipeImageError(body, uid)
     if (imageError) {
       return res.status(400).json({ error: imageError })
     }
+    // The form sends back the photo it loaded with. If that photo was replaced in
+    // another tab since, its file is deleted (below), so keep the current photo
+    // and save the rest of the edit. The same when it's the current file under
+    // another URL: treating that as a replacement would delete the photo in use.
+    const sentImageKey = storageObjectKey(body.recipeImage)
+    if (
+      sentImageKey &&
+      (sentImageKey === currentImageKey || recipe.replacedImages?.includes(sentImageKey))
+    ) {
+      delete body.recipeImage
+    }
   }
+  const imageChanged = 'recipeImage' in body && body.recipeImage !== recipe.recipeImage
 
   // Re-moderate the edited text + (only if it changed) the new image — same tiers
   // as create. High → reject the edit; the previously-saved version stays as-is.
