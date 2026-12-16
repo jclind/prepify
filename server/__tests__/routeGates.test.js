@@ -44,6 +44,22 @@ const ADMIN_OUTSIDE_ADMIN_PATH = [
 ]
 const isAdminRoute = (r) => r.name.includes(' /admin/') || ADMIN_OUTSIDE_ADMIN_PATH.includes(r.name)
 
+// Routes anyone can call signed out.
+const PUBLIC = [
+  'auth GET /checkUsernameAvailability',
+  'bugReports POST /bug-reports',
+  'publicProfile GET /getPublicProfile',
+  'publicProfile GET /getPublicProfileRecipes',
+  'recipes GET /getRecipe',
+  'recipes GET /getTrendingRecipes',
+  'recipes GET /recipes',
+  'recipes GET /recipes/facets',
+  'recipes GET /recipes/random',
+  'recipes GET /searchAutoCompleteRecipes',
+  'reviews GET /getReviews',
+  'reviews GET /getSingleUserReviews',
+]
+
 // Writes a suspended or banned user may still make.
 const OPEN_TO_BLOCKED_USERS = [
   'auth POST /deleteAccount',
@@ -80,6 +96,11 @@ describe('route gates', () => {
       (r) => r.handlers[0] !== verifyToken || r.handlers[1] !== requireAdmin
     )
     expect(names(open)).toEqual([])
+  })
+
+  it('every route checks the token first, except the public ones', () => {
+    const open = routes.filter((r) => r.handlers[0] !== verifyToken)
+    expect(names(open)).toEqual(PUBLIC)
   })
 
   it('every user write blocks suspended and banned accounts, except the listed ones', () => {

@@ -332,6 +332,16 @@ describe('POST /newReview', () => {
     expect(await getDB().collection('ratings').countDocuments({})).toBe(0)
   })
 
+  it('rejects a review over 2,000 characters and writes nothing (400)', async () => {
+    const res = await request(app)
+      .post('/api/newReview')
+      .set(AUTH_HEADER)
+      .send({ recipeId: RECIPE_ID, reviewText: 'x'.repeat(2001) })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/cannot exceed/)
+    expect(await getDB().collection('ratings').countDocuments({})).toBe(0)
+  })
+
   it('creates a review defaulting rating to null with numeric timestamps', async () => {
     const res = await request(app)
       .post('/api/newReview')

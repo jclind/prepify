@@ -17,6 +17,9 @@ import {
   signOut,
   EmailAuthProvider,
   sendPasswordResetEmail,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
 } from 'firebase/auth'
 import { uploadBytes, getDownloadURL } from 'firebase/storage'
 import AuthAPI from 'src/api/auth'
@@ -212,6 +215,21 @@ describe('AuthContext — deleteAccount (Google account)', () => {
     expect(popupAt).toBeLessThan(refreshAt)
     expect(refreshAt).toBeLessThan(deleteAt)
     expect(navigateMock).toHaveBeenCalledWith('/')
+  })
+})
+
+// ─── Remember me ──────────────────────────────────────────────────────────────
+
+describe('AuthContext — "remember me"', () => {
+  it.each([
+    [false, browserSessionPersistence],
+    [true, browserLocalPersistence],
+  ])('remember=%s picks how long the sign-in lasts', async (remember, persistence) => {
+    const result = await mountAuth(makeUser())
+    await act(async () => {
+      result.current!.signInDefault('john@example.com', 'hunter2', remember, vi.fn(), vi.fn())
+    })
+    expect(setPersistence).toHaveBeenLastCalledWith(expect.anything(), persistence)
   })
 })
 

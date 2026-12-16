@@ -43,6 +43,15 @@ describe('gatherRecipeText — real client payload shapes', () => {
     }
   })
 
+  // The recipe page shows each of these, so each has to reach moderation.
+  it.each(['originalIngredientString', 'ingredient', 'comment', 'unit'])(
+    'gathers parsedIngredient.%s',
+    (field) => {
+      const row = { id: 'i1', parsedIngredient: { [field]: 'SLURWORD' } }
+      expect(gatherRecipeText({ title: 'T', ingredients: [row] })).toContain('SLURWORD')
+    }
+  )
+
   it('is defensive against empty/missing arrays and null rows', () => {
     expect(gatherRecipeText({})).toBe('')
     expect(gatherRecipeText({ title: 'Only Title' })).toBe('Only Title')

@@ -333,6 +333,17 @@ describe('AddRecipe form', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
   })
 
+  it('announces a field error and ties it to its input', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe()
+    await user.click(screen.getByText('Create Recipe'))
+
+    expect(screen.getByText('Description is required')).toHaveAttribute('role', 'alert')
+    expect(
+      screen.getByPlaceholderText('Add a description to your recipe')
+    ).toHaveAccessibleDescription('Description is required')
+  })
+
   it('numbers the steps again on submit, skipping section labels', async () => {
     const user = userEvent.setup()
     mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })

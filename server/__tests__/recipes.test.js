@@ -417,7 +417,12 @@ describe('POST /addRecipe', () => {
       [{ title: 'A'.repeat(51) }, /Title cannot exceed/],
       [{ description: 'A'.repeat(2001) }, /Description cannot exceed/],
       [{ ingredients: Array.from({ length: 51 }, (_, i) => ({ id: `i${i}`, label: 'x' })) }, /more than 50 ingredients/],
+      [{ instructions: Array.from({ length: 51 }, (_, i) => ({ id: `s${i}`, content: 'x', index: i + 1 })) }, /more than 50 instructions/],
+      [{ instructions: [{ id: 's1', content: 'x'.repeat(1001), index: 1 }] }, /cannot exceed 1000 characters/],
       [{ servings: 0 }, /Servings must be between/],
+      [{ servings: 2.5 }, /Servings must be a whole number/],
+      [{ servings: '4' }, /Servings must be a number/],
+      [{ prepTime: -5 }, /Prep time must be between/],
     ]
     for (const [override, pattern] of cases) {
       const res = await request(server)
@@ -649,6 +654,17 @@ describe('POST/DELETE /recipes/:id/save & GET /getSavedRecipeIds', () => {
 
     const doc = await getDB().collection('userRecipeData').findOne({ _id: TEST_UID })
     expect([doc.savedRecipes.length, doc.madeRecipes.length]).toEqual([2000, 2000])
+  })
+
+  // 2,000 long ids would pass 16 MB even under the count cap.
+  it('refuses saves, auto-saves and made marks with an overlong id (400)', async () => {
+    const longId = 'x'.repeat(65)
+    const refused = await Promise.all([
+      request(server).post(`/api/recipes/${longId}/save`).set(AUTH_HEADER),
+      request(server).patch(`/api/recipes/${longId}/collections`).set(AUTH_HEADER).send({ collectionIds: [] }),
+      request(server).post(`/api/madeRecipe?recipeId=${longId}`).set(AUTH_HEADER),
+    ])
+    expect(refused.map((r) => [r.status, r.body.error])).toEqual(Array(3).fill([400, 'recipeId is too long']))
   })
 
   it('unsaves a saved recipe, decrements numTimesSaved, and 404s when not saved', async () => {
