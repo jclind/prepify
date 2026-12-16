@@ -496,8 +496,8 @@ export function useRecipeForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId])
 
-  const validate = (assignErrors: boolean = false) => {
-    const newErrors = validateRecipeForm({
+  const validate = () =>
+    validateRecipeForm({
       title,
       recipeImage,
       existingImageUrl,
@@ -509,16 +509,25 @@ export function useRecipeForm(
       mealTypes,
       ingredientsPending: enrichmentPending,
     })
-    assignErrors && setErrors(newErrors)
-    return newErrors
-  }
   useEffect(() => {
-    // Once the user has attempted a submit, keep the displayed errors in sync as
-    // fields are fixed (assignErrors=true) so a corrected field clears its message
-    // immediately instead of lingering until the next submit click. Before the
-    // first attempt we only compute validity, never surface errors.
-    if (isRecipeFormValid(validate(hasAttemptedSubmit))) setIsFormValid(true)
-    else setIsFormValid(false)
+    const newErrors = validate()
+    setIsFormValid(isRecipeFormValid(newErrors))
+    // Before the first submit we only compute validity, never surface errors.
+    // After it, keep the shown errors in sync as fields are fixed, so a corrected
+    // field clears its message instead of holding it until the next submit.
+    if (!hasAttemptedSubmit) return
+    setErrors(shown => {
+      // "Still loading" answers a submit. Every new ingredient looks up its
+      // price, so showing it from here would flash it on each one added.
+      if (
+        newErrors.ingredients === INGREDIENTS_PENDING_MESSAGE &&
+        shown.ingredients !== INGREDIENTS_PENDING_MESSAGE
+      ) {
+        const { ingredients: _pending, ...rest } = newErrors
+        return rest
+      }
+      return newErrors
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     title,
@@ -542,7 +551,8 @@ export function useRecipeForm(
   } = {}) => {
     if (addRecipeLoading) return
     setHasAttemptedSubmit(true)
-    const submitErrors = validate(true)
+    const submitErrors = validate()
+    setErrors(submitErrors)
     if (!isRecipeFormValid(submitErrors)) {
       // When in-flight enrichment is the ONLY blocker, waiting genuinely
       // resolves it (bounded by the enrichment timeout) — say so instead of

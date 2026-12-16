@@ -14,10 +14,13 @@ type PublishWarningModalProps = {
   secondary: PublishWarningAction
   primary: PublishWarningAction
   onClose: () => void
+  // Adds a third button that only closes the modal. Leave it out when
+  // `secondary` already goes back to the form.
+  closeLabel?: string
 }
 
 // The shared shell of the questions asked between "Create Recipe" and the
-// publish itself: what's wrong, the lines it applies to, and two ways out.
+// publish itself: what's wrong, the lines it applies to, and the ways out.
 const PublishWarningModal: FC<PublishWarningModalProps> = ({
   lines,
   heading,
@@ -26,12 +29,15 @@ const PublishWarningModal: FC<PublishWarningModalProps> = ({
   secondary,
   primary,
   onClose,
+  closeLabel,
 }) => (
   <Modal
     isOpen={lines !== null}
     onRequestClose={onClose}
     style={panelModalStylesWith({
-      maxWidth: '440px',
+      // Count the padding in the width, or a phone loses the 16px side margins.
+      boxSizing: 'border-box',
+      maxWidth: '504px',
       width: 'calc(100% - 32px)',
     })}
     className='publish-warning-modal'
@@ -45,6 +51,11 @@ const PublishWarningModal: FC<PublishWarningModalProps> = ({
       ))}
     </ul>
     <div className='options'>
+      {closeLabel && (
+        <button type='button' className='btn btn--outline' onClick={onClose}>
+          {closeLabel}
+        </button>
+      )}
       <button
         type='button'
         className='btn btn--outline'

@@ -29,5 +29,12 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.75rem;
+    // The three buttons don't fit on one line, so fill each line instead of
+    // leaving a ragged left edge.
+    @include s.below(s.$bp-lg) {
+      .btn {
+        flex: 1 1 auto;
+      }
+    }
   }
 }
