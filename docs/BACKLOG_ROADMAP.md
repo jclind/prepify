@@ -3055,3 +3055,12 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   with no log; `recomputeRecipeRating` returns normally after 5 lost attempts, so the average stays stale only
   if the last claimant also dies; `deleteAccount` reads the user's rated recipes before its transaction, so a
   rating posted in that gap isn't recomputed (also in release).
+- **2026-12-16** — 1.2.22, an overnight round of backlog fixes, merged into `development` (each with a test that
+  fails on the old code, checked in a browser on dev, green CI, Codex at high):
+  [#480](https://github.com/jclind/prepify/pull/480) publishing asks about text left in an add box, [#481](https://github.com/jclind/prepify/pull/481) the Made It button keeps one size
+  and its empty row is gone signed out, [#482](https://github.com/jclind/prepify/pull/482) full size icons on the phone Save button,
+  [#483](https://github.com/jclind/prepify/pull/483) achievement toasts where they're earned, [#484](https://github.com/jclind/prepify/pull/484) and [#485](https://github.com/jclind/prepify/pull/485) one rule for whether a
+  row has a price, [#487](https://github.com/jclind/prepify/pull/487) a year of browser caching for `/assets/*` and a real 404 for a missing one, and
+  [#488](https://github.com/jclind/prepify/pull/488) `server/scripts/checkRatingsLive.js`, three dev accounts proving ratings and trending update.
+  Left open: [#486](https://github.com/jclind/prepify/pull/486) deletes a replaced recipe photo. Codex round 1 found three real problems, and fixing
+  them passed the review size budget, so it waits on Jesse. [#489](https://github.com/jclind/prepify/pull/489) takes the `semver` security fix.
