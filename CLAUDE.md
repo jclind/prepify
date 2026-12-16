@@ -71,6 +71,11 @@ npx cypress open       # Open Cypress test runner
 npm run test:rules     # storage.rules against the Storage emulator (needs Java + the Firebase CLI; not in CI)
 ```
 
+### Ratings check on dev
+```bash
+cd server && node scripts/checkRatingsLive.js   # three accounts rate a scratch recipe on dev, then it's all deleted (needs a local server running)
+```
+
 ## Environment Variables
 
 > **Environment target:** the local `.env` / `server/.env` in this checkout point at
