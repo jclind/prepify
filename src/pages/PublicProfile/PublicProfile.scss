@@ -1,8 +1,9 @@
 @use '../../helpers.scss' as s;
 
 // Public profile page (/u/:username). Read-only showcase styled after the
-// "TikTok"-inspired direction: centered identity, divided Recipes/Saves/Made
-// counts, a subtle "location · Lv N" line, and an image-first square tile grid.
+// "TikTok"-inspired direction: centered identity, a quiet location and rank line,
+// divided Recipes/Saves/Made counts, and an image-first square tile grid. Share
+// and report sit in the header's top-right corner.
 // Classes are `pp-`-prefixed and scoped under `.public-profile` because this
 // project's SCSS is global.
 
@@ -40,6 +41,7 @@
 
   // ── Header (centered identity) ───────────────────────────────────────────────
   .pp-head {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -63,38 +65,57 @@
       background: s.$primary-text;
     }
   }
-  .pp-title-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.8rem;
-  }
   .pp-title {
+    max-width: 22ch;
+    margin-top: 0.9rem;
     font-size: s.$text-2xl;
     font-weight: 800;
+    line-height: 1.25;
     letter-spacing: -0.01em;
-  }
-  // Non-intrusive share affordance sitting beside the name.
-  // `.btn .btn--icon .btn--ghost` — local: the smaller 30px size, the quieter
-  // tertiary resting colour, and a brand-tinted hover (vs ghost's text-only).
-  .pp-share {
-    width: 30px;
-    height: 30px;
-    color: s.$tertiary-text;
-    svg {
-      font-size: s.$text-base;
-    }
-    // :not(:disabled) to outrank `.btn--ghost:hover:not(:disabled)` (0,3,0) so
-    // the brand-orange hover survives the ghost variant.
-    &:hover:not(:disabled) {
-      color: s.$primary;
-      background: rgba(s.$primary, 0.08);
-    }
+    overflow-wrap: anywhere;
   }
   .pp-handle {
     color: s.$tertiary-text;
     font-weight: 600;
+    line-height: 1.4;
     margin-top: 0.1rem;
+    overflow-wrap: anywhere;
+  }
+
+  // Share and the report menu: two matching outlined circles in the corner.
+  .pp-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    .pp-share,
+    .report-menu-trigger {
+      width: 2.5rem;
+      height: 2.5rem;
+      background: s.$white;
+      border: 1px solid s.$gray-400;
+      color: s.$secondary-text;
+      font-size: s.$text-md;
+      transition: border-color s.$hover-timing, color s.$hover-timing;
+
+      svg {
+        font-size: 1em;
+      }
+    }
+    // Flat hover, so the pair changes together. :not(:disabled) outranks
+    // `.btn--outline:hover:not(:disabled)`, which lifts.
+    .pp-share:hover:not(:disabled),
+    .report-menu-trigger:hover,
+    .report-menu-trigger.is-open {
+      transform: none;
+      box-shadow: none;
+      background: s.$white;
+      border-color: s.$primary-text;
+      color: s.$primary-text;
+    }
   }
 
   // Divided count row (Recipes / Saves / Made).
@@ -102,7 +123,7 @@
     display: flex;
     align-items: center;
     gap: 1.5rem;
-    margin: 1.1rem 0;
+    margin-top: 1.2rem;
     div {
       display: flex;
       flex-direction: column;
@@ -125,66 +146,55 @@
   .pp-bio {
     color: s.$secondary-text;
     line-height: 1.5;
-    margin-top: 0.4rem;
+    margin-top: 0.7rem;
     max-width: 46ch;
   }
 
-  // Location · Lv N — level reads as a quiet inline accent, not a loud chip.
-  .pp-loc {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: s.$tertiary-text;
-    font-size: s.$text-sm;
-    font-weight: 600;
-    margin-top: 0.5rem;
-    svg {
-      color: s.$secondary;
-    }
-    .pp-sep {
-      color: s.$gray-400;
-    }
-    .pp-lvl {
-      font-size: s.$text-fine;
-      font-weight: 800;
-      color: s.$primary-accessible;
-      // Solid (not a translucent brand tint): the tint composited against the
-      // header surface to ~#f0dfda, dropping the accessible orange to 4.34:1.
-      // This pale solid keeps the same look at a deterministic 5.1:1.
-      background: #fff2ed;
-      border-radius: s.$radius-pill;
-      padding: 0.12rem 0.55rem;
-    }
-  }
-
-  // Earned achievements — subtle chips, kept calm to fit the showcase header.
-  .pp-badges {
+  // Location and rank, in words.
+  .pp-line {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.5rem;
-    margin-top: 0.9rem;
-  }
-  .pp-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: s.$text-fine;
-    font-weight: 700;
-    color: s.$secondary-text;
-    background: #fdf3ec;
-    border: 1px solid #f0e1d4;
-    border-radius: s.$radius-pill;
-    padding: 0.32rem 0.7rem;
+    gap: 0.2rem 1rem;
+    margin-top: 0.7rem;
+    color: s.$tertiary-text;
+    font-size: s.$text-sm;
+    font-weight: 600;
+    line-height: 1.5;
+
+    > span {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 0.35rem;
+      overflow-wrap: anywhere;
+    }
     svg {
-      color: s.$primary;
-      font-size: s.$text-base;
+      flex-shrink: 0;
+      margin-top: 0.22em;
+      color: s.$secondary;
     }
   }
 
   // ── Recipe tiles (image-first card: square photo + a compact meta row) ───────
   .pp-recipes {
-    margin-top: 1.6rem;
+    margin-top: 2rem;
+  }
+  // "No recipes yet" in a card, so it holds the place the tiles would take.
+  .pp-empty {
+    justify-content: center;
+    max-width: none;
+    min-height: 260px;
+    margin: 0;
+    padding: 2.5rem 1.25rem;
+    background: s.$white;
+    border: 1px solid s.$surface-warm-border;
+    border-radius: s.$radius-2xl;
+    box-shadow: s.$elevation-3;
+
+    .empty-state__title {
+      margin: 0;
+      font-size: s.$text-lg;
+    }
   }
   .pp-grid {
     display: grid;
@@ -322,12 +332,6 @@
   // ── Loading skeleton ─────────────────────────────────────────────────────────
   // Mirrors the header + grid markup so the skeleton→content swap doesn't reflow.
   .pp-skeleton {
-    // The title row's height is driven by the 30px share affordance; zero the
-    // line-box so the inline skeleton bars don't spill past it and grow the row
-    // (which would push the whole header — counts included — down ~2px on load).
-    .pp-title-row {
-      line-height: 0;
-    }
     // Avatar: size the bar in CSS (not via width/height props) so the responsive
     // 116→92 shrink below applies — keeps it the same size as the real avatar.
     .pp-avatar-sk {

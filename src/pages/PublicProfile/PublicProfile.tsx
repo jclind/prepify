@@ -1,4 +1,4 @@
-import { AlertCircleIcon, AwardIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
+import { AlertCircleIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
@@ -31,6 +31,10 @@ const PROFILE_PAGE_SIZE = 12
 // enough to fill the fold without over-reserving for cooks with few recipes.
 const SKELETON_TILE_COUNT = 6
 
+// The rank every cook starts with. It says nothing about them yet, so the header
+// leaves it out until they earn the next one.
+const STARTING_RANK = 'New Cook'
+
 // One recipe tile, mirroring `.pp-tile`'s real markup so the skeleton→content
 // swap is the same height: a square media fill, a 2-line title, and a meta row.
 const PpTileSkeleton: FC = () => (
@@ -51,14 +55,14 @@ const PpTileSkeleton: FC = () => (
   </div>
 )
 
-// Full-page profile skeleton: the centered identity header (avatar, handle,
-// divided counts, bio/level line) plus the tile grid — same wrappers as the
+// Full-page profile skeleton: the centered identity header (avatar, name, handle,
+// location/rank line, divided counts) plus the tile grid — same wrappers as the
 // loaded page so the layout box is reserved from frame 1 (see
 // docs/design/loading-states.md).
 const ProfileSkeleton: FC = () => (
   <>
     {/* Each bar sits INSIDE the real element (`.pp-title`, `.pp-handle`, `b`,
-        `span`, `.pp-loc`) so it inherits that element's font-size/line-height —
+        `span`, `.pp-line`) so it inherits that element's font-size/line-height —
         the line-box that sets the row's height. A free-floating bar with a fixed
         pixel height reserves a shorter line than the real text and the row below
         it drops on load (measured the counts row jumping 9px before this). */}
@@ -68,14 +72,14 @@ const ProfileSkeleton: FC = () => (
         containerClassName='pp-avatar-sk'
         baseColor={skeletonColor}
       />
-      <div className='pp-title-row'>
-        <h1 className='pp-title'>
-          <Skeleton inline width={150} baseColor={skeletonColor} />
-        </h1>
-        <Skeleton inline circle width={30} height={30} baseColor={skeletonColor} />
-      </div>
+      <h1 className='pp-title'>
+        <Skeleton inline width={150} baseColor={skeletonColor} />
+      </h1>
       <p className='pp-handle'>
         <Skeleton inline width={120} baseColor={skeletonColor} />
+      </p>
+      <p className='pp-line'>
+        <Skeleton inline width={140} baseColor={skeletonColor} />
       </p>
       <div className='pp-counts'>
         <div>
@@ -105,9 +109,6 @@ const ProfileSkeleton: FC = () => (
           </span>
         </div>
       </div>
-      <p className='pp-loc'>
-        <Skeleton inline width={140} baseColor={skeletonColor} />
-      </p>
     </header>
 
     <section className='pp-recipes'>
@@ -303,6 +304,21 @@ const PublicProfile: FC = () => {
   // header shows only the @handle then instead of the same word twice.
   const hasName = profile.displayName !== profile.username
 
+  const showRank = profile.rank !== STARTING_RANK
+
+  // A zero says nothing a visitor can use, so only the counts above it show.
+  const counts = [
+    {
+      label: profile.recipesTotalCount === 1 ? 'Recipe' : 'Recipes',
+      value: profile.recipesTotalCount,
+    },
+    {
+      label: profile.recipesSavesTotal === 1 ? 'Save' : 'Saves',
+      value: profile.recipesSavesTotal,
+    },
+    { label: 'Made', value: profile.recipesMadeTotal },
+  ].filter(({ value }) => value > 0)
+
   // Social/meta values for this profile.
   const profileTitle = hasName
     ? `${profile.displayName} (@${profile.username}) · Prepify`
@@ -349,13 +365,43 @@ const PublicProfile: FC = () => {
           />
         )}
 
-        <div className='pp-title-row'>
-          <h1 className='pp-title'>
-            {hasName ? profile.displayName : `@${profile.username}`}
-          </h1>
+        <h1 className='pp-title'>
+          {hasName ? profile.displayName : `@${profile.username}`}
+        </h1>
+        {hasName && <p className='pp-handle'>@{profile.username}</p>}
+
+        {profile.bio && <p className='pp-bio'>{profile.bio}</p>}
+
+        {(profile.location || showRank) && (
+          <p className='pp-line'>
+            {profile.location && (
+              <span>
+                <MapPinIcon /> {profile.location}
+              </span>
+            )}
+            {showRank && <span>{profile.rank}</span>}
+          </p>
+        )}
+
+        {counts.length > 0 && (
+          <div className='pp-counts'>
+            {counts.map(({ label, value }, i) => (
+              <React.Fragment key={label}>
+                {i > 0 && <div className='pp-div' />}
+                <div>
+                  <b>{formatCompactCount(value)}</b>
+                  <span>{label}</span>
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+
+        {/* Pinned to the header's top-right corner, away from the name. */}
+        <div className='pp-actions'>
           <button
             type='button'
-            className='pp-share btn btn--icon btn--ghost'
+            className='pp-share btn btn--icon btn--outline'
             onClick={handleShare}
             aria-label='Share this profile'
             title='Share this profile'
@@ -373,48 +419,6 @@ const PublicProfile: FC = () => {
             />
           )}
         </div>
-        {hasName && <p className='pp-handle'>@{profile.username}</p>}
-
-        <div className='pp-counts'>
-          <div>
-            <b>{formatCompactCount(profile.recipesTotalCount)}</b>
-            <span>Recipes</span>
-          </div>
-          <div className='pp-div' />
-          <div>
-            <b>{formatCompactCount(profile.recipesSavesTotal)}</b>
-            <span>Saves</span>
-          </div>
-          <div className='pp-div' />
-          <div>
-            <b>{formatCompactCount(profile.recipesMadeTotal)}</b>
-            <span>Made</span>
-          </div>
-        </div>
-
-        {profile.bio && <p className='pp-bio'>{profile.bio}</p>}
-
-        <p className='pp-loc'>
-          {profile.location && (
-            <>
-              <MapPinIcon /> {profile.location}
-              <span className='pp-sep'>·</span>
-            </>
-          )}
-          <span className='pp-lvl' title={profile.rank}>
-            Lv {profile.level}
-          </span>
-        </p>
-
-        {profile.achievements.length > 0 && (
-          <div className='pp-badges'>
-            {profile.achievements.map(a => (
-              <span key={a.id} className='pp-badge' title={a.description}>
-                <AwardIcon /> {a.name}
-              </span>
-            ))}
-          </div>
-        )}
       </header>
 
       <section className='pp-recipes'>
@@ -508,9 +512,9 @@ const PublicProfile: FC = () => {
           </>
         ) : (
           <EmptyState
+            className='pp-empty'
             icon={<BookOpenIcon />}
             title='No recipes yet'
-            description={`${profile.displayName} hasn’t published any recipes yet — check back soon.`}
           />
         )}
       </section>
