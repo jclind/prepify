@@ -37,6 +37,7 @@ import {
   missingDataStatuses,
   withIngredientStatus,
 } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
+import { AddBoxHandle, LeftoverText } from 'src/pages/AddRecipe/leftoverText'
 import {
   validateRecipeForm,
   isRecipeFormValid,
@@ -233,6 +234,14 @@ export function useRecipeForm(
   // The lines of ingredients with no price, while the "publish without these
   // prices?" warning is open. Null when it's closed.
   const [unpricedWarning, setUnpricedWarning] = useState<string[] | null>(null)
+
+  // The add boxes own their text, so typing in one doesn't re-render the form.
+  // Publishing reads it through these.
+  const ingredientBoxRef = useRef<AddBoxHandle>(null)
+  const instructionBoxRef = useRef<AddBoxHandle>(null)
+  // What's still typed in the add boxes, while the "you didn't add this"
+  // warning is open. Null when it's closed.
+  const [leftoverText, setLeftoverText] = useState<LeftoverText | null>(null)
 
   // Per-row ingredient enrichment status, lifted here (rather than living in
   // IngredientsContainer) so submission can be gated while any row's
@@ -523,9 +532,12 @@ export function useRecipeForm(
     enrichmentPending,
   ])
 
-  // `skipPriceCheck` is the author answering the unpriced warning with
-  // "publish anyway". Every other caller goes through handleSubmit.
-  const submit = async (skipPriceCheck: boolean) => {
+  // Each skip is the author answering that warning with "go on anyway". Every
+  // other caller goes through handleSubmit.
+  const submit = async ({
+    skipLeftoverCheck = false,
+    skipPriceCheck = false,
+  } = {}) => {
     if (addRecipeLoading) return
     setHasAttemptedSubmit(true)
     const submitErrors = validate(true)
@@ -543,6 +555,17 @@ export function useRecipeForm(
       }
       addRecipeFormRef?.current && addRecipeFormRef.current.scrollTo(0, 0)
       return
+    }
+
+    // Text typed but never added isn't in the recipe. Ask first, since adding it
+    // can change what the price check below finds.
+    if (!skipLeftoverCheck) {
+      const ingredient = ingredientBoxRef.current?.text ?? ''
+      const instruction = instructionBoxRef.current?.text ?? ''
+      if (ingredient || instruction) {
+        setLeftoverText({ ingredient, instruction })
+        return
+      }
     }
 
     // A row with no price adds $0, so the published per-serving price would be
@@ -634,10 +657,25 @@ export function useRecipeForm(
     setLoadingProgress(100)
   }
 
-  const handleSubmit = () => submit(false)
+  const handleSubmit = () => submit()
+  // Back to the form rather than on to publishing: a new ingredient still has
+  // its price lookup to run, and the author gets to see what was added.
+  const addLeftoverText = () => {
+    if (leftoverText?.ingredient) ingredientBoxRef.current?.add()
+    if (leftoverText?.instruction) instructionBoxRef.current?.add()
+    setLeftoverText(null)
+  }
+  const discardLeftoverText = () => {
+    ingredientBoxRef.current?.clear()
+    instructionBoxRef.current?.clear()
+    setLeftoverText(null)
+    // The boxes still hold the old text until React re-renders.
+    return submit({ skipLeftoverCheck: true })
+  }
+  const closeLeftoverText = () => setLeftoverText(null)
   const publishWithoutPrices = () => {
     setUnpricedWarning(null)
-    return submit(true)
+    return submit({ skipLeftoverCheck: true, skipPriceCheck: true })
   }
   const closeUnpricedWarning = () => setUnpricedWarning(null)
 
@@ -675,7 +713,13 @@ export function useRecipeForm(
     resumedFromDraft,
     addRecipeFormRef,
     // handlers
+    ingredientBoxRef,
+    instructionBoxRef,
     handleSubmit,
+    leftoverText,
+    addLeftoverText,
+    discardLeftoverText,
+    closeLeftoverText,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,

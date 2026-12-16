@@ -1,4 +1,4 @@
-import React, { FC, useCallback, useRef } from 'react'
+import React, { FC, Ref, useCallback, useRef } from 'react'
 import { parseIngredientString } from '@jclind/ingredient-parser'
 import { v4 as uuidv4 } from 'uuid'
 import { toast } from 'react-hot-toast'
@@ -10,6 +10,7 @@ import RecipeAPI, {
 import AddLabel from 'src/pages/AddRecipe/AddLabel/AddLabel'
 import IngredientList from 'src/pages/AddRecipe/Ingredients/IngredientList/IngredientList'
 import IngredientsInput from 'src/pages/AddRecipe/Ingredients/IngredientsInput'
+import { AddBoxHandle } from 'src/pages/AddRecipe/leftoverText'
 import { isUnpricedIngredient } from 'src/util/unpricedIngredients'
 import {
   IngredientEnrichTimeoutError,
@@ -26,6 +27,7 @@ type IngredientsContainerProps = {
   // lookup is still in flight.
   statusById: Record<string, IngredientStatus>
   setItemStatus: (id: string, status: IngredientStatus | null) => void
+  addBoxRef?: Ref<AddBoxHandle>
 }
 
 const IngredientsContainer: FC<IngredientsContainerProps> = ({
@@ -33,6 +35,7 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   setIngredients,
   statusById,
   setItemStatus,
+  addBoxRef,
 }) => {
   // Current list mirrored into a ref so the async settle paths below can check
   // whether their row still exists without going stale (enrichInPlace's
@@ -186,7 +189,7 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
 
   return (
     <div className='ingredients-container'>
-      <IngredientsInput onAdd={addIngredient} />
+      <IngredientsInput onAdd={addIngredient} addBoxRef={addBoxRef} />
       <IngredientList
         ingredients={ingredients}
         setIngredients={setIngredients}
