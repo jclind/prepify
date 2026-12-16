@@ -84,10 +84,28 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
     addLeftoverText,
     discardLeftoverText,
     closeLeftoverText,
+    focusLeftoverBox,
+    nextStep,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,
   } = useRecipeForm(initialRecipe, startOver)
+
+  // After "Add and publish" the button is busy when the price warning opens, so
+  // the modal has nothing to hand focus back to when it closes.
+  const submitRef = useRef<HTMLButtonElement>(null)
+  const refocusSubmit = () =>
+    submitRef.current?.focus({ preventScroll: true })
+  // Going busy also drops the button's focus. A save that failed gives it back.
+  const questionOpen = leftoverText !== null || unpricedWarning !== null
+  const wasLoading = useRef(false)
+  useEffect(() => {
+    const finished = wasLoading.current && !addRecipeLoading
+    wasLoading.current = addRecipeLoading
+    if (finished && !questionOpen && document.activeElement === document.body) {
+      refocusSubmit()
+    }
+  }, [addRecipeLoading, questionOpen])
 
   // A new recipe starts in the title field. An edit or a resumed draft doesn't.
   const titleRef = useRef<HTMLInputElement>(null)
@@ -144,6 +162,9 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             while it was loading stays. */}
         <div
           className='container'
+          // Locked while it publishes, or while it waits for a price to publish:
+          // an edit made now would be left out, or saved half done.
+          inert={addRecipeLoading}
           style={draftLoadError ? { display: 'none' } : undefined}
         >
           <div className='container-inner' ref={addRecipeFormRef}>
@@ -306,6 +327,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             ingredients={ingredients}
             isValid={isFormValid}
             loading={addRecipeLoading}
+            submitRef={submitRef}
             onSubmit={handleSubmit}
             submitLabel={isEditMode ? 'Save Changes' : 'Create Recipe'}
             onCancel={
@@ -317,8 +339,10 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
         )}
         <LeftoverTextModal
           leftover={leftoverText}
+          nextStep={nextStep}
           isEditMode={isEditMode}
           onClose={closeLeftoverText}
+          onAfterClose={focusLeftoverBox}
           onAdd={addLeftoverText}
           onDiscard={discardLeftoverText}
         />
@@ -327,6 +351,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
           isEditMode={isEditMode}
           onAddPrices={closeUnpricedWarning}
           onPublishAnyway={publishWithoutPrices}
+          onAfterClose={refocusSubmit}
         />
       </div>
     </>

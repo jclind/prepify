@@ -1,5 +1,8 @@
 import React, { FC } from 'react'
-import PublishWarningModal from 'src/pages/AddRecipe/PublishWarningModal'
+import { ShoppingBasketIcon } from 'src/Components/icons'
+import PublishWarningModal, {
+  IngredientMarker,
+} from 'src/pages/AddRecipe/PublishWarningModal'
 
 type UnpricedIngredientsModalProps = {
   // The typed lines of the rows with no price. Null keeps the modal closed.
@@ -7,6 +10,7 @@ type UnpricedIngredientsModalProps = {
   isEditMode: boolean
   onAddPrices: () => void
   onPublishAnyway: () => void
+  onAfterClose: () => void
 }
 
 // Asked at publish when some rows have no price. Each one adds $0 to the
@@ -17,9 +21,20 @@ const UnpricedIngredientsModal: FC<UnpricedIngredientsModalProps> = ({
   isEditMode,
   onAddPrices,
   onPublishAnyway,
+  onAfterClose,
 }) => (
   <PublishWarningModal
-    lines={lines}
+    rows={
+      lines &&
+      lines.map(text => ({
+        marker: (
+          <IngredientMarker>
+            <ShoppingBasketIcon aria-hidden='true' />
+          </IngredientMarker>
+        ),
+        text,
+      }))
+    }
     heading={
       lines?.length === 1
         ? '1 ingredient has no price'
@@ -32,6 +47,7 @@ const UnpricedIngredientsModal: FC<UnpricedIngredientsModalProps> = ({
       onClick: onPublishAnyway,
     }}
     onClose={onAddPrices}
+    onAfterClose={onAfterClose}
   >
     The cost per serving leaves these out, so it will look lower than it is.
     Select "add price" on a row to fill one in. A row whose lookup failed needs a

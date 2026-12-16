@@ -16,6 +16,7 @@ interface AddRecipeSummaryBarProps {
   ingredients: IngredientsType[]
   isValid: boolean
   loading: boolean
+  submitRef?: React.Ref<HTMLButtonElement>
   onSubmit: () => void
   submitLabel?: string
   // When provided (edit mode), renders a Cancel button alongside submit.
@@ -43,6 +44,7 @@ const AddRecipeSummaryBar: FC<AddRecipeSummaryBarProps> = ({
   ingredients,
   isValid,
   loading,
+  submitRef,
   onSubmit,
   submitLabel = 'Create Recipe',
   onCancel,
@@ -94,6 +96,7 @@ const AddRecipeSummaryBar: FC<AddRecipeSummaryBarProps> = ({
             </button>
           )}
           <button
+            ref={submitRef}
             className={`submit-btn btn ${isValid ? 'valid' : 'invalid'}`}
             disabled={loading}
             aria-busy={loading}

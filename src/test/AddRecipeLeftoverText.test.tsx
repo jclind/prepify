@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import AddRecipe from 'src/pages/AddRecipe/AddRecipe'
 import RecipeAPI from 'src/api/recipes'
+import { INGREDIENT_MAX_LENGTH } from 'src/util/recipeLimits'
 
 // Text typed into an add box and never added used to vanish on publish. Runs
 // the real ingredient and instruction containers, in edit mode so the form
@@ -82,6 +83,7 @@ const savedData = () => editRecipe.mock.calls[0][1]
 describe('publishing with text left in an add box', () => {
   beforeAll(() => {
     HTMLElement.prototype.scrollTo = vi.fn() as any
+    HTMLElement.prototype.scrollIntoView = vi.fn() as any
   })
   beforeEach(() => {
     editRecipe.mockReset()
@@ -98,28 +100,26 @@ describe('publishing with text left in an add box', () => {
     renderForm()
     await user.type(instructionBox(), 'Serve warm')
     await user.click(save())
-    expect(
-      await screen.findByText("You have an instruction you didn't add")
-    ).toBeInTheDocument()
-    expect(screen.getByText('Serve warm')).toBeInTheDocument()
+    expect(await screen.findByText("You didn't add this")).toBeInTheDocument()
+    // Numbered as the step it would become: the recipe has one.
+    expect(screen.getByText('Serve warm').closest('li')).toHaveTextContent(
+      'Step 2Serve warm'
+    )
     expect(editRecipe).not.toHaveBeenCalled()
   })
 
-  it('"Add it" puts the instruction in the list, and the next save includes it', async () => {
+  it('"Add and save" saves with the instruction in the list', async () => {
     const user = userEvent.setup()
     renderForm()
     await user.type(instructionBox(), 'Serve warm')
     await user.click(save())
-    await user.click(await screen.findByRole('button', { name: 'Add it' }))
-    expect(instructionBox()).toHaveValue('')
-    expect(editRecipe).not.toHaveBeenCalled()
-
-    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
     await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
     expect(savedData().instructions).toEqual([
       expect.objectContaining({ content: 'Mix well', index: 1 }),
       expect.objectContaining({ content: 'Serve warm', index: 2 }),
     ])
+    expect(instructionBox()).toHaveValue('')
   })
 
   it('"Save without it" saves the rest and empties the box', async () => {
@@ -137,19 +137,18 @@ describe('publishing with text left in an add box', () => {
     ['"Go back"', (user: UserEvent) =>
       user.click(screen.getByRole('button', { name: 'Go back' }))],
     ['Escape', (user: UserEvent) => user.keyboard('{Escape}')],
-  ])('%s returns to the form with the text still in the box', async (_, close) => {
+  ])('%s goes to the box, with the text still in it', async (_, close) => {
     const user = userEvent.setup()
     renderForm()
     await user.type(instructionBox(), 'Serve warm')
     await user.click(save())
-    await screen.findByText("You have an instruction you didn't add")
+    await screen.findByText("You didn't add this")
     await close(user)
     await waitFor(() =>
-      expect(
-        screen.queryByText("You have an instruction you didn't add")
-      ).not.toBeInTheDocument()
+      expect(screen.queryByText("You didn't add this")).not.toBeInTheDocument()
     )
     expect(instructionBox()).toHaveValue('Serve warm')
+    expect(instructionBox()).toHaveFocus()
     expect(editRecipe).not.toHaveBeenCalled()
   })
 
@@ -178,20 +177,96 @@ describe('publishing with text left in an add box', () => {
     )
   })
 
-  it('adds a leftover ingredient with its price lookup', async () => {
+  it('"Add and save" waits for the new ingredient\'s price', async () => {
     const user = userEvent.setup()
+    let finishLookup = (_: unknown) => {}
+    getIngredientData.mockReturnValue(new Promise(r => (finishLookup = r)))
     renderForm()
     await user.type(ingredientBox(), '1 cup milk')
     await user.click(save())
-    expect(
-      await screen.findByText("You have an ingredient you didn't add")
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Add it' }))
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
     expect(getIngredientData).toHaveBeenCalledWith('1 cup milk')
+    expect(editRecipe).not.toHaveBeenCalled()
+    // Busy, not an error, and a second click can't start another save.
+    const busy = document.querySelector('.submit-btn')
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText(/still loading/i)).not.toBeInTheDocument()
 
-    await user.click(save())
+    finishLookup({
+      parsedIngredient: parsed('1 cup milk', 'milk'),
+      ingredientData: { name: 'milk', totalPriceUSACents: 80 },
+    })
     await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
     expect(savedData().ingredients[1].ingredientData.totalPriceUSACents).toBe(80)
+  })
+
+  it('asks about the price when the added ingredient comes back without one', async () => {
+    const user = userEvent.setup()
+    getIngredientData.mockImplementation(async (line: string) => ({
+      parsedIngredient: parsed(line, 'milk'),
+      ingredientData: { name: 'milk', totalPriceUSACents: null },
+    }))
+    renderForm()
+    await user.type(ingredientBox(), '1 cup milk')
+    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
+    expect(await screen.findByText('1 ingredient has no price')).toBeInTheDocument()
+    expect(editRecipe).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+    expect(savedData().ingredients).toHaveLength(2)
+  })
+
+  it('locks the form while it waits for the price', async () => {
+    const user = userEvent.setup()
+    let finishLookup = (_: unknown) => {}
+    getIngredientData.mockReturnValue(new Promise(r => (finishLookup = r)))
+    renderForm()
+    const form = instructionBox().closest('.container')
+    expect(form).not.toHaveAttribute('inert')
+    await user.type(ingredientBox(), '1 cup milk')
+    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
+    // An edit made now could be missing from what's saved.
+    expect(form).toHaveAttribute('inert')
+
+    // No price, so it stops to ask. Going back unlocks the form.
+    finishLookup({
+      parsedIngredient: parsed('1 cup milk', 'milk'),
+      ingredientData: { name: 'milk', totalPriceUSACents: null },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add prices' }))
+    expect(form).not.toHaveAttribute('inert')
+    await waitFor(() => expect(save()).toHaveFocus())
+    expect(editRecipe).not.toHaveBeenCalled()
+  })
+
+  it('gives focus back to the button when the save fails', async () => {
+    const user = userEvent.setup()
+    editRecipe.mockResolvedValue({ status: 'error', message: 'Try again' })
+    renderForm()
+    await user.type(instructionBox(), 'Serve warm')
+    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
+    await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(save()).toHaveFocus())
+    // The added step is kept for the next try.
+    expect(screen.getAllByText('Serve warm').length).toBeGreaterThan(0)
+  })
+
+  it('does not save when the ingredient box refuses the text', async () => {
+    const user = userEvent.setup()
+    renderForm()
+    const tooLong = 'a'.repeat(INGREDIENT_MAX_LENGTH + 1)
+    await user.click(ingredientBox())
+    await user.paste(tooLong)
+    await user.click(save())
+    await user.click(await screen.findByRole('button', { name: 'Add and save' }))
+    expect(await screen.findByText(/An ingredient cannot exceed/)).toBeInTheDocument()
+    expect(ingredientBox()).toHaveValue(tooLong)
+    expect(ingredientBox()).toHaveFocus()
+    expect(editRecipe).not.toHaveBeenCalled()
   })
 
   it('covers both boxes in one question', async () => {
@@ -200,14 +275,14 @@ describe('publishing with text left in an add box', () => {
     await user.type(ingredientBox(), '1 cup milk')
     await user.type(instructionBox(), 'Serve warm')
     await user.click(save())
+    expect(await screen.findByText("You didn't add these")).toBeInTheDocument()
     expect(
-      await screen.findByText(
-        "You have an ingredient and an instruction you didn't add"
-      )
+      screen.getByRole('button', { name: 'Save without them' })
     ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Add them' }))
-    expect(ingredientBox()).toHaveValue('')
-    expect(instructionBox()).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Add and save' }))
+    await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
+    expect(savedData().ingredients).toHaveLength(2)
+    expect(savedData().instructions).toHaveLength(2)
   })
 
   it('ignores a box holding only spaces', async () => {
