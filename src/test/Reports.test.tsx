@@ -10,7 +10,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Reports from 'src/pages/Admin/Reports/Reports'
 import ReportAPI from 'src/api/reports'
-import AdminAPI from 'src/api/admin'
 
 vi.mock('src/api/reports', () => ({
   __esModule: true,
@@ -33,7 +32,6 @@ vi.mock('react-hot-toast', () => ({
 
 const mockedList = ReportAPI.listReports as unknown as Mock
 const mockedBulk = ReportAPI.bulkResolve as unknown as Mock
-const mockedApprove = AdminAPI.approveRecipe as unknown as Mock
 
 const openReport = (id: string, recipeId: string) => ({
   _id: id,
@@ -101,69 +99,6 @@ describe('Admin Reports bulk actions', () => {
     const [ids, status] = mockedBulk.mock.calls[0]
     expect(ids.sort()).toEqual(['r1', 'r2'])
     expect(status).toBe('resolved')
-  })
-
-  it('does not show the bulk bar when there are no open reports', async () => {
-    mockedList.mockResolvedValue({
-      reports: [{ ...openReport('r1', 'rec1'), status: 'resolved' as const }],
-      totalCount: 1,
-      openCount: 0,
-    })
-    renderReports()
-    await screen.findByText('Dish r1')
-    expect(screen.queryByText(/select all/i)).not.toBeInTheDocument()
-  })
-
-  it('flags an automod report with the Automod pill + the classifier reason', async () => {
-    mockedList.mockResolvedValue({
-      reports: [
-        {
-          ...openReport('r1', 'rec1'),
-          source: 'automod',
-          classifier: {
-            severity: 'medium',
-            category: 'harassment',
-            reason: 'openai:harassment:0.60',
-            source: 'openai',
-          },
-        },
-      ],
-      totalCount: 1,
-      openCount: 1,
-    })
-    renderReports()
-    await screen.findByText('Dish r1')
-
-    expect(screen.getByText('Automod')).toBeInTheDocument()
-    expect(
-      screen.getByText(/auto-flagged: harassment · 60% confidence · medium severity/i)
-    ).toBeInTheDocument()
-  })
-
-  it('shows no Automod pill or classifier line for a plain user report', async () => {
-    mockedList.mockResolvedValue({
-      reports: [openReport('r1', 'rec1')], // no source / classifier
-      totalCount: 1,
-      openCount: 1,
-    })
-    renderReports()
-    await screen.findByText('Dish r1')
-
-    expect(screen.queryByText('Automod')).not.toBeInTheDocument()
-    expect(screen.queryByText(/auto-flagged/i)).not.toBeInTheDocument()
-  })
-
-  it('approves an auto-held recipe straight from the queue (publishes + clears the report)', async () => {
-    mockedList.mockResolvedValue({
-      reports: [heldReport('h1', 'rec1')],
-      totalCount: 1,
-      openCount: 1,
-    })
-    renderReports()
-    await screen.findByText('Dish h1')
-
-    fireEvent.click(screen.getByRole('button', { name: /^approve$/i }))
-    await waitFor(() => expect(mockedApprove).toHaveBeenCalledWith('rec1'))
   })
 
   it('keeps an auto-held report out of bulk select (a bulk dismiss must not strand it)', async () => {

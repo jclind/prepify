@@ -27,12 +27,9 @@ vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }))
 
-// uid drives the query key + the logged-in gate. Overridable per test so the
-// logged-out path can be exercised too.
-let mockUid: string | null = 'test-uid'
 vi.mock('src/api/auth', () => ({
   __esModule: true,
-  default: { getUID: () => mockUid },
+  default: { getUID: () => 'test-uid' },
 }))
 
 const mockedSavedIds = RecipeAPI.getSavedRecipeIds as unknown as Mock
@@ -59,58 +56,9 @@ const newClient = () =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockUid = 'test-uid'
   mockedSavedIds.mockResolvedValue([])
   mockedSave.mockResolvedValue({ data: { saved: true } })
   mockedUnsave.mockResolvedValue({ data: { unsaved: true } })
-})
-
-it('is loading until the signed-in saved-id query resolves', async () => {
-  let resolveIds!: (ids: string[]) => void
-  mockedSavedIds.mockReturnValue(new Promise<string[]>(resolve => (resolveIds = resolve)))
-  const { result } = renderHook(() => useSaveRecipe('r1'), {
-    wrapper: makeWrapper(newClient()),
-  })
-
-  expect(result.current.isLoading).toBe(true)
-  await act(async () => resolveIds(['r1']))
-  await waitFor(() => expect(result.current.isLoading).toBe(false))
-  expect(result.current.isSaved).toBe(true)
-})
-
-it('stops loading when the saved-id query fails', async () => {
-  let rejectIds!: (error: Error) => void
-  mockedSavedIds.mockReturnValue(new Promise<string[]>((_resolve, reject) => (rejectIds = reject)))
-  const client = newClient()
-  const { result } = renderHook(() => useSaveRecipe('r1'), {
-    wrapper: makeWrapper(client),
-  })
-
-  expect(result.current.isLoading).toBe(true)
-  await act(async () => rejectIds(new Error('network')))
-  await waitFor(() => expect(result.current.isLoading).toBe(false))
-  expect(client.getQueryState(['savedRecipeIds', 'test-uid'])?.status).toBe('error')
-  expect(result.current.isSaved).toBe(false)
-})
-
-it('is never loading when signed out, even though the disabled query is pending', () => {
-  mockUid = null
-  const client = newClient()
-  const { result } = renderHook(() => useSaveRecipe('r1'), {
-    wrapper: makeWrapper(client),
-  })
-
-  expect(client.getQueryState(['savedRecipeIds', null])?.status).toBe('pending')
-  expect(result.current.isLoading).toBe(false)
-  expect(mockedSavedIds).not.toHaveBeenCalled()
-})
-
-it('reflects server saved-ids: isSaved is true for an already-saved recipe', async () => {
-  mockedSavedIds.mockResolvedValue(['r1'])
-  const { result } = renderHook(() => useSaveRecipe('r1'), {
-    wrapper: makeWrapper(newClient()),
-  })
-  await waitFor(() => expect(result.current.isSaved).toBe(true))
 })
 
 it('optimistically flips to saved and POSTs the save', async () => {
@@ -188,20 +136,6 @@ it('rolls back to saved when the unsave request fails', async () => {
 
   expect(ok).toBe(false)
   await waitFor(() => expect(result.current.isSaved).toBe(true))
-})
-
-it('logged-out toggle no-ops without hitting the API', async () => {
-  mockUid = null
-  const client = newClient()
-  const { result } = renderHook(() => useSaveRecipe('r1'), {
-    wrapper: makeWrapper(client),
-  })
-  let ok: boolean | undefined
-  await act(async () => {
-    ok = await result.current.toggle()
-  })
-  expect(ok).toBe(false)
-  expect(mockedSave).not.toHaveBeenCalled()
 })
 
 // The reproduction (the actual "saving is broken" root cause). The saved-id

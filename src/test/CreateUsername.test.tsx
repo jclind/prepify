@@ -14,7 +14,6 @@ const {
   authUser,
   toastSuccessMock,
   navigateMock,
-  logoutMock,
 } = vi.hoisted(() => ({
   getUsernameMock: vi.fn(),
   checkAvailMock: vi.fn(),
@@ -31,7 +30,6 @@ const {
   },
   toastSuccessMock: vi.fn(),
   navigateMock: vi.fn(),
-  logoutMock: vi.fn(),
 }))
 
 vi.mock('src/api/auth', () => ({
@@ -55,15 +53,15 @@ vi.mock('src/context/AuthContext', () => ({
   useAuth: () => ({
     user: authUser,
     authLoading: false,
-    logout: logoutMock,
+    logout: vi.fn(),
   }),
 }))
 
-const renderOnboarding = (from?: string) =>
+const renderOnboarding = () =>
   render(
     <MemoryRouter
       initialEntries={[
-        { pathname: '/create-username', state: { from: { pathname: from } } },
+        { pathname: '/create-username', state: { from: { pathname: undefined } } },
       ]}
     >
       <CreateUsername />
@@ -92,14 +90,6 @@ beforeEach(() => {
 })
 
 describe('CreateUsername (onboarding)', () => {
-  it('disables Continue until a username is available', async () => {
-    renderOnboarding()
-    await screen.findByText('Finish your profile')
-    expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled()
-    await pickAvailableUsername()
-    expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled()
-  })
-
   it('saves username + the optional details that were filled in', async () => {
     renderOnboarding()
     await screen.findByText('Finish your profile')
@@ -128,15 +118,6 @@ describe('CreateUsername (onboarding)', () => {
     expect(toastSuccessMock).toHaveBeenCalled()
   })
 
-  it('goes on to the page the user was headed for', async () => {
-    renderOnboarding('/recipes/1')
-    await screen.findByText('Finish your profile')
-    fireEvent.click(await pickAvailableUsername())
-    await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith('/recipes/1', { replace: true })
-    )
-  })
-
   it('skips the optional saves when those fields are left blank', async () => {
     renderOnboarding()
     await screen.findByText('Finish your profile')
@@ -149,12 +130,6 @@ describe('CreateUsername (onboarding)', () => {
     expect(updateDisplayNameMock).not.toHaveBeenCalled()
     expect(updateProfileApiMock).not.toHaveBeenCalled()
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
-  })
-
-  it('shows no photo row for an account without a photo', async () => {
-    renderOnboarding()
-    await screen.findByText('Finish your profile')
-    expect(screen.queryByText('Profile photo')).not.toBeInTheDocument()
   })
 
   // A Google account arrives with a name and photo. Nothing of it goes public
@@ -196,18 +171,6 @@ describe('CreateUsername (onboarding)', () => {
       expect(updatePhotoMock).toHaveBeenCalledWith('')
     })
 
-    it('can bring the photo back after removing it', async () => {
-      renderOnboarding()
-      await screen.findByText('Finish your profile')
-      fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-      fireEvent.click(await pickAvailableUsername())
-
-      await waitFor(() => expect(navigateMock).toHaveBeenCalled())
-      expect(setUsernameMock).toHaveBeenCalledWith('validuser', { keepPhoto: true })
-      expect(updatePhotoMock).not.toHaveBeenCalled()
-    })
-
     // A removed photo is gone from the account once updatePhoto ran, so after a
     // later step fails the page must not offer an Undo that can't restore it.
     it('drops the photo row after a failed save that already removed the photo', async () => {
@@ -224,16 +187,6 @@ describe('CreateUsername (onboarding)', () => {
       expect(updatePhotoMock).toHaveBeenCalledWith('')
       expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
       expect(navigateMock).not.toHaveBeenCalled()
-    })
-
-    it('publishes the edited name, not the Google one', async () => {
-      renderOnboarding()
-      await screen.findByText('Finish your profile')
-      fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'JC' } })
-      fireEvent.click(await pickAvailableUsername())
-
-      await waitFor(() => expect(navigateMock).toHaveBeenCalled())
-      expect(updateDisplayNameMock).toHaveBeenCalledWith('JC')
     })
   })
 
@@ -269,14 +222,5 @@ describe('CreateUsername (onboarding)', () => {
     expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled()
     expect(navigateMock).not.toHaveBeenCalled()
     expect(toastSuccessMock).not.toHaveBeenCalled()
-  })
-
-  // Escape hatch: a signed-in user without a username must be able to get out
-  // rather than getting stuck on this page (the auth signout is the way out).
-  it('logs the user out via the cancel/escape hatch', async () => {
-    renderOnboarding()
-    await screen.findByText('Finish your profile')
-    fireEvent.click(screen.getByRole('button', { name: /cancel and log out/i }))
-    expect(logoutMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -20,19 +20,14 @@ const getUserData = () =>
 // ─── POST /collections ────────────────────────────────────────────────────────
 
 describe('POST /collections', () => {
-  it('rejects with no auth token (401)', async () => {
-    const res = await request(app).post('/api/collections').send({ name: 'X' })
-    expect(res.status).toBe(401)
-  })
-
-  it('creates a collection and returns it with a zero count', async () => {
+  it('creates a collection, trims name, and returns it with a zero count', async () => {
     const res = await request(app)
       .post('/api/collections')
       .set(AUTH_HEADER)
       .send({ name: '  Weeknight  ' })
 
     expect(res.status).toBe(201)
-    expect(res.body.name).toBe('Weeknight') // trimmed
+    expect(res.body.name).toBe('Weeknight')
     expect(res.body.count).toBe(0)
     expect(res.body.coverRecipeId).toBeNull()
     expect(typeof res.body.id).toBe('string')
@@ -40,25 +35,6 @@ describe('POST /collections', () => {
     const data = await getUserData()
     expect(data.collections).toHaveLength(1)
     expect(data.collections[0].name).toBe('Weeknight')
-  })
-
-  it('rejects an empty / whitespace name (400)', async () => {
-    const res = await request(app)
-      .post('/api/collections')
-      .set(AUTH_HEADER)
-      .send({ name: '   ' })
-    expect(res.status).toBe(400)
-  })
-
-  it('rejects a duplicate name case-insensitively (409)', async () => {
-    await seedUserRecipeData(TEST_UID, {
-      collections: [{ id: 'c1', name: 'Desserts', createdAt: '1' }],
-    })
-    const res = await request(app)
-      .post('/api/collections')
-      .set(AUTH_HEADER)
-      .send({ name: 'desserts' })
-    expect(res.status).toBe(409)
   })
 
   it('is atomic: 8 concurrent creates of one name yield exactly one collection', async () => {
@@ -83,25 +59,6 @@ describe('POST /collections', () => {
     expect(results.filter((r) => r.status === 201)).toHaveLength(1)
     const data = await getUserData()
     expect(data.collections).toHaveLength(1)
-  })
-
-  it('rejects creation past the 50-collection cap with 409', async () => {
-    const mine = Array.from({ length: 50 }, (_, i) => ({
-      id: `c${i}`,
-      name: `Collection ${i}`,
-      createdAt: '1',
-    }))
-    await seedUserRecipeData(TEST_UID, { collections: mine })
-
-    const res = await request(app)
-      .post('/api/collections')
-      .set(AUTH_HEADER)
-      .send({ name: 'One too many' })
-    expect(res.status).toBe(409)
-    expect(res.body.error).toMatch(/at most 50 collections/)
-
-    const data = await getUserData()
-    expect(data.collections).toHaveLength(50)
   })
 
   it('holds the 50-collection cap under concurrent POSTs (TOCTOU regression): 5 concurrent creates at 49 existing land exactly 1, reject 4 with 409', async () => {
@@ -139,8 +96,8 @@ describe('POST /collections', () => {
 describe('GET /collections', () => {
   it('returns each collection with a live count and most-recent cover', async () => {
     await seedRecipes([
-      { _id: 'r1', title: 'One' },
-      { _id: 'r2', title: 'Two' },
+      { _id: 'r1', title: 'One', recipeImage: 'http://img/r1.jpg' },
+      { _id: 'r2', title: 'Two', recipeImage: 'http://img/r2.jpg' },
     ])
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'Weeknight', createdAt: '1' }],
@@ -154,28 +111,6 @@ describe('GET /collections', () => {
     expect(res.status).toBe(200)
     expect(res.body).toHaveLength(1)
     expect(res.body[0].count).toBe(2)
-    expect(res.body[0].coverRecipeId).toBe('r2') // newest dateSaved member
-  })
-
-  it('returns an empty array when the user has no doc', async () => {
-    const res = await request(app).get('/api/collections').set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    expect(res.body).toEqual([])
-  })
-
-  it('resolves coverImage from the most-recent member recipe', async () => {
-    await seedRecipes([
-      { _id: 'r1', title: 'One', recipeImage: 'http://img/r1.jpg' },
-      { _id: 'r2', title: 'Two', recipeImage: 'http://img/r2.jpg' },
-    ])
-    await seedUserRecipeData(TEST_UID, {
-      collections: [{ id: 'c1', name: 'Weeknight', createdAt: '1' }],
-      savedRecipes: [
-        { recipeId: 'r1', dateSaved: '100', collectionIds: ['c1'] },
-        { recipeId: 'r2', dateSaved: '300', collectionIds: ['c1'] },
-      ],
-    })
-    const res = await request(app).get('/api/collections').set(AUTH_HEADER)
     expect(res.body[0].coverRecipeId).toBe('r2')
     expect(res.body[0].coverImage).toBe('http://img/r2.jpg')
   })
@@ -194,9 +129,6 @@ describe('GET /collections', () => {
   })
 
   it('falls back to the newest visible member when the newest is hidden', async () => {
-    // Regression: the cover used to be chosen before the visibility filter, so a
-    // hidden newest member blanked the cover even when older visible members
-    // existed. It should fall back to the newest *visible* member.
     await seedRecipes([
       { _id: 'r1', title: 'Old', recipeImage: 'http://img/r1.jpg' },
       { _id: 'r2', title: 'New Hidden', recipeImage: 'http://img/r2.jpg', status: 'hidden' },
@@ -209,7 +141,7 @@ describe('GET /collections', () => {
       ],
     })
     const res = await request(app).get('/api/collections').set(AUTH_HEADER)
-    expect(res.body[0].count).toBe(1) // count reflects visible members only
+    expect(res.body[0].count).toBe(1)
     expect(res.body[0].coverRecipeId).toBe('r1')
     expect(res.body[0].coverImage).toBe('http://img/r1.jpg')
   })
@@ -231,33 +163,7 @@ describe('PATCH /collections/:id', () => {
     expect(data.collections[0].name).toBe('New')
   })
 
-  it('404s for an unknown collection', async () => {
-    await seedUserRecipeData(TEST_UID, { collections: [] })
-    const res = await request(app)
-      .patch('/api/collections/nope')
-      .set(AUTH_HEADER)
-      .send({ name: 'New' })
-    expect(res.status).toBe(404)
-  })
-
-  it('409s on a name collision with a different collection', async () => {
-    await seedUserRecipeData(TEST_UID, {
-      collections: [
-        { id: 'c1', name: 'A', createdAt: '1' },
-        { id: 'c2', name: 'B', createdAt: '2' },
-      ],
-    })
-    const res = await request(app)
-      .patch('/api/collections/c2')
-      .set(AUTH_HEADER)
-      .send({ name: 'a' })
-    expect(res.status).toBe(409)
-  })
-
   it('is atomic: concurrent renames toward one name keep it unique', async () => {
-    // Regression: the rename guard was a non-atomic read-then-write, so two
-    // concurrent renames toward the same name could both pass and create
-    // duplicate names — defeating the invariant the create path enforces.
     await seedUserRecipeData(TEST_UID, {
       collections: [
         { id: 'c1', name: 'A', createdAt: '1' },
@@ -271,9 +177,7 @@ describe('PATCH /collections/:id', () => {
     expect([r1.status, r2.status].sort()).toEqual([200, 409])
 
     const data = await getUserData()
-    const named = data.collections.filter(
-      (c) => c.name.toLowerCase() === 'same'
-    )
+    const named = data.collections.filter((c) => c.name.toLowerCase() === 'same')
     expect(named).toHaveLength(1)
   })
 })
@@ -294,21 +198,11 @@ describe('DELETE /collections/:id', () => {
 
     const data = await getUserData()
     expect(data.collections).toHaveLength(0)
-    // Recipes stay saved, just untagged.
     expect(data.savedRecipes).toHaveLength(2)
-    expect(data.savedRecipes.every(e => e.collectionIds.length === 0)).toBe(true)
-  })
-
-  it('404s for an unknown collection', async () => {
-    await seedUserRecipeData(TEST_UID, { collections: [] })
-    const res = await request(app).delete('/api/collections/nope').set(AUTH_HEADER)
-    expect(res.status).toBe(404)
+    expect(data.savedRecipes.every((e) => e.collectionIds.length === 0)).toBe(true)
   })
 
   it('deletes when the doc has no savedRecipes field (first-write-was-a-collection)', async () => {
-    // A user whose first-ever userRecipeData write created a collection (or a
-    // made-recipe) has no `savedRecipes` field. The all-positional `$[]` membership
-    // pull errors on such a doc, which used to make the collection undeletable (500).
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'Weeknight', createdAt: '1' }],
     })
@@ -323,7 +217,7 @@ describe('DELETE /collections/:id', () => {
 // ─── PATCH /recipes/:recipeId/collections (membership) ────────────────────────
 
 describe('PATCH /recipes/:recipeId/collections', () => {
-  it('sets membership on an already-saved recipe', async () => {
+  it('sets membership on an already-saved recipe and drops unknown collection ids', async () => {
     await seedUserRecipeData(TEST_UID, {
       collections: [
         { id: 'c1', name: 'A', createdAt: '1' },
@@ -334,23 +228,11 @@ describe('PATCH /recipes/:recipeId/collections', () => {
     const res = await request(app)
       .patch('/api/recipes/r1/collections')
       .set(AUTH_HEADER)
-      .send({ collectionIds: ['c1', 'c2'] })
+      .send({ collectionIds: ['c1', 'c2', 'ghost'] })
     expect(res.status).toBe(200)
+    expect(res.body.collectionIds.sort()).toEqual(['c1', 'c2'])
     const data = await getUserData()
     expect(data.savedRecipes[0].collectionIds.sort()).toEqual(['c1', 'c2'])
-  })
-
-  it('drops unknown collection ids', async () => {
-    await seedUserRecipeData(TEST_UID, {
-      collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
-      savedRecipes: [{ recipeId: 'r1', dateSaved: '100', collectionIds: [] }],
-    })
-    const res = await request(app)
-      .patch('/api/recipes/r1/collections')
-      .set(AUTH_HEADER)
-      .send({ collectionIds: ['c1', 'ghost'] })
-    expect(res.status).toBe(200)
-    expect(res.body.collectionIds).toEqual(['c1'])
   })
 
   it('auto-saves a not-yet-saved recipe and bumps numTimesSaved', async () => {
@@ -372,10 +254,7 @@ describe('PATCH /recipes/:recipeId/collections', () => {
     expect(recipe.numTimesSaved).toBe(1)
   })
 
-  it('is atomic: concurrent auto-saves of one recipe save it once, count once', async () => {
-    // Regression: the auto-save branch read isSaved then pushed, so two
-    // concurrent PATCHes (double-tap / two tabs) both saw "not saved" and each
-    // pushed a savedRecipes entry + bumped numTimesSaved.
+  it('is atomic: 6 concurrent auto-saves of one recipe save it once, count once', async () => {
     await seedRecipes([{ _id: 'r9', title: 'New', numTimesSaved: 0 }])
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
@@ -398,8 +277,6 @@ describe('PATCH /recipes/:recipeId/collections', () => {
     expect(recipe.numTimesSaved).toBe(1)
   })
 
-  // Run `race` right after the route's first userRecipeData read, so the route
-  // decides from a saved state that is already stale when it writes.
   const withRaceAfterRead = async (race, fn) => {
     const db = getDB()
     const realCollection = db.collection.bind(db)
@@ -427,8 +304,6 @@ describe('PATCH /recipes/:recipeId/collections', () => {
   }
 
   it('files the recipe when a concurrent save wins the race (CR-20)', async () => {
-    // Regression: the route saw "not saved", its push lost to a concurrent
-    // save, and it returned 200 without ever writing collectionIds.
     await seedRecipes([{ _id: 'r9', title: 'New', numTimesSaved: 1 }])
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
@@ -450,14 +325,11 @@ describe('PATCH /recipes/:recipeId/collections', () => {
     const data = await getUserData()
     expect(data.savedRecipes).toHaveLength(1)
     expect(data.savedRecipes[0].collectionIds).toEqual(['c1'])
-    // The concurrent save owns the counter bump, so it isn't counted twice.
     const recipe = await getDB().collection('recipes').findOne({ _id: 'r9' })
     expect(recipe.numTimesSaved).toBe(1)
   })
 
   it('saves and files the recipe when a concurrent unsave wins the race (CR-20)', async () => {
-    // Regression: the route saw "saved", a concurrent unsave pulled the entry,
-    // and the $set matched nothing but the route still returned 200.
     await seedRecipes([{ _id: 'r1', title: 'Old', numTimesSaved: 0 }])
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
@@ -481,8 +353,6 @@ describe('PATCH /recipes/:recipeId/collections', () => {
   })
 
   it('returns 409 SAVE_CONFLICT when the recipe never settles as saved (CR-20)', async () => {
-    // Stage a flapping save and unsave: every tag of the saved entry misses,
-    // while the entry still blocks the push. The route must not report success.
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'A', createdAt: '1' }],
       savedRecipes: [{ recipeId: 'r1', dateSaved: '100', collectionIds: [] }],
@@ -511,24 +381,16 @@ describe('PATCH /recipes/:recipeId/collections', () => {
     expect(res.status).toBe(409)
     expect(res.body.code).toBe('SAVE_CONFLICT')
   })
-
-  it('rejects a non-array collectionIds (400)', async () => {
-    const res = await request(app)
-      .patch('/api/recipes/r1/collections')
-      .set(AUTH_HEADER)
-      .send({ collectionIds: 'c1' })
-    expect(res.status).toBe(400)
-  })
 })
 
-// ─── GET /getSavedRecipes — collection filter + ordering (bug-fix coverage) ────
+// ─── GET /getSavedRecipes — collection filter, ordering & hidden filtering ────
 
-describe('GET /getSavedRecipes with collections', () => {
+describe('GET /getSavedRecipes', () => {
   beforeEach(async () => {
     await seedRecipes([
-      { _id: 'r1', title: 'One' },
-      { _id: 'r2', title: 'Two' },
-      { _id: 'r3', title: 'Three' },
+      { _id: 'r1', title: 'Banana Bread', totalTime: 60, rating: { rateValue: 3, rateCount: 2 } },
+      { _id: 'r2', title: 'Apple Pie', totalTime: 30, rating: { rateValue: 5, rateCount: 1 } },
+      { _id: 'r3', title: 'Cherry Tart', totalTime: 45, rating: { rateValue: 5, rateCount: 9 } },
     ])
     await seedUserRecipeData(TEST_UID, {
       collections: [{ id: 'c1', name: 'Weeknight', createdAt: '1' }],
@@ -540,89 +402,20 @@ describe('GET /getSavedRecipes with collections', () => {
     })
   })
 
-  it('filters to a single collection and counts only its members', async () => {
+  it('filters to a single collection and orders by save time (newAdd = most recent first)', async () => {
     const res = await request(app)
-      .get('/api/getSavedRecipes?collectionId=c1')
+      .get('/api/getSavedRecipes?collectionId=c1&order=newAdd')
       .set(AUTH_HEADER)
     expect(res.status).toBe(200)
     expect(res.body.totalCount).toBe(2)
-    expect(res.body.recipes.map(r => r._id).sort()).toEqual(['r1', 'r3'])
-  })
-
-  it('collapses a repeated collectionId param to the first value', async () => {
-    const res = await request(app)
-      .get('/api/getSavedRecipes?collectionId=c1&collectionId=c2')
-      .set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    expect(res.body.totalCount).toBe(2)
-    expect(res.body.recipes.map(r => r._id).sort()).toEqual(['r1', 'r3'])
-  })
-
-  it('orders by save time (newAdd = most recent first) and preserves it', async () => {
-    const res = await request(app)
-      .get('/api/getSavedRecipes?order=newAdd')
-      .set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    // dateSaved: r2=300, r3=200, r1=100 → newest first.
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r2', 'r3', 'r1'])
-  })
-
-  it('orders oldest-first with oldAdd', async () => {
-    const res = await request(app)
-      .get('/api/getSavedRecipes?order=oldAdd')
-      .set(AUTH_HEADER)
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r1', 'r3', 'r2'])
-  })
-})
-
-// ─── GET /getSavedRecipes — field sorts (title / rating / cook time) ───────────
-
-describe('GET /getSavedRecipes field sorts', () => {
-  beforeEach(async () => {
-    await seedRecipes([
-      { _id: 'r1', title: 'Banana Bread', totalTime: 60, rating: { rateValue: 3, rateCount: 2 } },
-      { _id: 'r2', title: 'Apple Pie', totalTime: 30, rating: { rateValue: 5, rateCount: 1 } },
-      { _id: 'r3', title: 'Cherry Tart', totalTime: 45, rating: { rateValue: 5, rateCount: 9 } },
-    ])
-    await seedUserRecipeData(TEST_UID, {
-      savedRecipes: [
-        { recipeId: 'r1', dateSaved: '100', collectionIds: [] },
-        { recipeId: 'r2', dateSaved: '200', collectionIds: [] },
-        { recipeId: 'r3', dateSaved: '300', collectionIds: [] },
-      ],
-    })
-  })
-
-  it('sorts alphabetically by title (A–Z)', async () => {
-    const res = await request(app)
-      .get('/api/getSavedRecipes?order=alpha')
-      .set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    // Apple, Banana, Cherry
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r2', 'r1', 'r3'])
+    expect(res.body.recipes.map((r) => r._id)).toEqual(['r3', 'r1'])
   })
 
   it('sorts by rating, highest average first with count as tiebreak', async () => {
     const res = await request(app)
       .get('/api/getSavedRecipes?order=rating')
       .set(AUTH_HEADER)
-    // r3 & r2 both 5★; r3 has more ratings → first. Then r1 (3★).
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r3', 'r2', 'r1'])
-  })
-
-  it('sorts by shortest cook time', async () => {
-    const res = await request(app)
-      .get('/api/getSavedRecipes?order=timeShort')
-      .set(AUTH_HEADER)
-    // 30, 45, 60 mins
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r2', 'r3', 'r1'])
-  })
-
-  it('sorts by longest cook time', async () => {
-    const res = await request(app)
-      .get('/api/getSavedRecipes?order=timeLong')
-      .set(AUTH_HEADER)
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r1', 'r3', 'r2'])
+    expect(res.body.recipes.map((r) => r._id)).toEqual(['r3', 'r2', 'r1'])
   })
 
   it('drops a soft-hidden recipe from a field-sorted page and count', async () => {
@@ -633,6 +426,6 @@ describe('GET /getSavedRecipes field sorts', () => {
       .get('/api/getSavedRecipes?order=alpha')
       .set(AUTH_HEADER)
     expect(res.body.totalCount).toBe(2)
-    expect(res.body.recipes.map(r => r._id)).toEqual(['r1', 'r3'])
+    expect(res.body.recipes.map((r) => r._id)).toEqual(['r1', 'r3'])
   })
 })

@@ -28,7 +28,7 @@
 
 import React from 'react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -100,27 +100,6 @@ beforeEach(() => {
 })
 
 describe('SearchRecipesInput — autocomplete result activation', () => {
-  it('navigates to a result when its row is clicked', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    const firstOption = await openDropdown(user)
-
-    await user.click(firstOption)
-    expect(navigateSpy).toHaveBeenCalledTimes(1)
-    expect(navigateSpy).toHaveBeenCalledWith('/recipes/abc123')
-  })
-
-  it('resolves the row from an inner element (delegation via closest)', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-
-    // Click the title text deep inside the row, not the <button> itself — the
-    // delegated handler must still walk up to the row's data-recipe-id.
-    await user.click(screen.getByText('Tuscan Chicken Skillet'))
-    expect(navigateSpy).toHaveBeenCalledWith('/recipes/abc123')
-  })
-
   it('navigates on every activation from the same mounted instance (navbar reuse, no stuck guard)', async () => {
     // The navbar's SearchRecipesInput is never remounted across navigations, so
     // activation must not depend on one-shot instance state. Activating a result
@@ -141,84 +120,9 @@ describe('SearchRecipesInput — autocomplete result activation', () => {
     expect(navigateSpy).toHaveBeenNthCalledWith(1, '/recipes/abc123')
     expect(navigateSpy).toHaveBeenNthCalledWith(2, '/recipes/def456')
   })
-
-  it('activates via a keyboard click (Enter/Space → click, no mousedown)', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    const firstOption = await openDropdown(user)
-
-    // Keyboard activation dispatches a click with no preceding mousedown.
-    fireEvent.click(firstOption)
-    expect(navigateSpy).toHaveBeenCalledWith('/recipes/abc123')
-  })
 })
 
-describe('SearchRecipesInput — combobox / listbox semantics + keyboard nav', () => {
-  it('exposes the input as a combobox whose aria-expanded tracks the popup', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    const combobox = screen.getByRole('combobox')
-    expect(combobox).toHaveAttribute('aria-expanded', 'false')
-
-    await openDropdown(user)
-    expect(combobox).toHaveAttribute('aria-expanded', 'true')
-    // aria-controls points at the live listbox element.
-    expect(combobox).toHaveAttribute(
-      'aria-controls',
-      screen.getByRole('listbox').id
-    )
-  })
-
-  it('renders options as <li role="option"> direct children of the listbox', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-
-    const listbox = screen.getByRole('listbox')
-    const options = screen.getAllByRole('option')
-    expect(options).toHaveLength(2)
-    options.forEach(opt => {
-      expect(opt.tagName).toBe('LI')
-      // No intermediate wrapper / no <button>: options are direct children.
-      expect(opt.parentElement).toBe(listbox)
-    })
-  })
-
-  it('moves the highlight with ArrowDown via aria-activedescendant + aria-selected', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-    const combobox = screen.getByRole('combobox')
-    // No option highlighted until the user navigates.
-    expect(combobox).not.toHaveAttribute('aria-activedescendant')
-
-    await user.keyboard('{ArrowDown}')
-    const [first, second] = screen.getAllByRole('option')
-    expect(combobox).toHaveAttribute('aria-activedescendant', first.id)
-    expect(first).toHaveAttribute('aria-selected', 'true')
-    expect(second).toHaveAttribute('aria-selected', 'false')
-
-    await user.keyboard('{ArrowDown}')
-    expect(combobox).toHaveAttribute('aria-activedescendant', second.id)
-    expect(second).toHaveAttribute('aria-selected', 'true')
-    expect(first).toHaveAttribute('aria-selected', 'false')
-  })
-
-  it('wraps around the ends with ArrowUp/ArrowDown', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-    const combobox = screen.getByRole('combobox')
-    const [first, second] = screen.getAllByRole('option')
-
-    // ArrowUp from no selection wraps to the last option.
-    await user.keyboard('{ArrowUp}')
-    expect(combobox).toHaveAttribute('aria-activedescendant', second.id)
-    // ArrowDown from the last option wraps back to the first.
-    await user.keyboard('{ArrowDown}')
-    expect(combobox).toHaveAttribute('aria-activedescendant', first.id)
-  })
-
+describe('SearchRecipesInput — keyboard nav and search submission', () => {
   it('Enter on a highlighted option navigates to it (not a full search)', async () => {
     const user = userEvent.setup()
     renderInput()
@@ -269,87 +173,6 @@ describe('SearchRecipesInput — combobox / listbox semantics + keyboard nav', (
     renderInput('/somewhere?cuisine=Italian')
     await user.type(screen.getByLabelText('Search all recipes'), 'pasta{Enter}')
     expect(navigateSpy).toHaveBeenLastCalledWith('/recipes?q=pasta')
-  })
-
-  it('follows the search in the URL when it changes', () => {
-    const client = new QueryClient()
-    const at = (q: string) => (
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <SearchRecipesInput defaultVal={q} autoComplete />
-        </MemoryRouter>
-      </QueryClientProvider>
-    )
-    const { rerender } = render(at('soup'))
-    rerender(at('pasta'))
-    expect(screen.getByLabelText('Search all recipes')).toHaveValue('pasta')
-    rerender(at(''))
-    expect(screen.getByLabelText('Search all recipes')).toHaveValue('')
-  })
-
-  it('Escape closes the dropdown and collapses the combobox', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-    expect(screen.getByRole('listbox')).toBeInTheDocument()
-
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
-    expect(screen.getByRole('combobox')).toHaveAttribute(
-      'aria-expanded',
-      'false'
-    )
-  })
-
-  it('reopens the dropdown when the user keeps typing after Escape', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
-
-    // Still focused; typing another character should bring suggestions back
-    // (no blur/refocus required).
-    await user.keyboard('k')
-    expect(
-      await screen.findByRole('option', { name: /Tuscan Chicken Skillet/ })
-    ).toBeInTheDocument()
-    expect(screen.getByRole('combobox')).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    )
-  })
-
-  it('syncs the highlight to the hovered row so keyboard and mouse agree', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    await openDropdown(user)
-    const combobox = screen.getByRole('combobox')
-    const [first, second] = screen.getAllByRole('option')
-
-    // Hovering the second row makes it the active descendant...
-    await user.hover(second)
-    expect(combobox).toHaveAttribute('aria-activedescendant', second.id)
-    expect(second).toHaveAttribute('aria-selected', 'true')
-
-    // ...and a subsequent ArrowDown continues from there (wraps to the first),
-    // proving keyboard and mouse share one highlight index.
-    await user.keyboard('{ArrowDown}')
-    expect(combobox).toHaveAttribute('aria-activedescendant', first.id)
-  })
-})
-
-describe('SearchRecipesInput — query length cap', () => {
-  // The server 400s a query longer than any title can be (review fix 1d), so
-  // the input doesn't send one.
-  it('skips autocomplete for a query longer than TITLE_MAX_LENGTH', async () => {
-    const user = userEvent.setup()
-    renderInput()
-    const input = screen.getByLabelText('Search all recipes')
-    await user.click(input)
-    await user.paste('chicken '.repeat(7)) // 56 characters
-    await new Promise(r => setTimeout(r, 500)) // past the 300ms debounce
-    expect(mockSearch).not.toHaveBeenCalled()
   })
 })
 

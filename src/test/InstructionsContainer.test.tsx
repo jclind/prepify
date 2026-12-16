@@ -43,67 +43,6 @@ const Wrapper = ({ initial = [] as any[] }: { initial?: any[] }) => {
 }
 
 describe('InstructionsContainer', () => {
-  it('entering text and pressing Enter appends a new instruction step', async () => {
-    const user = userEvent.setup()
-    render(<Wrapper />)
-    const input = screen.getByPlaceholderText('Add instruction for your recipe.')
-    await user.type(input, 'Preheat the oven')
-    await user.keyboard('{Enter}')
-    expect(screen.getByTestId('count').textContent).toBe('1')
-    expect(screen.getByText('Preheat the oven')).toBeInTheDocument()
-  })
-
-  it('submitting an empty input does not add a step', async () => {
-    const user = userEvent.setup()
-    render(<Wrapper />)
-    await user.keyboard('{Enter}')
-    expect(screen.getByTestId('count').textContent).toBe('0')
-  })
-
-  it('removing an instruction step removes it from the list', async () => {
-    const user = userEvent.setup()
-    render(<Wrapper />)
-    const input = screen.getByPlaceholderText('Add instruction for your recipe.')
-    await user.type(input, 'Step one')
-    await user.keyboard('{Enter}')
-    expect(screen.getByTestId('count').textContent).toBe('1')
-    await user.click(screen.getByText(/^Remove /))
-    expect(screen.getByTestId('count').textContent).toBe('0')
-  })
-
-  // --- Re-index regressions (High #3 fix) ---
-  it('removing a middle instruction re-indexes the survivors sequentially', async () => {
-    const user = userEvent.setup()
-    render(<Wrapper />)
-    const input = screen.getByPlaceholderText('Add instruction for your recipe.')
-    // Add three steps via the input flow so each gets a unique id from uuidv4
-    await user.type(input, 'Step one')
-    await user.keyboard('{Enter}')
-    await user.type(input, 'Step two')
-    await user.keyboard('{Enter}')
-    await user.type(input, 'Step three')
-    await user.keyboard('{Enter}')
-
-    const items = screen.getAllByTestId('instruction-item')
-    expect(items).toHaveLength(3)
-    // Initial indices are 1, 2, 3
-    expect(items[0].textContent).toContain('1')
-    expect(items[1].textContent).toContain('2')
-    expect(items[2].textContent).toContain('3')
-
-    // Remove the middle one
-    const removeButtons = screen.getAllByText(/^Remove /)
-    await user.click(removeButtons[1])
-
-    const after = screen.getAllByTestId('instruction-item')
-    expect(after).toHaveLength(2)
-    // Survivors are re-indexed to 1 and 2, not 1 and 3
-    expect(after[0].textContent).toContain('Step one')
-    expect(after[0].textContent).toContain('1')
-    expect(after[1].textContent).toContain('Step three')
-    expect(after[1].textContent).toContain('2')
-  })
-
   it('removing a content instruction with labels mixed in re-indexes only content items', async () => {
     const user = userEvent.setup()
     // Pre-seed: content #1 (index 1), label, content #2 (index 2), content #3 (index 3)

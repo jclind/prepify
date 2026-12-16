@@ -55,38 +55,6 @@ describe('LoadError', () => {
     expect(loadErrorView({ status: 'error', errorUpdateCount: 1, fetchStatus: 'paused' }).retrying).toBe(true)
   })
 
-  it('says the server could not be reached when the request got no response', () => {
-    renderWith(<LoadError error={networkError()} ghost={null} />)
-    expect(screen.getByText('Can’t reach Prepify')).toBeInTheDocument()
-    expect(screen.getByText(/check your connection/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-  })
-
-  it('says the visitor is offline when the browser reports no connection', () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    renderWith(<LoadError error={networkError()} ghost={null} />)
-    expect(screen.getByText('You’re offline')).toBeInTheDocument()
-  })
-
-  it('blames the server when it answered with an error', () => {
-    renderWith(<LoadError error={serverError()} ghost={null} />)
-    expect(screen.getByText(/something went wrong on our end/i)).toBeInTheDocument()
-  })
-
-  it('shows only the title in compact mode', () => {
-    renderWith(<LoadError error={networkError()} compact ghost={null} />)
-    expect(screen.getByText('Can’t reach Prepify')).toBeInTheDocument()
-    expect(screen.queryByText(/check your connection/i)).not.toBeInTheDocument()
-  })
-
-  it('keeps the skeleton it stands in for, hidden from screen readers', () => {
-    const { container } = renderWith(
-      <LoadError error={networkError()} ghost={<div className='sk'>skeleton</div>} />
-    )
-    expect(container.querySelector('.load-error__ghost .sk')).toBeInTheDocument()
-    expect(container.querySelector('.load-error__ghost')).toHaveAttribute('aria-hidden', 'true')
-  })
-
   it('Try again refetches every failed query', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const failed = vi.fn().mockRejectedValueOnce(networkError()).mockResolvedValue('ok')

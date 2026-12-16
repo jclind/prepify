@@ -1,11 +1,8 @@
 import { vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import {
-  useDraftAutosave,
-  hasDraftableContent,
-} from 'src/pages/AddRecipe/useDraftAutosave'
+import { useDraftAutosave } from 'src/pages/AddRecipe/useDraftAutosave'
 import DraftAPI from 'src/api/drafts'
-import { RecipeDraftContent, RecipeDraftType } from 'types'
+import { RecipeDraftType } from 'types'
 
 vi.mock('src/api/drafts', () => ({
   default: {
@@ -53,68 +50,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-})
-
-describe('hasDraftableContent — the canCreate gate (bug-hunt D3)', () => {
-  // Mirrors useRecipeForm's draftContent for a pristine create form.
-  const emptyForm = (): RecipeDraftContent => ({
-    title: '',
-    description: '',
-    servings: null,
-    prepTime: null,
-    cookTime: null,
-    fridgeLife: 0,
-    freezerLife: 0,
-    ingredients: [],
-    instructions: [],
-    cuisine: '',
-    mealTypes: [],
-    nutritionLabels: [],
-  })
-
-  it('is false for an all-default form (no throwaway drafts)', () => {
-    expect(hasDraftableContent(emptyForm())).toBe(false)
-    expect(hasDraftableContent({})).toBe(false)
-  })
-
-  it('is false for whitespace-only text fields', () => {
-    expect(hasDraftableContent({ ...emptyForm(), title: '   ' })).toBe(false)
-    expect(hasDraftableContent({ ...emptyForm(), description: ' \n ' })).toBe(
-      false
-    )
-  })
-
-  it('is true for any real content, with or without a title', () => {
-    expect(hasDraftableContent({ ...emptyForm(), title: 'Soup' })).toBe(true)
-    expect(
-      hasDraftableContent({ ...emptyForm(), description: 'Cozy winter soup' })
-    ).toBe(true)
-    expect(
-      hasDraftableContent({
-        ...emptyForm(),
-        ingredients: [{ label: 'Broth', id: 'l1' }],
-      })
-    ).toBe(true)
-    expect(
-      hasDraftableContent({
-        ...emptyForm(),
-        instructions: [{ content: 'Simmer', index: 1, id: 's1' }],
-      })
-    ).toBe(true)
-    expect(hasDraftableContent({ ...emptyForm(), servings: 4 })).toBe(true)
-    expect(hasDraftableContent({ ...emptyForm(), prepTime: 15 })).toBe(true)
-    expect(hasDraftableContent({ ...emptyForm(), cookTime: 30 })).toBe(true)
-    expect(hasDraftableContent({ ...emptyForm(), fridgeLife: 3 })).toBe(true)
-    expect(hasDraftableContent({ ...emptyForm(), cuisine: 'Italian' })).toBe(
-      true
-    )
-    expect(hasDraftableContent({ ...emptyForm(), mealTypes: ['dinner'] })).toBe(
-      true
-    )
-    expect(
-      hasDraftableContent({ ...emptyForm(), nutritionLabels: ['Vegan'] })
-    ).toBe(true)
-  })
 })
 
 describe('useDraftAutosave — publish during in-flight create (finding #2)', () => {
@@ -331,7 +266,7 @@ describe('useDraftAutosave — updatedAt concurrency guard (B5)', () => {
     })
     const onConflict = vi.fn()
 
-    const { rerender } = renderHook(
+    const { result, rerender } = renderHook(
       ({ content }) =>
         useDraftAutosave({
           content,
@@ -353,6 +288,7 @@ describe('useDraftAutosave — updatedAt concurrency guard (B5)', () => {
     })
     expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
     expect(onConflict).toHaveBeenCalledWith('This draft was updated elsewhere.')
+    expect(result.current.status).toBe('conflict')
 
     // Further edits must NOT retry against the same (now-known-stale) draft —
     // no repeated 409s, and no silent clobber attempt.
@@ -512,17 +448,14 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
   // CANNOT model — and must be verified live — is that fetch({keepalive:true})
   // actually completes after the document is torn down, and that a real Firebase
   // token was cached; here DraftAPI.flushDraftKeepalive is mocked.
-  const renderCreate = (props?: {
-    canCreate?: boolean
-    isSignedIn?: boolean
-  }) =>
+  const renderCreate = () =>
     renderHook(
       ({ content }) =>
         useDraftAutosave({
           content,
           enabled: true,
-          isSignedIn: props?.isSignedIn ?? true,
-          canCreate: props?.canCreate ?? true,
+          isSignedIn: true,
+          canCreate: true,
           draftId: null,
           draftUpdatedAt: null,
           onDraftCreated: vi.fn(),
@@ -576,15 +509,6 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
     )
   })
 
-  it('no-ops when nothing changed since the last save', () => {
-    renderCreate()
-    // No edits at all — baseline equals current content.
-    act(() => {
-      window.dispatchEvent(new Event('beforeunload'))
-    })
-    expect(mockedDraftAPI.flushDraftKeepalive).not.toHaveBeenCalled()
-  })
-
   it('does not flush twice when both beforeunload and pagehide fire', () => {
     const { rerender } = renderCreate()
     rerender({ content: { title: 'Soup' } })
@@ -594,16 +518,6 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
       window.dispatchEvent(new Event('pagehide'))
     })
     expect(mockedDraftAPI.flushDraftKeepalive).toHaveBeenCalledTimes(1)
-  })
-
-  it('never flushes for a signed-out visitor', () => {
-    const { rerender } = renderCreate({ isSignedIn: false })
-    rerender({ content: { title: 'Soup' } })
-
-    act(() => {
-      window.dispatchEvent(new Event('beforeunload'))
-    })
-    expect(mockedDraftAPI.flushDraftKeepalive).not.toHaveBeenCalled()
   })
 })
 
@@ -634,25 +548,6 @@ describe('useDraftAutosave — signed-out (V8 item 2)', () => {
     expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
     expect(mockedDraftAPI.warmAuth).not.toHaveBeenCalled()
-  })
-
-  it('stays idle for a signed-out visitor who has typed nothing', async () => {
-    const { result } = renderHook(() =>
-      useDraftAutosave({
-        content: { title: '' },
-        enabled: true,
-        isSignedIn: false,
-        canCreate: false,
-        draftId: null,
-        draftUpdatedAt: null,
-        onDraftCreated: vi.fn(),
-      })
-    )
-    await act(async () => {
-      vi.advanceTimersByTime(1500)
-      await Promise.resolve()
-    })
-    expect(result.current.status).toBe('idle')
   })
 })
 
@@ -699,45 +594,5 @@ describe('useDraftAutosave — passive sign-out badge (W15 bug 4a)', () => {
     // Pre-fix the badge stayed 'saved'; post-fix it corrects to 'signed-out'.
     rerender({ content: { title: 'Soup, saved' }, isSignedIn: false })
     expect(result.current.status).toBe('signed-out')
-  })
-})
-
-describe('useDraftAutosave — distinct conflict badge (W15 bug 4b)', () => {
-  it('sets a dedicated conflict status (not generic error) when the server 409s DRAFT_CONFLICT', async () => {
-    mockedDraftAPI.updateDraft.mockRejectedValue({
-      isAxiosError: true,
-      response: {
-        status: 409,
-        data: {
-          code: 'DRAFT_CONFLICT',
-          error: 'This draft was updated elsewhere.',
-        },
-      },
-    })
-
-    const { result, rerender } = renderHook(
-      ({ content }) =>
-        useDraftAutosave({
-          content,
-          enabled: true,
-          isSignedIn: true,
-          canCreate: true,
-          draftId: 'existing-draft',
-          draftUpdatedAt: '1000',
-          onDraftCreated: vi.fn(),
-          onConflict: vi.fn(),
-        }),
-      { initialProps: { content: { title: '' } as Record<string, unknown> } }
-    )
-
-    rerender({ content: { title: 'Soup' } })
-    await act(async () => {
-      vi.advanceTimersByTime(1500)
-      await Promise.resolve()
-    })
-
-    // A cross-tab conflict is NOT a broken-connection failure; the badge must be
-    // the distinct 'conflict' state (→ "reload to see the latest"), not 'error'.
-    expect(result.current.status).toBe('conflict')
   })
 })

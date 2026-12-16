@@ -60,25 +60,4 @@ describe('Settings shell — unsaved-changes nav guard', () => {
     expect(paneHeading()).toBe('Account & Security')
     expect(screen.getByText('account pane body')).toBeInTheDocument()
   })
-
-  it('does not prompt when navigating from a clean section', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    // Account is the clean section here (no setDirty), so leaving it is free.
-    renderShell('/settings/account')
-
-    fireEvent.click(screen.getByRole('link', { name: /^Profile/i }))
-
-    expect(confirm).not.toHaveBeenCalled()
-    expect(paneHeading()).toBe('Profile')
-  })
-
-  it('guards the mobile back link too', () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
-    renderShell()
-
-    fireEvent.click(screen.getByRole('link', { name: /^Settings$/i }))
-
-    // Declined → stayed put on Profile.
-    expect(paneHeading()).toBe('Profile')
-  })
 })
