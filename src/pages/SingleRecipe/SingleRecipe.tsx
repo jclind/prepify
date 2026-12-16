@@ -665,9 +665,7 @@ const SingleRecipe: FC = () => {
               </section>
             )}
 
-            <div className='made-row'>
-              {recipeId && <MadeRecipeBtn recipeId={recipeId} />}
-            </div>
+            {recipeId && <MadeRecipeBtn recipeId={recipeId} />}
 
             {currRecipe?.nutritionData && (
               <NutritionData
