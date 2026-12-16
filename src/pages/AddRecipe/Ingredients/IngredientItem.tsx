@@ -18,6 +18,7 @@ import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnri
 import '../ListComponents/Item.scss'
 import { TailSpin } from 'react-loader-spinner'
 import { INGREDIENT_MAX_LENGTH, LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
+import { ingredientPriceCents, priceCents } from 'src/util/ingredientPrice'
 import IngredientItemText from 'src/Components/IngredientItemText/IngredientItemText'
 
 
@@ -74,14 +75,9 @@ type PriceDisplay = { text: string; kind: PriceKind; title: string }
 const priceDisplay = (ingredient?: IngredientsType): PriceDisplay => {
   const data =
     ingredient && 'ingredientData' in ingredient ? ingredient.ingredientData : null
-  // Guarded on the type rather than Number(): `Number(null)` is 0, which would
-  // render a confident "$0.00" for a row that has no price at all.
-  const cents =
-    data && typeof data.totalPriceUSACents === 'number'
-      ? data.totalPriceUSACents
-      : null
+  const cents = priceCents(data)
 
-  if (cents === null || !Number.isFinite(cents)) {
+  if (cents === null) {
     return {
       text: 'add price',
       kind: 'none',
@@ -332,15 +328,12 @@ const IngredientItem: FC<IngredientItemProps> = ({
   }
 
   const openPriceEditor = () => {
-    const cents =
-      ingredient && 'ingredientData' in ingredient
-        ? ingredient.ingredientData?.totalPriceUSACents
-        : undefined
+    const cents = ingredient ? ingredientPriceCents(ingredient) : null
     const isAuthor =
       ingredient && 'ingredientData' in ingredient
         ? ingredient.ingredientData?.priceBasis === 'author'
         : false
-    setPriceVal(isAuthor && typeof cents === 'number' ? (cents / 100).toFixed(2) : '')
+    setPriceVal(isAuthor && cents !== null ? (cents / 100).toFixed(2) : '')
     priceClosedRef.current = false
     setIsPricing(true)
   }
