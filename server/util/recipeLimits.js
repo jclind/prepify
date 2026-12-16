@@ -3,6 +3,8 @@
 // are server-only: the client constrains those through stricter input-widget
 // caps, so they aren't mirrored client-side. Either way this is the
 // authoritative, defense-in-depth check: never trust the client.
+const { isPriceCents } = require('./ingredientPrice')
+
 const TITLE_MAX_LENGTH = 50
 const DESCRIPTION_MAX_LENGTH = 2000
 const INSTRUCTION_MAX_LENGTH = 1000
@@ -141,7 +143,7 @@ function validateRecipeBounds(body) {
     const priceOf = ing => (ing && ing.ingredientData ? ing.ingredientData.totalPriceUSACents : null)
     const badPrice = body.ingredients.some(ing => {
       const cents = priceOf(ing)
-      return cents != null && (typeof cents !== 'number' || !Number.isFinite(cents) || cents < 0)
+      return cents != null && !isPriceCents(cents)
     })
     if (badPrice) {
       return 'An ingredient price must be a number of $0 or more'
