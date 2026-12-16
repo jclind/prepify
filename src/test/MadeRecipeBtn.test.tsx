@@ -138,3 +138,14 @@ it('surfaces a toast and re-enables the button (still unmade) when the POST fail
   await waitFor(() => expect(btn).not.toBeDisabled())
   expect(btn.className).not.toContain('is-made')
 })
+
+it('keeps its label while the request runs, so the button does not resize', async () => {
+  mockedMade.mockImplementation(() => new Promise<void>(() => {}))
+  renderBtn()
+  const btn = await screen.findByRole('button', { name: /made it/i })
+  await waitFor(() => expect(btn).not.toBeDisabled())
+  fireEvent.click(btn)
+  await waitFor(() => expect(btn).toBeDisabled())
+  expect(btn.querySelector('.btn-overlay')).not.toBeNull()
+  expect(btn).toHaveTextContent('Made It')
+})

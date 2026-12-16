@@ -22,7 +22,8 @@ import {
 } from 'types'
 import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
-import { numberSteps } from 'src/util/numberSteps'
+import { checkAchievements } from 'src/util/gamificationQuery'
+import { isStep, numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
@@ -37,6 +38,7 @@ import {
   missingDataStatuses,
   withIngredientStatus,
 } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
+import { AddBoxHandle, LeftoverText } from 'src/pages/AddRecipe/leftoverText'
 import {
   validateRecipeForm,
   isRecipeFormValid,
@@ -234,6 +236,19 @@ export function useRecipeForm(
   // prices?" warning is open. Null when it's closed.
   const [unpricedWarning, setUnpricedWarning] = useState<string[] | null>(null)
 
+  // The add boxes own their text, so typing in one doesn't re-render the form.
+  // Publishing reads it through these.
+  const ingredientBoxRef = useRef<AddBoxHandle>(null)
+  const instructionBoxRef = useRef<AddBoxHandle>(null)
+  // What's still typed in the add boxes, while the "you didn't add this"
+  // warning is open. Null when it's closed.
+  const [leftoverText, setLeftoverText] = useState<LeftoverText | null>(null)
+  // "Add and publish" was chosen, and an added ingredient's price may still be
+  // loading. Publishing goes ahead once it's in (see the effect below submit).
+  const [publishAfterAdd, setPublishAfterAdd] = useState(false)
+  // The add box to go to once the warning has closed.
+  const boxToFocusRef = useRef<React.RefObject<AddBoxHandle | null> | null>(null)
+
   // Per-row ingredient enrichment status, lifted here (rather than living in
   // IngredientsContainer) so submission can be gated while any row's
   // nutrition/price lookup is still in flight — a submit inside that window
@@ -260,7 +275,8 @@ export function useRecipeForm(
   // Drafts are per-user; a signed-out visitor can still open /add-recipe (it's
   // not auth-guarded), so autosave must know when there's nobody to save for —
   // it then shows calm "sign in to save" copy instead of erroring.
-  const isSignedIn = !!useAuth()?.user
+  const uid = useAuth()?.user?.uid
+  const isSignedIn = !!uid
 
   // ─── Draft autosave (create flow only) ────────────────────────────────────
   // Edit mode never touches drafts. In create mode the form is autosaved to a
@@ -485,8 +501,8 @@ export function useRecipeForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId])
 
-  const validate = (assignErrors: boolean = false) => {
-    const newErrors = validateRecipeForm({
+  const validate = () =>
+    validateRecipeForm({
       title,
       recipeImage,
       existingImageUrl,
@@ -498,16 +514,25 @@ export function useRecipeForm(
       mealTypes,
       ingredientsPending: enrichmentPending,
     })
-    assignErrors && setErrors(newErrors)
-    return newErrors
-  }
   useEffect(() => {
-    // Once the user has attempted a submit, keep the displayed errors in sync as
-    // fields are fixed (assignErrors=true) so a corrected field clears its message
-    // immediately instead of lingering until the next submit click. Before the
-    // first attempt we only compute validity, never surface errors.
-    if (isRecipeFormValid(validate(hasAttemptedSubmit))) setIsFormValid(true)
-    else setIsFormValid(false)
+    const newErrors = validate()
+    setIsFormValid(isRecipeFormValid(newErrors))
+    // Before the first submit we only compute validity, never surface errors.
+    // After it, keep the shown errors in sync as fields are fixed, so a corrected
+    // field clears its message instead of holding it until the next submit.
+    if (!hasAttemptedSubmit) return
+    setErrors(shown => {
+      // "Still loading" answers a submit. Every new ingredient looks up its
+      // price, so showing it from here would flash it on each one added.
+      if (
+        newErrors.ingredients === INGREDIENTS_PENDING_MESSAGE &&
+        shown.ingredients !== INGREDIENTS_PENDING_MESSAGE
+      ) {
+        const { ingredients: _pending, ...rest } = newErrors
+        return rest
+      }
+      return newErrors
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     title,
@@ -523,12 +548,16 @@ export function useRecipeForm(
     enrichmentPending,
   ])
 
-  // `skipPriceCheck` is the author answering the unpriced warning with
-  // "publish anyway". Every other caller goes through handleSubmit.
-  const submit = async (skipPriceCheck: boolean) => {
+  // Each skip is the author answering that warning with "go on anyway". Every
+  // other caller goes through handleSubmit.
+  const submit = async ({
+    skipLeftoverCheck = false,
+    skipPriceCheck = false,
+  } = {}) => {
     if (addRecipeLoading) return
     setHasAttemptedSubmit(true)
-    const submitErrors = validate(true)
+    const submitErrors = validate()
+    setErrors(submitErrors)
     if (!isRecipeFormValid(submitErrors)) {
       // When in-flight enrichment is the ONLY blocker, waiting genuinely
       // resolves it (bounded by the enrichment timeout) — say so instead of
@@ -543,6 +572,17 @@ export function useRecipeForm(
       }
       addRecipeFormRef?.current && addRecipeFormRef.current.scrollTo(0, 0)
       return
+    }
+
+    // Text typed but never added isn't in the recipe. Ask first, since adding it
+    // can change what the price check below finds.
+    if (!skipLeftoverCheck) {
+      const ingredient = ingredientBoxRef.current?.text ?? ''
+      const instruction = instructionBoxRef.current?.text ?? ''
+      if (ingredient || instruction) {
+        setLeftoverText({ ingredient, instruction })
+        return
+      }
     }
 
     // A row with no price adds $0, so the published per-serving price would be
@@ -624,6 +664,8 @@ export function useRecipeForm(
           notifyPendingReview()
         } else {
           toast.success('Recipe published.')
+          // Only a public recipe counts, so a held one has nothing to check.
+          void checkAchievements(queryClient, uid)
         }
         navigate(`/recipes/${result.id}`)
       } else {
@@ -634,10 +676,46 @@ export function useRecipeForm(
     setLoadingProgress(100)
   }
 
-  const handleSubmit = () => submit(false)
+  const handleSubmit = () => submit()
+  const addLeftoverText = () => {
+    if (leftoverText?.instruction) instructionBoxRef.current?.add()
+    if (leftoverText?.ingredient && !ingredientBoxRef.current?.add()) {
+      // Refused, with the reason under the box. Publishing now would drop it.
+      boxToFocusRef.current = ingredientBoxRef
+    } else {
+      setPublishAfterAdd(true)
+    }
+    setLeftoverText(null)
+  }
+  // An ordinary submit from here, so it still checks the form and asks about an
+  // added ingredient that came back without a price.
+  useEffect(() => {
+    if (!publishAfterAdd || enrichmentPending) return
+    setPublishAfterAdd(false)
+    void submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishAfterAdd, enrichmentPending])
+  const discardLeftoverText = () => {
+    ingredientBoxRef.current?.clear()
+    instructionBoxRef.current?.clear()
+    setLeftoverText(null)
+    // The boxes still hold the old text until React re-renders.
+    return submit({ skipLeftoverCheck: true })
+  }
+  const closeLeftoverText = () => {
+    boxToFocusRef.current = leftoverText?.ingredient
+      ? ingredientBoxRef
+      : instructionBoxRef
+    setLeftoverText(null)
+  }
+  // After the close, because the modal hands focus back to the button first.
+  const focusLeftoverBox = () => {
+    boxToFocusRef.current?.current?.focus()
+    boxToFocusRef.current = null
+  }
   const publishWithoutPrices = () => {
     setUnpricedWarning(null)
-    return submit(true)
+    return submit({ skipLeftoverCheck: true, skipPriceCheck: true })
   }
   const closeUnpricedWarning = () => setUnpricedWarning(null)
 
@@ -665,7 +743,7 @@ export function useRecipeForm(
     isFormValid,
     ingredientStatusById,
     setIngredientStatus,
-    addRecipeLoading,
+    addRecipeLoading: addRecipeLoading || publishAfterAdd,
     loadingProgress,
     setLoadingProgress,
     draftStatus,
@@ -675,7 +753,15 @@ export function useRecipeForm(
     resumedFromDraft,
     addRecipeFormRef,
     // handlers
+    ingredientBoxRef,
+    instructionBoxRef,
     handleSubmit,
+    leftoverText,
+    nextStep: instructions.filter(isStep).length + 1,
+    addLeftoverText,
+    discardLeftoverText,
+    closeLeftoverText,
+    focusLeftoverBox,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,

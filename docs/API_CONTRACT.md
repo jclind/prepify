@@ -750,7 +750,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 > **[Reconciled 2026-08-27]:** Stale: the middleware list omits `requireActive`. Truth: the chain is verifyToken, requireActive, profileWriteLimiter at gamification.js:39, added with audit L1 in fafceaf (PR #317), so a suspended or banned account gets the `403 { error, code, reason }` body on this route too. Checked: server/routes/gamification.js:39 and its route comment.
 - **Request:** body `{ ids: string[] }`. Non-array → `400 { error: 'ids must be an array' }`. Ids not in the achievement catalog are silently dropped; nothing is written when none survive.
 - **Response:** `200 { success: true }`. `400`/`401`/`429` per above.
-- **Client:** `src/api/gamification.ts` → `acknowledgeAchievements(ids)` — used by `src/pages/Account/useAchievementsToast.ts:29` (fires with `newlyUnlocked` after showing the toast). Client no-ops on an empty array.
+- **Client:** `src/api/gamification.ts` → `acknowledgeAchievements(ids)` — used by `src/hooks/useAchievementsToast.ts` (fires with `newlyUnlocked` after showing the toast; mounted once in `App`). Client no-ops on an empty array.
 - **Notes:** Idempotent — `$addToSet` into `userProfiles.seenAchievements`, upserting the profile doc if absent.
 
 #### DRIFT — collections/drafts/gamification

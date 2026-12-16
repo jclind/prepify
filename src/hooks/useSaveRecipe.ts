@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import AuthAPI from 'src/api/auth'
 import RecipeAPI from 'src/api/recipes'
 import { useAuth } from 'src/context/AuthContext'
+import { checkAchievements } from 'src/util/gamificationQuery'
 
 /**
  * Shared save/unsave logic for a single recipe, used by both the browse grid
@@ -57,6 +58,9 @@ export const useSaveRecipe = (recipeId: string) => {
         : previous.filter(id => id !== recipeId)
       queryClient.setQueryData(queryKey, next)
       return { previous }
+    },
+    onSuccess: (_res, nextSaved: boolean) => {
+      if (nextSaved) void checkAchievements(queryClient, uid)
     },
     onError: (_err, _nextSaved, context) => {
       // Roll back to the snapshot taken before the optimistic write.

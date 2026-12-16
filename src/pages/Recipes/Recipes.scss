@@ -43,7 +43,7 @@
         border: 1px solid s.$gray-400;
         border-radius: s.$radius-pill;
         background: s.$white;
-        font-size: s.$text-base;
+        font-size: s.$text-md; // 16px, or iPhones zoom in (see index.scss)
         padding: 0.1rem 6.5rem 0.1rem 2.85rem;
         transition: border-color 0.14s ease, box-shadow 0.14s ease;
         &::placeholder {

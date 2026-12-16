@@ -53,6 +53,17 @@ input {
     color: s.$tertiary-text;
   }
 }
+// iPhone Safari zooms the page in when you tap a text box whose font is under
+// 16px, and stays zoomed, which eats the page's side margins. Only iOS supports
+// this property. `!important` because every form styles its own boxes. Search
+// boxes are left out: they're 16px or 18px already.
+@supports (-webkit-touch-callout: none) {
+  input:not(.search-recipes-form input),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
 // Show the focus ring for keyboard navigation only (`:focus-visible`), not for
 // mouse/touch clicks. Keyboard users still get a clear indicator on Tab; a plain
 // pointer click no longer leaves an outline behind. Modern browsers already drive

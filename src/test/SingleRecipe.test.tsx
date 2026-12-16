@@ -166,6 +166,13 @@ describe('SingleRecipe page', () => {
     await screen.findByText('Chicken Tacos')
   })
 
+  it('leaves no empty Made It row between the cards when signed out', async () => {
+    mockGetRecipe.mockResolvedValue(baseRecipe)
+    const { container } = renderSingleRecipe()
+    await screen.findByRole('heading', { name: 'Chicken Tacos' })
+    expect(container.querySelector('.made-row')).toBeNull()
+  })
+
   it('links the author byline to the author profile at /u/:username', async () => {
     mockGetRecipe.mockResolvedValue(baseRecipe)
     renderSingleRecipe()

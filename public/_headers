@@ -1,0 +1,5 @@
+# Vite puts a content hash in every /assets file name, so a name never changes
+# what it means. Everything else, index.html included, keeps Netlify's default
+# of checking again on each visit, which is how a new release gets picked up.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
