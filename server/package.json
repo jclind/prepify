@@ -1,6 +1,6 @@
 {
   "name": "prepify-server",
-  "version": "1.2.19",
+  "version": "1.2.20",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
