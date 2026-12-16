@@ -1,5 +1,8 @@
 import React, { FC } from 'react'
-import PublishWarningModal from 'src/pages/AddRecipe/PublishWarningModal'
+import { ShoppingBasketIcon } from 'src/Components/icons'
+import PublishWarningModal, {
+  IngredientMarker,
+} from 'src/pages/AddRecipe/PublishWarningModal'
 
 type UnpricedIngredientsModalProps = {
   // The typed lines of the rows with no price. Null keeps the modal closed.
@@ -19,7 +22,17 @@ const UnpricedIngredientsModal: FC<UnpricedIngredientsModalProps> = ({
   onPublishAnyway,
 }) => (
   <PublishWarningModal
-    lines={lines}
+    rows={
+      lines &&
+      lines.map(text => ({
+        marker: (
+          <IngredientMarker>
+            <ShoppingBasketIcon aria-hidden='true' />
+          </IngredientMarker>
+        ),
+        text,
+      }))
+    }
     heading={
       lines?.length === 1
         ? '1 ingredient has no price'

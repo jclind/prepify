@@ -1,40 +1,92 @@
 @use '../../helpers.scss' as s;
 
 .publish-warning-modal {
+  padding: 1.75rem;
+  border-radius: s.$radius-lg;
+  @include s.below(s.$bp-sm) {
+    padding: 1.5rem 1.25rem;
+  }
+
+  // When the window is short, only the rows give up height and scroll.
+  > * {
+    flex-shrink: 0;
+  }
+  .close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+  }
   .heading {
     font-size: s.$text-xl;
     font-weight: 700;
     color: s.$primary-text;
-    margin: 0 0 0.75rem;
+    margin: 0;
+    padding-right: 2rem;
     text-wrap: balance;
   }
   .text {
     color: s.$secondary-text;
-    margin: 0 0 0.75rem;
+    margin: 0.75rem 0 0;
   }
-  .lines {
-    margin: 0 0 1.5rem;
-    padding-left: 1.25rem;
-    max-height: 200px;
+  // Dashed, because these aren't in the recipe (or aren't finished) yet.
+  .rows {
+    // Holds the hidden marker labels, which would stretch the card otherwise.
+    position: relative;
+    flex-shrink: 1;
+    min-height: 3.5rem;
+    max-height: 20rem;
     overflow-y: auto;
-    color: s.$primary-text;
-    font-weight: 500;
-    overflow-wrap: anywhere;
-    li + li {
-      margin-top: 0.25rem;
+    margin: 1.125rem 0 1.375rem;
+    list-style: none;
+    border: 1.5px dashed s.$gray-600;
+    border-radius: s.$radius-lg;
+    li {
+      display: grid;
+      grid-template-columns: 2.5rem minmax(0, 1fr);
+      gap: 0.875rem;
+      padding: 0.8rem 1rem;
+      line-height: 1.45;
+      color: s.$primary-text;
+      font-weight: 500;
+      & + li {
+        border-top: 1.5px dashed s.$gray-500;
+      }
     }
   }
+  // Markers stay beside the first line of a long row. A one-line row is centered.
+  .row-text {
+    align-self: center;
+    overflow-wrap: anywhere;
+  }
+  .marker {
+    display: grid;
+    place-items: center;
+    place-self: start center;
+  }
+  .marker--ingredient {
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: s.$radius-md;
+    background: s.$gray-200;
+    color: s.$secondary-text;
+    font-size: 1.25rem;
+  }
+  .marker--step {
+    min-width: 1.875rem;
+    height: 1.875rem;
+    margin: 0.25rem 0;
+    border-radius: s.$radius-pill;
+    background: s.$primary-text;
+    color: s.$white;
+    font-size: s.$text-base;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
   .options {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.75rem;
-    // The three buttons don't fit on one line, so fill each line instead of
-    // leaving a ragged left edge.
-    @include s.below(s.$bp-lg) {
-      .btn {
-        flex: 1 1 auto;
-      }
+    display: grid;
+    gap: 0.625rem;
+    .btn {
+      min-height: 2.875rem;
     }
   }
 }

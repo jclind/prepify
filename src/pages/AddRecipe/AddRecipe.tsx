@@ -84,6 +84,8 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
     addLeftoverText,
     discardLeftoverText,
     closeLeftoverText,
+    focusLeftoverBox,
+    nextStep,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,
@@ -317,8 +319,10 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
         )}
         <LeftoverTextModal
           leftover={leftoverText}
+          nextStep={nextStep}
           isEditMode={isEditMode}
           onClose={closeLeftoverText}
+          onAfterClose={focusLeftoverBox}
           onAdd={addLeftoverText}
           onDiscard={discardLeftoverText}
         />

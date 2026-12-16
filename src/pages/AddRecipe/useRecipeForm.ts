@@ -23,7 +23,7 @@ import {
 import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { checkAchievements } from 'src/util/gamificationQuery'
-import { numberSteps } from 'src/util/numberSteps'
+import { isStep, numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
@@ -243,6 +243,11 @@ export function useRecipeForm(
   // What's still typed in the add boxes, while the "you didn't add this"
   // warning is open. Null when it's closed.
   const [leftoverText, setLeftoverText] = useState<LeftoverText | null>(null)
+  // "Add and publish" was chosen, and an added ingredient's price may still be
+  // loading. Publishing goes ahead once it's in (see the effect below submit).
+  const [publishAfterAdd, setPublishAfterAdd] = useState(false)
+  // The add box to go to once the warning has closed.
+  const boxToFocusRef = useRef<React.RefObject<AddBoxHandle | null> | null>(null)
 
   // Per-row ingredient enrichment status, lifted here (rather than living in
   // IngredientsContainer) so submission can be gated while any row's
@@ -672,13 +677,24 @@ export function useRecipeForm(
   }
 
   const handleSubmit = () => submit()
-  // Back to the form rather than on to publishing: a new ingredient still has
-  // its price lookup to run, and the author gets to see what was added.
   const addLeftoverText = () => {
-    if (leftoverText?.ingredient) ingredientBoxRef.current?.add()
     if (leftoverText?.instruction) instructionBoxRef.current?.add()
+    if (leftoverText?.ingredient && !ingredientBoxRef.current?.add()) {
+      // Refused, with the reason under the box. Publishing now would drop it.
+      boxToFocusRef.current = ingredientBoxRef
+    } else {
+      setPublishAfterAdd(true)
+    }
     setLeftoverText(null)
   }
+  // An ordinary submit from here, so it still checks the form, anything typed
+  // while the price loaded, and an added ingredient that came back without one.
+  useEffect(() => {
+    if (!publishAfterAdd || enrichmentPending) return
+    setPublishAfterAdd(false)
+    void submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishAfterAdd, enrichmentPending])
   const discardLeftoverText = () => {
     ingredientBoxRef.current?.clear()
     instructionBoxRef.current?.clear()
@@ -686,7 +702,17 @@ export function useRecipeForm(
     // The boxes still hold the old text until React re-renders.
     return submit({ skipLeftoverCheck: true })
   }
-  const closeLeftoverText = () => setLeftoverText(null)
+  const closeLeftoverText = () => {
+    boxToFocusRef.current = leftoverText?.ingredient
+      ? ingredientBoxRef
+      : instructionBoxRef
+    setLeftoverText(null)
+  }
+  // After the close, because the modal hands focus back to the button first.
+  const focusLeftoverBox = () => {
+    boxToFocusRef.current?.current?.focus()
+    boxToFocusRef.current = null
+  }
   const publishWithoutPrices = () => {
     setUnpricedWarning(null)
     return submit({ skipLeftoverCheck: true, skipPriceCheck: true })
@@ -717,7 +743,7 @@ export function useRecipeForm(
     isFormValid,
     ingredientStatusById,
     setIngredientStatus,
-    addRecipeLoading,
+    addRecipeLoading: addRecipeLoading || publishAfterAdd,
     loadingProgress,
     setLoadingProgress,
     draftStatus,
@@ -731,9 +757,11 @@ export function useRecipeForm(
     instructionBoxRef,
     handleSubmit,
     leftoverText,
+    nextStep: instructions.filter(isStep).length + 1,
     addLeftoverText,
     discardLeftoverText,
     closeLeftoverText,
+    focusLeftoverBox,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,
