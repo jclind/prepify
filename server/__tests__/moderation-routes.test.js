@@ -129,6 +129,17 @@ describe('POST /addRecipe — moderation tiers', () => {
 })
 
 describe('PUT /editRecipe — takedown preservation & image re-scan', () => {
+  // The image verdict is clean here, so only the text verdict can hold it.
+  it('medium edit of an active recipe → pending_review + automod report', async () => {
+    await seedRecipe({ ...RECIPE_BODY, _id: 'e-active', userId: TEST_UID })
+    moderateText.mockResolvedValue(MEDIUM)
+    const res = await request(app).put('/api/editRecipe?recipeId=e-active').set(AUTH).send(RECIPE_BODY)
+    expect(res.status).toBe(200)
+    const db = getDB()
+    expect((await db.collection('recipes').findOne(recipeIdQuery('e-active'))).status).toBe('pending_review')
+    expect(await db.collection('reports').countDocuments({ recipeId: 'e-active', source: 'automod' })).toBe(1)
+  })
+
   it('medium edit of an admin-hidden recipe keeps it hidden and files no automod report', async () => {
     await seedRecipe({ ...RECIPE_BODY, _id: 'e-hidden', userId: TEST_UID, status: 'hidden' })
     moderateText.mockResolvedValue(MEDIUM)

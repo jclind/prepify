@@ -32,6 +32,14 @@ const V2_RESULT = {
   },
 }
 
+// Add-recipe sends one lookup per ingredient. This limit once sat below the
+// ingredient cap, so the last rows of a long recipe got a 429.
+it('the per-minute lookup limit leaves room for a full recipe plus retries', () => {
+  const { PARSE_LIMIT } = require('../routes/ingredients')
+  const { MAX_INGREDIENTS } = require('../util/recipeLimits')
+  expect(PARSE_LIMIT).toBeGreaterThanOrEqual(MAX_INGREDIENTS + 20)
+})
+
 describe('POST /api/ingredients/parse', () => {
   beforeEach(() => {
     ingredientParser.mockReset()

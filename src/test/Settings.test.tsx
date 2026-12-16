@@ -60,4 +60,17 @@ describe('Settings shell — unsaved-changes nav guard', () => {
     expect(paneHeading()).toBe('Account & Security')
     expect(screen.getByText('account pane body')).toBeInTheDocument()
   })
+
+  it('blocks a refresh or tab close only while there are unsaved changes', () => {
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const { unmount } = renderShell()
+    expect(leave()).toBe(true)
+    unmount()
+    renderShell('/settings/account')
+    expect(leave()).toBe(false)
+  })
 })

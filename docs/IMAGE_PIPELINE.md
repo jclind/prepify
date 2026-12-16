@@ -343,8 +343,8 @@ are now orphaned — regenerating at the new path is simplest).
 > Verified against **dev** (`prepify-dev-58579.firebasestorage.app`) with a controlled
 > inject → `--apply` → assert → cleanup loop: copy + repoint, token-URL public
 > readability (`200`), old-object retention, `--delete-old`, idempotent re-run, and
-> dry-run-writes-nothing all pass; the pure path-classification + URL-encoding logic
-> is pinned by `server/__tests__/migrateRecipeImagesToUid.test.js`. Note dev's own
+> dry-run-writes-nothing all pass. The script's unit tests were removed in #495
+> (2026-12-16), so do a dry run before any new `--apply`. Note dev's own
 > catalog points at the legacy `prepify-9b974` bucket, so a real dev `--apply` over it
 > will report per-object failures (foreign bucket) — expected; the actual object moves
 > happen when run wherever the service account owns the target bucket.

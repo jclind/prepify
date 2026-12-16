@@ -66,6 +66,20 @@ describe('GET /getUsername', () => {
   })
 })
 
+// ─── GET /getProfile ──────────────────────────────────────────────────────────
+
+describe('GET /getProfile', () => {
+  it("returns the caller's own profile, never another user's", async () => {
+    await getDB()
+      .collection('userProfiles')
+      .insertOne({ _id: 'other-uid', bio: 'secret', location: 'NYC', isPublic: false })
+
+    const res = await request(app).get('/api/getProfile').set(AUTH_HEADER)
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ bio: '', location: '', isPublic: true })
+  })
+})
+
 // ─── POST /setUsername ────────────────────────────────────────────────────────
 
 describe('POST /setUsername', () => {
@@ -380,6 +394,20 @@ describe('GET /exportMyData', () => {
     expect(rating.moderationHidden).toBe(true)
     expect(rating).not.toHaveProperty('moderatedBy')
     expect(rating).not.toHaveProperty('moderatedAt')
+  })
+
+  it('includes the collection definitions and the made list (CR-36)', async () => {
+    const collection = { id: 'c1', name: 'Weeknight', createdAt: '100' }
+    await getDB().collection('userRecipeData').insertOne({
+      _id: TEST_UID,
+      madeRecipes: [{ recipeId: 'r2' }],
+      collections: [collection],
+    })
+
+    const res = await request(app).get('/api/exportMyData').set(AUTH_HEADER)
+
+    expect(res.body.collections).toEqual([collection])
+    expect(res.body.madeRecipes).toEqual([{ recipeId: 'r2' }])
   })
 })
 

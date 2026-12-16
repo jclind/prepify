@@ -27,9 +27,10 @@ vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }))
 
+let mockUid: string | null = 'test-uid'
 vi.mock('src/api/auth', () => ({
   __esModule: true,
-  default: { getUID: () => 'test-uid' },
+  default: { getUID: () => mockUid },
 }))
 
 const mockedSavedIds = RecipeAPI.getSavedRecipeIds as unknown as Mock
@@ -55,10 +56,22 @@ const newClient = () =>
   })
 
 beforeEach(() => {
+  mockUid = 'test-uid'
   vi.clearAllMocks()
   mockedSavedIds.mockResolvedValue([])
   mockedSave.mockResolvedValue({ data: { saved: true } })
   mockedUnsave.mockResolvedValue({ data: { unsaved: true } })
+})
+
+// A loading bookmark ignores clicks, so a visitor would never get the sign-in
+// prompt. The signed-out query is disabled, which React Query calls pending.
+it('is not loading when signed out', () => {
+  mockUid = null
+  const { result } = renderHook(() => useSaveRecipe('r1'), {
+    wrapper: makeWrapper(newClient()),
+  })
+  expect(result.current.isLoading).toBe(false)
+  expect(mockedSavedIds).not.toHaveBeenCalled()
 })
 
 it('optimistically flips to saved and POSTs the save', async () => {

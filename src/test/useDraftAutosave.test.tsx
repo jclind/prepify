@@ -1,8 +1,11 @@
 import { vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { useDraftAutosave } from 'src/pages/AddRecipe/useDraftAutosave'
+import {
+  hasDraftableContent,
+  useDraftAutosave,
+} from 'src/pages/AddRecipe/useDraftAutosave'
 import DraftAPI from 'src/api/drafts'
-import { RecipeDraftType } from 'types'
+import { RecipeDraftContent, RecipeDraftType } from 'types'
 
 vi.mock('src/api/drafts', () => ({
   default: {
@@ -50,6 +53,32 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+// Work entered before the title was once never saved (bug-hunt D3).
+describe('hasDraftableContent', () => {
+  it.each<RecipeDraftContent>([
+    { title: 'Soup' },
+    { description: 'Cozy winter soup' },
+    { servings: 4 },
+    { prepTime: 15 },
+    { cookTime: 30 },
+    { fridgeLife: 3 },
+    { freezerLife: 30 },
+    { ingredients: [{ label: 'Broth', id: 'l1' }] },
+    { instructions: [{ content: 'Simmer', index: 1, id: 's1' }] },
+    { cuisine: 'Italian' },
+    { mealTypes: ['dinner'] },
+    { nutritionLabels: ['Vegan'] },
+  ])('%o alone is enough to start a draft', content => {
+    expect(hasDraftableContent(content)).toBe(true)
+  })
+
+  it('an untouched form is not', () => {
+    expect(
+      hasDraftableContent({ title: ' ', servings: null, fridgeLife: 0, ingredients: [] })
+    ).toBe(false)
+  })
 })
 
 describe('useDraftAutosave — publish during in-flight create (finding #2)', () => {

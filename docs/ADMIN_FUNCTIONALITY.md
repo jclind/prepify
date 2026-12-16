@@ -291,9 +291,8 @@ recipes without a direct URL); optional functional split between suspend & ban
   silent), recipe **hidden** → owner (`userId`; unhide silent), review **taken down** →
   author (username→uid via `usernames`; restore silent). Env: `RESEND_API_KEY`,
   `EMAIL_FROM`, `APP_BASE_URL` (+ optional `EMAIL_ENABLED=false` kill switch) — in
-  `server/.env.example`. Tests: `__tests__/email-notifications.test.js` (recipient per
-  event, no-op without key, failure-swallowed, route wiring incl. dismiss/unhide silence
-  + bulk dedupe). **Domain/DKIM:** works from Resend's test sender
+  `server/.env.example`. Tests: `__tests__/emailNotifications.test.js` (who each
+  moderation email goes to, dismiss silence) and `__tests__/admin-users.test.js` (ban). **Domain/DKIM:** works from Resend's test sender
   `onboarding@resend.dev` out of the box; to send from a real domain, verify it in Resend
   (DNS DKIM + SPF/MX) and point `EMAIL_FROM` at it. Firebase Auth's own emails (password
   reset etc.) are untouched. **Deferred:** appeal flow has no support route yet (copy says

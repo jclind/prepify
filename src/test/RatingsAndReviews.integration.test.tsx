@@ -244,6 +244,16 @@ describe('RatingsAndReviews integration', () => {
     })
   })
 
+  it('shows the reason when the server refuses a review', async () => {
+    const user = userEvent.setup()
+    mockGetUID.mockReturnValue('me-uid')
+    mockNewReview.mockRejectedValue(new Error('Review contains blocked language.'))
+    renderSection()
+    await user.type(await screen.findByRole('textbox'), 'Really great recipe!')
+    await user.click(screen.getByText('Share your review'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/blocked language/)
+  })
+
   describe('edit flow', () => {
     it('saving an edit calls editReview and shows the refetched text', async () => {
       const user = userEvent.setup()
