@@ -1,15 +1,17 @@
-import React, { FC, useState } from 'react'
+import React, { FC, Ref, useImperativeHandle, useState } from 'react'
 import FormInput from 'src/Components/Form/FormInput'
 import { INGREDIENT_MAX_LENGTH } from 'src/util/recipeLimits'
+import { AddBoxHandle } from 'src/pages/AddRecipe/leftoverText'
 
 type IngredientsInputProps = {
   // Hands the raw entry to the container, which adds it optimistically and runs
   // enrichment. Fire-and-forget by design — the input clears immediately so the
   // user can keep typing while the row fills in.
   onAdd: (rawValue: string) => void
+  addBoxRef?: Ref<AddBoxHandle>
 }
 
-const IngredientsInput: FC<IngredientsInputProps> = ({ onAdd }) => {
+const IngredientsInput: FC<IngredientsInputProps> = ({ onAdd, addBoxRef }) => {
   const [inputVal, setInputVal] = useState('')
   const [hint, setHint] = useState('')
 
@@ -35,6 +37,12 @@ const IngredientsInput: FC<IngredientsInputProps> = ({ onAdd }) => {
     // so the field is ready for the next entry without waiting on the network.
     setInputVal('')
   }
+
+  useImperativeHandle(addBoxRef, () => ({
+    text: inputVal.trim(),
+    add: handleAddIngredient,
+    clear: () => setInputVal(''),
+  }))
 
   return (
     <div className='input-container'>

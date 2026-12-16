@@ -23,6 +23,7 @@ import { Helmet } from 'react-helmet-async'
 import DraftSaveStatus from 'src/pages/AddRecipe/DraftSaveStatus'
 import DraftResumeBanner from 'src/pages/AddRecipe/DraftResumeBanner'
 import { useRecipeForm } from 'src/pages/AddRecipe/useRecipeForm'
+import LeftoverTextModal from 'src/pages/AddRecipe/LeftoverTextModal'
 import UnpricedIngredientsModal from 'src/pages/AddRecipe/UnpricedIngredientsModal'
 
 // When `initialRecipe` is supplied the form runs in edit mode: every field is
@@ -76,7 +77,13 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
     retryDraftLoad,
     resumedFromDraft,
     addRecipeFormRef,
+    ingredientBoxRef,
+    instructionBoxRef,
     handleSubmit,
+    leftoverText,
+    addLeftoverText,
+    discardLeftoverText,
+    closeLeftoverText,
     unpricedWarning,
     publishWithoutPrices,
     closeUnpricedWarning,
@@ -250,6 +257,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                 setIngredients={setIngredients}
                 statusById={ingredientStatusById}
                 setItemStatus={setIngredientStatus}
+                addBoxRef={ingredientBoxRef}
               />
             </FormField>
             <FormField
@@ -262,6 +270,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
               <InstructionsContainer
                 instructions={instructions}
                 setInstructions={setInstructions}
+                addBoxRef={instructionBoxRef}
               />
             </FormField>
             <FormField className='cuisine' label='Cuisine'>
@@ -306,6 +315,13 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             }
           />
         )}
+        <LeftoverTextModal
+          leftover={leftoverText}
+          isEditMode={isEditMode}
+          onClose={closeLeftoverText}
+          onAdd={addLeftoverText}
+          onDiscard={discardLeftoverText}
+        />
         <UnpricedIngredientsModal
           lines={unpricedWarning}
           isEditMode={isEditMode}
