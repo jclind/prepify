@@ -4,7 +4,7 @@ const api = () => API_URL
 
 const ADD_RECIPE_URL = `${api()}/api/addRecipe`
 const PARSE_URL = `${api()}/api/ingredients/parse`
-const NUTRITION_URL = '**edamam.com/api/nutrition-details**'
+const NUTRITION_URL = `${api()}/api/nutrition/details`
 
 // A 1x1 transparent PNG as a base64 buffer for the image picker.
 const tinyPng = Cypress.Buffer.from(
@@ -150,6 +150,11 @@ describe('Add Recipe', () => {
     fillScenario(fullRecipeScenario)
 
     cy.get('.submit-btn').should('have.class', 'valid').click()
+    // The client soft-fails a nutrition error to null, so the save succeeds either
+    // way. Check the lookup ran and its result reached the payload.
+    cy.wait('@nutrition')
+      .its('request.body.ingr')
+      .should('have.length', fullRecipeScenario.ingredients.length)
     cy.wait('@addRecipe').its('request.body').should(body => {
       // The submitted payload reflects what was filled in, not stale/empty state.
       expect(body.title).to.eq(fullRecipeScenario.title)
@@ -158,6 +163,8 @@ describe('Add Recipe', () => {
       expect(body.ingredients).to.have.length(fullRecipeScenario.ingredients.length)
       expect(body.instructions).to.have.length(fullRecipeScenario.instructions.length)
       expect(body.mealTypes).to.have.members(fullRecipeScenario.mealTypes)
+      // 1800 is the calories value in nutrition-result.json.
+      expect(body.nutritionData).to.have.property('calories', 1800)
     })
     cy.url({ timeout: 10000 }).should('include', '/recipes/cy-recipe-1')
   })
