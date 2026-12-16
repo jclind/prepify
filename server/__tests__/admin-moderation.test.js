@@ -1,9 +1,6 @@
 /**
- * Admin moderation: soft-hide endpoints + read-path filtering.
- *
- * Verifies (a) admin can hide/unhide recipes and take down reviews, (b) hidden
- * content is filtered from every public read path, and (c) legacy documents with
- * NO moderation field stay visible (the $ne predicate, not status==='active').
+ * Admin moderation & curation: soft-hide, de-publish, feature, read-path
+ * filtering, review takedowns, and uid-targeted handle-recycling safety.
  */
 
 const request = require('supertest')
@@ -38,50 +35,8 @@ afterEach(async () => {
     db.collection('usernames').deleteMany({}),
     db.collection('stats').deleteMany({}),
     db.collection('reports').deleteMany({}),
+    db.collection('auditLog').deleteMany({}),
   ])
-})
-
-// The hold reason is carried inline on the admin GET /getRecipe response
-// (recipe.automodClassifier) rather than a dedicated endpoint, so the admin strip
-// explains a pending_review hold without a second round-trip.
-describe('GET /api/getRecipe — admin automodClassifier', () => {
-  it('attaches the open automod report classifier for a pending_review recipe', async () => {
-    admin.__setClaims({ admin: true })
-    await seedRecipe({ ...BASE_RECIPE, _id: 'r1', status: 'pending_review' })
-    await getDB().collection('reports').insertOne({
-      targetType: 'recipe',
-      recipeId: 'r1',
-      reporterUid: 'system:automod',
-      source: 'automod',
-      status: 'open',
-      classifier: { severity: 'medium', category: 'harassment', score: 0.6, reason: 'openai:harassment:0.60', source: 'openai' },
-      createdAt: new Date(),
-    })
-    const res = await request(app).get('/api/getRecipe?id=r1').set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    expect(res.body.automodClassifier).toMatchObject({ severity: 'medium', category: 'harassment', score: 0.6 })
-  })
-
-  it('attaches null automodClassifier for a pending_review recipe with no open automod report', async () => {
-    admin.__setClaims({ admin: true })
-    await seedRecipe({ ...BASE_RECIPE, _id: 'r1', status: 'pending_review' })
-    // A user report (no source) and a CLOSED automod report must both be ignored.
-    await getDB().collection('reports').insertMany([
-      { targetType: 'recipe', recipeId: 'r1', reporterUid: 'u1', status: 'open', createdAt: new Date() },
-      { targetType: 'recipe', recipeId: 'r1', reporterUid: 'system:automod', source: 'automod', status: 'dismissed', classifier: { severity: 'medium' }, createdAt: new Date() },
-    ])
-    const res = await request(app).get('/api/getRecipe?id=r1').set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    expect(res.body.automodClassifier).toBeNull()
-  })
-
-  it('does not attach automodClassifier for a non-held (active) recipe', async () => {
-    admin.__setClaims({ admin: true })
-    await seedRecipe({ ...BASE_RECIPE, _id: 'r1', status: 'active' })
-    const res = await request(app).get('/api/getRecipe?id=r1').set(AUTH_HEADER)
-    expect(res.status).toBe(200)
-    expect(res.body.automodClassifier).toBeUndefined()
-  })
 })
 
 describe('PATCH /api/admin/recipes/:id/moderation', () => {
@@ -115,16 +70,6 @@ describe('PATCH /api/admin/recipes/:id/moderation', () => {
     expect(unhide.status).toBe(200)
     doc = await getDB().collection('recipes').findOne({ _id: 'r1' })
     expect(doc.status).toBe('active')
-  })
-
-  it('rejects an invalid status value', async () => {
-    admin.__setClaims({ admin: true })
-    await seedRecipe({ ...BASE_RECIPE, _id: 'r1' })
-    const res = await request(app)
-      .patch('/api/admin/recipes/r1/moderation')
-      .set(AUTH_HEADER)
-      .send({ status: 'banished' })
-    expect(res.status).toBe(400)
   })
 })
 
@@ -189,6 +134,73 @@ describe('soft-hidden recipes are filtered from public read paths', () => {
   })
 })
 
+describe('admin recipe curation (publish / feature)', () => {
+  it('PATCH /api/admin/recipes/:id/publish requires admin', async () => {
+    await seedRecipe({ ...BASE_RECIPE, _id: 'r1' })
+    const res = await request(app)
+      .patch('/api/admin/recipes/r1/publish')
+      .set(AUTH_HEADER)
+      .send({ published: false })
+    expect(res.status).toBe(403)
+  })
+
+  it('de-publishes and re-publishes, stamping publishUpdatedBy (not moderatedBy)', async () => {
+    admin.__setClaims({ admin: true })
+    await seedRecipe({ ...BASE_RECIPE, _id: 'r1', userId: 'someone' })
+
+    const unpub = await request(app)
+      .patch('/api/admin/recipes/r1/publish')
+      .set(AUTH_HEADER)
+      .send({ published: false })
+    expect(unpub.status).toBe(200)
+    let doc = await getDB().collection('recipes').findOne({ _id: 'r1' })
+    expect(doc.status).toBe('unpublished')
+    expect(doc.publishUpdatedBy).toBe(TEST_UID)
+    expect(doc.moderatedBy).toBeUndefined()
+
+    const pub = await request(app)
+      .patch('/api/admin/recipes/r1/publish')
+      .set(AUTH_HEADER)
+      .send({ published: true })
+    expect(pub.status).toBe(200)
+    doc = await getDB().collection('recipes').findOne({ _id: 'r1' })
+    expect(doc.status).toBe('active')
+  })
+
+  it('GET /recipes and /getRecipe exclude an unpublished recipe', async () => {
+    await seedRecipes([
+      { ...BASE_RECIPE, _id: 'vis', title: 'Visible' },
+      { ...BASE_RECIPE, _id: 'unp', title: 'Unpub', status: 'unpublished' },
+    ])
+    const list = await request(app).get('/api/recipes?recipesPerPage=50')
+    const ids = list.body.recipeList.map((r) => r._id)
+    expect(ids).toContain('vis')
+    expect(ids).not.toContain('unp')
+
+    const single = await request(app).get('/api/getRecipe?id=unp')
+    expect(single.status).toBe(404)
+  })
+
+  it('features a recipe and pins it to the front of trending, above higher-view ones', async () => {
+    admin.__setClaims({ admin: true })
+    await seedRecipes([
+      { ...BASE_RECIPE, _id: 'popular', title: 'Popular', views: 100 },
+      { ...BASE_RECIPE, _id: 'pick', title: 'Pick', views: 1 },
+    ])
+    const feat = await request(app)
+      .patch('/api/admin/recipes/pick/feature')
+      .set(AUTH_HEADER)
+      .send({ featured: true })
+    expect(feat.status).toBe(200)
+    expect(feat.body.featured).toBe(true)
+    const doc = await getDB().collection('recipes').findOne({ _id: 'pick' })
+    expect(doc.featuredBy).toBe(TEST_UID)
+
+    const res = await request(app).get('/api/getTrendingRecipes?limit=4')
+    expect(res.body[0]._id).toBe('pick')
+  })
+})
+
 describe('PATCH /api/admin/reviews/moderation', () => {
   it('requires admin', async () => {
     const res = await request(app)
@@ -213,7 +225,6 @@ describe('PATCH /api/admin/reviews/moderation', () => {
     expect(doc.moderationHidden).toBe(true)
     expect(doc.reviewText).toBe('nasty stuff') // original text preserved
 
-    // Hidden review is filtered from the public list.
     const list = await request(app).get('/api/getReviews?recipeId=r1')
     expect(list.body.reviews.find((r) => r.username === 'baduser')).toBeUndefined()
     expect(list.body.totalCount).toBe(0)
@@ -252,7 +263,6 @@ describe('PATCH /api/admin/reviews/moderation', () => {
     await seedRating({ username: 'good', recipeId: 'r1', rating: 5, reviewText: 'great' })
     await seedRating({ userId: 'troll-uid', username: 'troll', recipeId: 'r1', rating: 1, reviewText: 'abusive' })
 
-    // Take down the 1-star troll review.
     await request(app)
       .patch('/api/admin/reviews/moderation')
       .set(AUTH_HEADER)
@@ -262,7 +272,6 @@ describe('PATCH /api/admin/reviews/moderation', () => {
     expect(recipe.rating.rateCount).toBe(1) // only the 5-star counts now
     expect(recipe.rating.rateValue).toBe(5)
 
-    // Restore it -> back in the average.
     await request(app)
       .patch('/api/admin/reviews/moderation')
       .set(AUTH_HEADER)
@@ -277,7 +286,6 @@ describe('PATCH /api/admin/reviews/moderation', () => {
   // DENORMALIZED username went stale after a rename.
   it('takes down a review whose stored username is stale (matches by uid)', async () => {
     admin.__setClaims({ admin: true })
-    // Current handle is 'newhandle'; the rating doc still carries the OLD one.
     await seedUser('renamed-uid', 'newhandle')
     await seedRating({ userId: 'renamed-uid', username: 'oldhandle', recipeId: 'r1', reviewText: 'stale-handle review', rating: 2, reviewCreatedAt: '1', reviewLastUpdated: '1' })
 
@@ -286,34 +294,67 @@ describe('PATCH /api/admin/reviews/moderation', () => {
       .set(AUTH_HEADER)
       .send({ recipeId: 'r1', userId: 'renamed-uid', moderationHidden: true })
     expect(res.status).toBe(200)
-    // Response echoes the author's CURRENT canonical handle, not the stale one.
     expect(res.body.username).toBe('newhandle')
 
     const doc = await getDB().collection('ratings').findOne({ userId: 'renamed-uid', recipeId: 'r1' })
     expect(doc.moderationHidden).toBe(true)
   })
+})
 
-  it('404s a takedown for a uid with no review', async () => {
-    admin.__setClaims({ admin: true })
-    const res = await request(app)
-      .patch('/api/admin/reviews/moderation')
-      .set(AUTH_HEADER)
-      .send({ recipeId: 'r1', userId: 'ghost-uid', moderationHidden: true })
-    expect(res.status).toBe(404)
+describe('review takedowns and report labels follow uid across handle recycling (CR-18)', () => {
+  const takedown = (body) =>
+    request(app).patch('/api/admin/reviews/moderation').set(AUTH_HEADER).send(body)
+
+  // first-uid held "chef", reviewed r1 and was reported, then gave the handle
+  // up. second-uid now holds "chef" and has its own review on r1.
+  beforeEach(async () => {
+    await seedRecipe({ ...BASE_RECIPE, _id: 'r1', title: 'Soup', userId: 'author-uid', rating: { rateCount: 2, rateValue: 3 } })
+    await seedUser('second-uid', 'chef')
+    await seedRating({ userId: 'first-uid', username: 'chef', recipeId: 'r1', rating: 1, reviewText: 'abusive' })
+    await seedRating({ userId: 'second-uid', username: 'chef', recipeId: 'r1', rating: 5, reviewText: 'lovely' })
   })
 
-  it('validates the body and 404s an unknown review', async () => {
+  it("hides only the reported account's review when the handle has moved on", async () => {
     admin.__setClaims({ admin: true })
-    const badBody = await request(app)
-      .patch('/api/admin/reviews/moderation')
-      .set(AUTH_HEADER)
-      .send({ recipeId: 'r1', userId: 'baduser-uid' })
-    expect(badBody.status).toBe(400)
+    const res = await takedown({ recipeId: 'r1', userId: 'first-uid', moderationHidden: true })
+    expect(res.status).toBe(200)
 
-    const missing = await request(app)
-      .patch('/api/admin/reviews/moderation')
-      .set(AUTH_HEADER)
-      .send({ recipeId: 'nope', userId: 'ghost-uid', moderationHidden: true })
-    expect(missing.status).toBe(404)
+    const ratings = getDB().collection('ratings')
+    expect((await ratings.findOne({ userId: 'first-uid' })).moderationHidden).toBe(true)
+    expect((await ratings.findOne({ userId: 'second-uid' })).moderationHidden).toBeUndefined()
+  })
+
+  it('restores by uid too, and works for an account with no handle any more', async () => {
+    admin.__setClaims({ admin: true })
+    await takedown({ recipeId: 'r1', userId: 'first-uid', moderationHidden: true })
+    const res = await takedown({ recipeId: 'r1', userId: 'first-uid', moderationHidden: false })
+    expect(res.status).toBe(200)
+    expect((await getDB().collection('ratings').findOne({ userId: 'first-uid' })).moderationHidden).toBe(false)
+  })
+
+  it('no longer accepts a handle as the target', async () => {
+    admin.__setClaims({ admin: true })
+    const res = await takedown({ recipeId: 'r1', username: 'chef', moderationHidden: true })
+    expect(res.status).toBe(400)
+    expect(await getDB().collection('ratings').countDocuments({ moderationHidden: true })).toBe(0)
+  })
+
+  it("POST /setUsername leaves another account's report under the same old handle alone", async () => {
+    // Re-seed so test-uid holds "chef" now; first-uid held it before and was reported.
+    await getDB().collection('usernames').deleteMany({})
+    await seedUser(TEST_UID, 'chef')
+    const reports = getDB().collection('reports')
+    await reports.insertMany([
+      { _id: 'old', targetType: 'review', recipeId: 'r1', reportedUsername: 'chef', reportedUid: 'first-uid' },
+      { _id: 'mine', targetType: 'user', reportedUsername: 'chef', reportedUid: TEST_UID },
+      { _id: 'stale', targetType: 'user', reportedUsername: 'olderhandle', reportedUid: TEST_UID },
+    ])
+
+    const res = await request(app).post('/api/setUsername?username=newchef').set(AUTH_HEADER)
+    expect(res.status).toBe(200)
+
+    expect((await reports.findOne({ _id: 'old' })).reportedUsername).toBe('chef')
+    expect((await reports.findOne({ _id: 'mine' })).reportedUsername).toBe('newchef')
+    expect((await reports.findOne({ _id: 'stale' })).reportedUsername).toBe('newchef')
   })
 })

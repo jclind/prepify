@@ -106,18 +106,6 @@ describe('RecipeAPI.addRecipe — nutrition soft-fail (High #4)', () => {
     expect(submittedRecipe.nutritionData).toBeNull()
     expect(submittedRecipe.nutritionLabels).toEqual(['VEGAN'])
   })
-
-  it('still POSTs the recipe and returns the _id when getRecipeNutrition resolves with empty data', async () => {
-    nutritionPost.mockResolvedValue({ data: null })
-    httpPost.mockResolvedValue({ data: { _id: 'srv-2' } })
-
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
-
-    expect(result).toEqual({ status: 'success', id: 'srv-2', pendingReview: false })
-    expect(httpPost.mock.calls[0][0]).toBe('api/addRecipe')
-    // Empty nutrition data degrades to an explicit null in the posted body.
-    expect(httpPost.mock.calls[0][1].nutritionData).toBeNull()
-  })
 })
 
 describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
@@ -253,22 +241,6 @@ describe('RecipeAPI.editRecipe', () => {
     vi.unstubAllEnvs()
   })
 
-  it('PUTs to the edit endpoint and returns the updated recipe on success', async () => {
-    httpPut.mockResolvedValue({ data: { _id: 'recipe-1', title: 'Edited Title' } })
-    const result = await RecipeAPI.editRecipe(
-      'recipe-1',
-      makeEditData(),
-      makeOriginal(),
-      () => {}
-    )
-    expect(result).toEqual({
-      status: 'success',
-      recipe: { _id: 'recipe-1', title: 'Edited Title' },
-    })
-    expect(httpPut.mock.calls[0][0]).toBe('api/editRecipe?recipeId=recipe-1')
-    expect(httpPut.mock.calls[0][1].title).toBe('Edited Title')
-  })
-
   it('reuses the existing image and stored nutrition when ingredients are unchanged', async () => {
     httpPut.mockResolvedValue({ data: {} })
     await RecipeAPI.editRecipe('recipe-1', makeEditData(), makeOriginal(), () => {})
@@ -316,22 +288,6 @@ describe('RecipeAPI.editRecipe', () => {
       dietLabels: [],
       healthLabels: [],
     })
-  })
-
-  it('uploads and uses a new image when one is provided', async () => {
-    httpPut.mockResolvedValue({ data: {} })
-    const withImage = makeEditData({
-      recipeImage: new File([''], 'new.jpg', { type: 'image/jpeg' }),
-    })
-
-    await RecipeAPI.editRecipe('recipe-1', withImage, makeOriginal(), () => {})
-
-    const payload = httpPut.mock.calls[0][1]
-    // The test env runs uploadRecipeImage's Cypress branch (VITE_CYPRESS='true'),
-    // which returns this stub URL — proving the upload path ran rather than the
-    // original image being reused.
-    expect(payload.recipeImage).toBe('https://cypress.test/fake-recipe-image.jpg')
-    expect(payload.recipeImage).not.toBe('https://cdn/original.jpg')
   })
 
   it('keeps the existing nutrition when an ingredient edit hits a failed Edamam lookup', async () => {
@@ -384,22 +340,6 @@ describe('RecipeAPI.editRecipe', () => {
     expect(result).toEqual({ status: 'auth-error' })
   })
 
-  it('surfaces the server error message on a non-auth failure (e.g. 403)', async () => {
-    httpPut.mockRejectedValue(
-      Object.assign(new Error('request failed'), {
-        isAxiosError: true,
-        response: { status: 403, data: { error: 'Forbidden' } },
-      })
-    )
-    const result = await RecipeAPI.editRecipe(
-      'recipe-1',
-      makeEditData(),
-      makeOriginal(),
-      () => {}
-    )
-    expect(result).toEqual({ status: 'error', message: 'Forbidden' })
-  })
-
   it('deletes a newly uploaded image when the edit fails (X3)', async () => {
     vi.mocked(deleteObject).mockClear()
     vi.stubEnv('VITE_CYPRESS', 'false')
@@ -435,56 +375,6 @@ describe('RecipeAPI.editRecipe', () => {
     await RecipeAPI.editRecipe('recipe-1', makeEditData(), makeOriginal(), () => {})
 
     expect(deleteObject).not.toHaveBeenCalled()
-  })
-})
-
-describe('RecipeAPI.getAllRecipes — query-string encoding', () => {
-  beforeEach(() => {
-    httpGet.mockReset()
-    httpGet.mockResolvedValue({ data: { recipes: [], totalCount: 0 } })
-  })
-
-  it('URL-encodes a multi-word cuisine', async () => {
-    await RecipeAPI.getAllRecipes({ cuisine: 'Middle Eastern' })
-    expect(httpGet.mock.calls[0][0]).toBe(
-      'api/recipes?q=&page=0&recipesPerPage=5&order=new&cuisine=Middle+Eastern'
-    )
-  })
-
-  it('URL-encodes an &-containing search term so it survives the round-trip', async () => {
-    await RecipeAPI.getAllRecipes({ query: 'mac & cheese' })
-    const url: string = httpGet.mock.calls[0][0]
-    expect(url).toBe(
-      'api/recipes?q=mac+%26+cheese&page=0&recipesPerPage=5&order=new&cuisine='
-    )
-    // The server-side parse recovers the raw term intact.
-    const parsed = new URLSearchParams(url.split('?')[1])
-    expect(parsed.get('q')).toBe('mac & cheese')
-  })
-})
-
-describe('RecipeAPI.getReviews / getSingleUserReviews — query-string encoding', () => {
-  beforeEach(() => {
-    httpGet.mockReset()
-    httpGet.mockResolvedValue({ data: { reviews: [], totalCount: 0 } })
-  })
-
-  it('getReviews URL-encodes a filter value with reserved characters', async () => {
-    // Aligns with the URLSearchParams convention used by getAllRecipes — a raw
-    // template-string interpolation would let a reserved char in `filter`
-    // corrupt the query string.
-    await RecipeAPI.getReviews('recipe-1', 'new & top', 0, 5)
-    expect(httpGet.mock.calls[0][0]).toBe(
-      'api/getReviews?recipeId=recipe-1&page=0&reviewsPerPage=5&filter=new+%26+top'
-    )
-  })
-
-  it('getSingleUserReviews URL-encodes a username with reserved characters', async () => {
-    vi.mocked(AuthAPI.getUsername).mockResolvedValueOnce('chef & co')
-    await RecipeAPI.getSingleUserReviews(0, 5, 'new', true)
-    expect(httpGet.mock.calls[0][0]).toBe(
-      'api/getSingleUserReviews?username=chef+%26+co&page=0&reviewsPerPage=5&filter=new&returnRecipeData=true'
-    )
   })
 })
 

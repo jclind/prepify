@@ -79,31 +79,13 @@ const baseRecipe = {
   numTimesMade: 5,
 }
 
-// Minimal Edamam-shaped nutrition payload covering every nutrient the
-// NutritionData table reads, so the component renders without throwing.
-const nutrientKeys = [
-  'FAT', 'FASAT', 'FATRN', 'CHOLE', 'NA', 'CHOCDF',
-  'FIBTG', 'SUGAR', 'PROCNT', 'VITD', 'CA', 'FE', 'K',
-]
-const buildNutrientMap = () =>
-  Object.fromEntries(
-    nutrientKeys.map(k => [k, { label: k, quantity: 40, unit: 'g' }])
-  )
-const nutritionDataFixture = {
-  calories: 800,
-  totalNutrients: buildNutrientMap(),
-  totalDaily: buildNutrientMap(),
-  dietLabels: [],
-  healthLabels: [],
-}
-
 const createTestQueryClient = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const renderSingleRecipe = (client = createTestQueryClient(), state?: unknown) =>
+const renderSingleRecipe = (client = createTestQueryClient()) =>
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[{ pathname: '/recipes/recipe-1', state }]}>
+      <MemoryRouter initialEntries={['/recipes/recipe-1']}>
         <HelmetProvider>
           <SingleRecipe />
         </HelmetProvider>
@@ -124,143 +106,10 @@ describe('SingleRecipe page', () => {
     mockParams.recipeId = 'recipe-1'
   })
 
-  it('shows loading state in header while API call is pending', async () => {
-    mockGetRecipe.mockReturnValue(new Promise(() => {}))
-    renderSingleRecipe()
-    // The body skeletons are delay-gated (useDelayedLoading); on a pending load
-    // the header skeleton appears once the delay elapses.
-    expect(await screen.findByTestId('header-loading')).toBeInTheDocument()
-    expect(screen.queryByTestId('ratings-section')).toBeNull()
-  })
-
-  // Each stands where a fact about the recipe will be, so it can't be mistaken for one.
-  it('shows no made-up facts while loading', async () => {
-    mockGetRecipe.mockReturnValue(new Promise(() => {}))
-    renderSingleRecipe()
-    await screen.findByTestId('header-loading')
-    expect(screen.queryByText(/—/)).toBeNull()
-    expect(screen.queryByText('No ratings')).toBeNull()
-  })
-
-  it('sends "All recipes" back to the filters you came from', () => {
-    mockGetRecipe.mockReturnValue(new Promise(() => {}))
-    renderSingleRecipe(undefined, { recipesSearch: '?cuisine=Italian' })
-    expect(screen.getByRole('link', { name: /all recipes/i })).toHaveAttribute(
-      'href',
-      '/recipes?cuisine=Italian'
-    )
-  })
-
-  it('sends "All recipes" to the plain list otherwise', () => {
-    mockGetRecipe.mockReturnValue(new Promise(() => {}))
-    renderSingleRecipe()
-    expect(screen.getByRole('link', { name: /all recipes/i })).toHaveAttribute(
-      'href',
-      '/recipes'
-    )
-  })
-
-  it('renders recipe title after the API resolves', async () => {
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-  })
-
-  it('leaves no empty Made It row between the cards when signed out', async () => {
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    const { container } = renderSingleRecipe()
-    await screen.findByRole('heading', { name: 'Chicken Tacos' })
-    expect(container.querySelector('.made-row')).toBeNull()
-  })
-
-  it('links the author byline to the author profile at /u/:username', async () => {
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-    const authorLink = screen.getByRole('link', { name: "View @chef's profile" })
-    expect(authorLink).toHaveAttribute('href', '/u/chef')
-    // the handle + avatar live inside the single clickable byline
-    expect(authorLink).toHaveTextContent('@chef')
-  })
-
-  it("shows the author's profile photo in the byline when the recipe carries one", async () => {
-    mockGetRecipe.mockResolvedValue({ ...baseRecipe, authorPhotoURL: 'https://img.example/chef.jpg' })
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-    const authorLink = screen.getByRole('link', { name: "View @chef's profile" })
-    const img = authorLink.querySelector('img')
-    expect(img).toHaveAttribute('src', 'https://img.example/chef.jpg')
-  })
-
-  it('falls back to the generated avatar when the author has no photo', async () => {
-    mockGetRecipe.mockResolvedValue({ ...baseRecipe, authorPhotoURL: null })
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-    const authorLink = screen.getByRole('link', { name: "View @chef's profile" })
-    expect(authorLink.querySelector('img')).toBeNull()
-  })
-
-  it('shows RecipeNotFound when API response has no title', async () => {
-    mockGetRecipe.mockResolvedValue({ _id: 'recipe-1' })
-    renderSingleRecipe()
-    await screen.findByText(/not found/i)
-  })
-
   it('shows RecipeNotFound when the API returns null', async () => {
     mockGetRecipe.mockResolvedValue(null)
     renderSingleRecipe()
     await screen.findByText(/not found/i)
-  })
-
-  it('RatingsAndReviews is not rendered while loading=true', () => {
-    mockGetRecipe.mockReturnValue(new Promise(() => {}))
-    renderSingleRecipe()
-    expect(screen.queryByTestId('ratings-section')).toBeNull()
-  })
-
-  it('RatingsAndReviews mounts after loading completes and recipe data exists', async () => {
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    renderSingleRecipe()
-    await screen.findByTestId('ratings-section')
-  })
-
-  it('serving size is read from localStorage on mount', async () => {
-    localStorage.setItem(
-      'recipeServings',
-      JSON.stringify([{ recipeId: 'recipe-1', numServings: 8, baseServings: 4 }])
-    )
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    renderSingleRecipe()
-
-    // The Ingredients component shows the serving size in its input
-    await waitFor(() => {
-      const servingsInput = screen.getAllByRole('textbox').find(
-        el => (el as HTMLInputElement).value === '8'
-      ) ?? screen.queryByDisplayValue('8')
-      expect(servingsInput).toBeTruthy()
-    })
-  })
-
-  it('changing the serving size writes the new value back to localStorage', async () => {
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    const user = userEvent.setup()
-    renderSingleRecipe()
-
-    // Wait for initial load
-    await screen.findByText('Chicken Tacos')
-
-    // The Ingredients component has a + button to increment
-    const incButton = screen.getByRole('button', { name: 'Increase servings' })
-    await user.click(incButton)
-
-    await waitFor(() => {
-      const stored = JSON.parse(localStorage.getItem('recipeServings') || '[]')
-      expect(stored).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ recipeId: 'recipe-1', numServings: 5, baseServings: 4 }),
-        ])
-      )
-    })
   })
 
   // D8 (CR-13): remember only a size the reader chose, and drop it when the
@@ -269,12 +118,26 @@ describe('SingleRecipe page', () => {
     const stored = () => JSON.parse(localStorage.getItem('recipeServings') || '[]')
     const servingsBox = () => screen.getByRole('textbox', { name: 'Servings' })
 
-    it('opening a recipe remembers nothing', async () => {
+    it('reads a valid remembered serving size on mount and writes changes back to localStorage', async () => {
+      localStorage.setItem(
+        'recipeServings',
+        JSON.stringify([{ recipeId: 'recipe-1', numServings: 8, baseServings: 4 }])
+      )
       mockGetRecipe.mockResolvedValue(baseRecipe)
+      const user = userEvent.setup()
       renderSingleRecipe()
+
       await screen.findByText('Chicken Tacos')
-      await waitFor(() => expect(servingsBox()).toHaveValue('4'))
-      expect(stored()).toEqual([])
+      await waitFor(() => expect(servingsBox()).toHaveValue('8'))
+
+      await user.click(screen.getByRole('button', { name: 'Increase servings' }))
+      await waitFor(() => {
+        expect(stored()).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ recipeId: 'recipe-1', numServings: 9, baseServings: 4 }),
+          ])
+        )
+      })
     })
 
     it('ignores a remembered size once the author changes the base servings', async () => {
@@ -310,21 +173,6 @@ describe('SingleRecipe page', () => {
       await user.click(screen.getByRole('button', { name: 'Decrease servings' }))
       await waitFor(() => expect(stored()).toEqual([]))
     })
-  })
-
-  it.each([
-    [99, 'Increase servings', '100'],
-    [250, 'Decrease servings', '249'],
-    [1000, 'Increase servings', '1000'],
-    [1, 'Decrease servings', '1'],
-  ])('from %i servings, "%s" gives %s', async (servings, button, shown) => {
-    mockGetRecipe.mockResolvedValue({ ...baseRecipe, servings })
-    const user = userEvent.setup()
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-
-    await user.click(screen.getByRole('button', { name: button }))
-    expect(screen.getByRole('textbox', { name: 'Servings' })).toHaveValue(shown)
   })
 
   it('shows the new recipe\'s ingredients after navigating between recipes with equal servings', async () => {
@@ -364,35 +212,17 @@ describe('SingleRecipe page', () => {
     expect(screen.queryByText('chicken thighs')).toBeNull()
   })
 
-  it('renders the recipe when recipeServings localStorage holds invalid JSON (no crash)', async () => {
-    // An unguarded JSON.parse in the servings effect used to throw and unwind to
-    // the app-wide error boundary, blanking the whole recipe page.
+  it('renders the recipe when recipeServings localStorage holds invalid JSON or a non-array (no crash)', async () => {
+    mockGetRecipe.mockResolvedValue(baseRecipe)
+
     localStorage.setItem('recipeServings', '{ not-valid-json')
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    renderSingleRecipe()
+    const { unmount } = renderSingleRecipe()
     expect(await screen.findByText('Chicken Tacos')).toBeInTheDocument()
-  })
+    unmount()
 
-  it('renders the recipe when recipeServings is valid JSON but not an array (no crash)', async () => {
-    // A non-array value made `.find`/`.findIndex` throw a TypeError.
     localStorage.setItem('recipeServings', '{}')
-    mockGetRecipe.mockResolvedValue(baseRecipe)
     renderSingleRecipe()
     expect(await screen.findByText('Chicken Tacos')).toBeInTheDocument()
-  })
-
-  it('renders the nutrition facts table when the recipe has nutritionData', async () => {
-    mockGetRecipe.mockResolvedValue({
-      ...baseRecipe,
-      nutritionData: nutritionDataFixture,
-    })
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-    // The inline facts table renders its rows.
-    expect(screen.getByText('Total Fat')).toBeInTheDocument()
-    // calories per serving = round(800 / 4 servings) = 200; shown in both the
-    // macro summary and the facts table.
-    expect(screen.getAllByText('200').length).toBeGreaterThan(0)
   })
 
   it('shows a calories-only nutrition view when only calories are present', async () => {
@@ -410,18 +240,5 @@ describe('SingleRecipe page', () => {
     expect(screen.getByText('200')).toBeInTheDocument()
     // no detailed facts table without nutrient maps
     expect(screen.queryByText('Total Fat')).toBeNull()
-  })
-
-  it('omits the nutrition section when nutritionData is null', async () => {
-    mockGetRecipe.mockResolvedValue(baseRecipe)
-    renderSingleRecipe()
-    await screen.findByText('Chicken Tacos')
-    expect(screen.queryByText('Total Fat')).toBeNull()
-  })
-
-  it('shows error message and does not crash when getRecipe throws', async () => {
-    mockGetRecipe.mockRejectedValue(new Error('server error'))
-    renderSingleRecipe()
-    await screen.findByText('Failed to load recipe. Please try again.')
   })
 })

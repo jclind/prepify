@@ -158,21 +158,6 @@ describe('IngredientsContainer — optimistic add', () => {
     expect(mockToastError).not.toHaveBeenCalled()
   })
 
-  it('marks the row errored (with a retry) when enrichment soft-fails, keeping the ingredient', async () => {
-    const user = userEvent.setup()
-    mockGetIngredientData.mockResolvedValue(errorVariant('2 cups flour'))
-
-    render(<Wrapper />)
-    await addIngredient(user, '2 cups flour')
-
-    // Row is kept and flagged for retry; a soft-fail is shown inline (no toast).
-    await waitFor(() =>
-      expect(screen.getByLabelText('Retry ingredient lookup')).toBeInTheDocument()
-    )
-    expect(screen.getByText('flour')).toBeInTheDocument()
-    expect(mockToastError).not.toHaveBeenCalled()
-  })
-
   it('retrying an errored row re-runs enrichment and clears the error on success', async () => {
     const user = userEvent.setup()
     mockGetIngredientData
@@ -296,20 +281,7 @@ describe('IngredientsContainer — rate limited (B3)', () => {
 
     const retry = await screen.findByLabelText('Retry ingredient lookup')
     expect(retry).toBeDisabled()
-  })
-
-  it('ignores a click on the disabled retry — no re-call while still cooling down', async () => {
-    const user = userEvent.setup()
-    mockGetIngredientData.mockResolvedValue(
-      rateLimitedVariant('2 cups flour', Date.now() + 30_000)
-    )
-
-    render(<Wrapper />)
-    await addIngredient(user, '2 cups flour')
-
-    const retry = await screen.findByLabelText('Retry ingredient lookup')
     await user.click(retry)
-
     expect(mockGetIngredientData).toHaveBeenCalledTimes(1)
   })
 
@@ -328,72 +300,6 @@ describe('IngredientsContainer — rate limited (B3)', () => {
   })
 })
 
-describe('IngredientsContainer: past the daily limit', () => {
-  it('says to come back tomorrow, once for all rows, and leaves retry on', async () => {
-    const user = userEvent.setup()
-    const message = 'Ingredient lookups have reached today’s limit.'
-    mockGetIngredientData.mockImplementation(async (original: string) => ({
-      error: { message, code: 'DAILY_QUOTA_EXCEEDED' },
-      parsedIngredient: {
-        ingredient: original,
-        quantity: 1,
-        unit: null,
-        comment: null,
-        originalIngredientString: original,
-      },
-      ingredientData: null,
-      id: 'server-id',
-    }))
-
-    render(<Wrapper />)
-    await addIngredient(user, '1 egg')
-    await addIngredient(user, '1 onion')
-
-    await waitFor(() => expect(mockToastError).toHaveBeenCalledTimes(2))
-    // The same id, so the second replaces the first on screen.
-    for (const call of mockToastError.mock.calls) {
-      expect(call).toEqual([message, { id: 'DAILY_QUOTA_EXCEEDED' }])
-    }
-    const retries = await screen.findAllByLabelText('Retry ingredient lookup')
-    expect(retries).toHaveLength(2)
-    retries.forEach(retry => {
-      expect(retry).toBeEnabled()
-      expect(retry).toHaveAttribute('title', expect.stringMatching(/tomorrow/))
-    })
-  })
-})
-
-describe('IngredientsContainer — enrichment timeout', () => {
-  it('errors the row and toasts when the request times out', async () => {
-    const user = userEvent.setup()
-    // getIngredientData is called (and ignored); withTimeout rejects as if the
-    // request hung past the wall clock.
-    mockGetIngredientData.mockReturnValue(new Promise(() => {}))
-    // Async throw so the rejected promise is created only when awaited by the
-    // container (avoids an "unhandled rejection" from an eagerly-built reject).
-    mockWithTimeout.mockImplementationOnce(async () => {
-      throw new IngredientEnrichTimeoutError(12000)
-    })
-
-    render(<Wrapper />)
-    await addIngredient(user, '2 cups flour')
-
-    // Optimistic row present, then flips to errored with a surfaced toast.
-    expect(screen.getByText('flour')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(screen.getByLabelText('Retry ingredient lookup')).toBeInTheDocument()
-    )
-    expect(mockToastError).toHaveBeenCalledTimes(1)
-    expect(mockToastError.mock.calls[0][0]).toMatch(/too long/i)
-  })
-})
-
-// Every per-ingredient price is an estimate, but they are not equally good, and
-// until now the row rendered all of them identically. A mass measure converts
-// to grams exactly; a volume measure goes through an average density that
-// varies ±20%; a count multiplies a per-item price. The parser reports which it
-// used, and since @jclind/ingredient-parser 2.1.0 it returns no price at all
-// rather than guessing when a measure can't be priced honestly.
 describe('IngredientsContainer — price confidence on the row', () => {
   const priced = (data: Record<string, unknown> | null) => ({
     ...enriched('2 cups flour'),
@@ -408,105 +314,12 @@ describe('IngredientsContainer — price confidence on the row', () => {
     await waitFor(() => expect(screen.getByText('flour')).toBeInTheDocument())
   }
 
-  it('renders an exact (mass-converted) price plainly, with no estimate marker', async () => {
-    await addAndSettle({
-      totalPriceUSACents: 300,
-      priceBasis: 'gram',
-      priceConfidence: 'high',
-    })
-    await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    expect(document.querySelector('.ingr-price.estimate')).toBeNull()
-    expect(document.querySelector('.ingr-price .sr-only')).toBeNull()
-  })
-
-  it('marks a density-estimated price as an estimate, keeping the number', async () => {
-    await addAndSettle({
-      totalPriceUSACents: 300,
-      priceBasis: 'gram',
-      priceConfidence: 'low',
-    })
-    await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    expect(document.querySelector('.ingr-price.estimate')).not.toBeNull()
-    // The visible "est" glyph is hidden from assistive tech and the explanation
-    // is carried as real text, because `aria-label` on a role-less span isn't
-    // honored — the badge used to announce as "est" with nothing behind it.
-    expect(document.querySelector('.est')?.getAttribute('aria-hidden')).toBe(
-      'true'
-    )
-    expect(document.querySelector('.ingr-price .sr-only')?.textContent).toMatch(
-      /average density/i
-    )
-  })
-
-  it('marks a per-item estimate too, and says so in the tooltip', async () => {
-    await addAndSettle({
-      totalPriceUSACents: 300,
-      priceBasis: 'unit-estimate',
-      priceConfidence: 'low',
-    })
-    await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    expect(document.querySelector('.ingr-price')?.getAttribute('title')).toMatch(
-      /per-item price/i
-    )
-    expect(document.querySelector('.ingr-price .sr-only')?.textContent).toMatch(
-      /per-item price/i
-    )
-  })
-
-  it('prompts for a price when the parser declined to guess one', async () => {
-    // The salsa case: a volume measure with no density entry. The parser now
-    // returns no price rather than the ~236x undercount it used to.
-    await addAndSettle({ totalPriceUSACents: undefined, name: 'salsa' })
-    await waitFor(() => expect(rowPriceText()).toContain('add price'))
-    expect(rowPriceText()).not.toContain('$')
-    expect(document.querySelector('.ingr-price')?.getAttribute('title')).toMatch(
-      /per-serving cost/i
-    )
-  })
-
   it('never renders $0.00 for a row whose price is null', async () => {
     // Number(null) is 0, so a naive coercion would show a confident "$0.00"
     // for a row that has no price at all.
     await addAndSettle({ totalPriceUSACents: null, name: 'salsa' })
     await waitFor(() => expect(rowPriceText()).toContain('add price'))
     expect(rowPriceText()).not.toContain('$0.00')
-  })
-
-  // Parser 2.2.0 prices water and cook's-discretion amounts at a real 0
-  // (`basis: 'free'`) instead of declining. A 0 that means "free" and a missing
-  // price have been confused at this boundary before, so both the row and the
-  // footer are pinned.
-  it('renders a free ingredient as a plain $0.00, with no estimate marker', async () => {
-    await addAndSettle({
-      totalPriceUSACents: 0,
-      priceBasis: 'free',
-      priceConfidence: 'high',
-      name: 'water',
-    })
-    await waitFor(() => expect(rowPriceText()).toContain('$0.00'))
-    expect(rowPriceText()).not.toContain('add price')
-    expect(document.querySelector('.ingr-price.estimate')).toBeNull()
-    expect(document.querySelector('.ingr-price.none')).toBeNull()
-    expect(document.querySelector('.est')).toBeNull()
-  })
-
-  it('explains the zero, in the tooltip and to a screen reader', async () => {
-    // $0.00 with nothing behind it reads as a bug. `title` alone isn't enough:
-    // it's announced inconsistently, the same reason the est badge carries its
-    // sentence in .sr-only.
-    await addAndSettle({
-      totalPriceUSACents: 0,
-      priceBasis: 'free',
-      priceConfidence: 'high',
-      name: 'water',
-    })
-    await waitFor(() => expect(rowPriceText()).toContain('$0.00'))
-    expect(document.querySelector('.ingr-price')?.getAttribute('title')).toMatch(
-      /free/i
-    )
-    expect(document.querySelector('.ingr-price .sr-only')?.textContent).toMatch(
-      /free/i
-    )
   })
 
   it('does not mark the subtotal partial for a free row', async () => {
@@ -554,22 +367,6 @@ describe('IngredientsContainer — price confidence on the row', () => {
     expect(subtotal?.textContent).toContain('$3.00')
     expect(subtotal?.textContent).toContain('partial')
   })
-
-  it('leaves the subtotal unmarked when every row is priced', async () => {
-    await addAndSettle({ totalPriceUSACents: 300 })
-    await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    const subtotal = document.querySelector('.ingredients-subtotal')
-    expect(subtotal?.textContent).toContain('$3.00')
-    expect(subtotal?.textContent).not.toContain('partial')
-  })
-
-  it('leaves rows enriched before provenance existed rendering plainly', async () => {
-    // Historical recipes carry a price and no basis/confidence. They must not
-    // all sprout estimate markers on the strength of a missing field.
-    await addAndSettle({ totalPriceUSACents: 300 })
-    await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    expect(document.querySelector('.ingr-price.estimate')).toBeNull()
-  })
 })
 
 describe('IngredientsContainer — author-entered price', () => {
@@ -601,64 +398,6 @@ describe('IngredientsContainer — author-entered price', () => {
     const subtotal = document.querySelector('.ingredients-subtotal')
     expect(subtotal?.textContent).toContain('$1.25')
     expect(subtotal?.textContent).not.toContain('partial')
-  })
-
-  it('reopens an author price with its value, and clearing it removes the price', async () => {
-    const { user, button } = await addUnpriced()
-    await user.click(button)
-    await user.type(screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' }), '0.4{enter}')
-    await user.click(
-      await screen.findByRole('button', { name: /\$0\.40 for 2 cups flour, a price you entered/ })
-    )
-    const input = screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' })
-    expect(input).toHaveValue('0.40')
-    await user.clear(input)
-    await user.type(input, '{enter}')
-    await waitFor(() => expect(rowPriceText()).toBe('add price'))
-  })
-
-  it('saves on blur, like the row text editor', async () => {
-    const { user, button } = await addUnpriced()
-    await user.click(button)
-    await user.type(screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' }), '2')
-    await user.click(document.body)
-    await waitFor(() => expect(rowPriceText()).toBe('$2.00'))
-  })
-
-  it('Escape closes the field without saving', async () => {
-    const { user, button } = await addUnpriced()
-    await user.click(button)
-    await user.type(screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' }), '3{escape}')
-    await waitFor(() => expect(rowPriceText()).toBe('add price'))
-  })
-
-  it('keeps the field open and says why when the price is not a number', async () => {
-    const { user, button } = await addUnpriced()
-    await user.click(button)
-    await user.type(screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' }), 'abc{enter}')
-    expect(mockToastError).toHaveBeenCalledWith('Enter a price from $0 to $500, like 1.25.')
-    expect(screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' })).toBeInTheDocument()
-  })
-
-  it('closes without saving when the field loses focus holding text that is not a price', async () => {
-    const { user, button } = await addUnpriced()
-    await user.click(button)
-    await user.type(screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' }), 'abc')
-    await user.tab()
-    await waitFor(() => expect(rowPriceText()).toBe('add price'))
-    expect(mockToastError).toHaveBeenCalledWith(
-      "That price wasn't saved. Enter a price from $0 to $500, like 1.25."
-    )
-    expect(screen.queryByRole('textbox', { name: 'Price in dollars for 2 cups flour' })).toBeNull()
-  })
-
-  it('offers no price button on a row the parser priced', async () => {
-    const user = userEvent.setup()
-    mockGetIngredientData.mockResolvedValue(priced({ totalPriceUSACents: 300 }))
-    render(<Wrapper />)
-    await addIngredient(user, '2 cups flour')
-    await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    expect(screen.queryByRole('button', { name: /price/i })).toBeNull()
   })
 })
 

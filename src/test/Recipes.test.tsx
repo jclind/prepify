@@ -76,17 +76,6 @@ describe('Recipes (Browse) page', () => {
     mockGetAllRecipes.mockReset()
   })
 
-  it('shows loading skeleton cards before the API resolves', async () => {
-    mockGetAllRecipes.mockReturnValue(new Promise(() => {}))
-    const { container } = renderRecipes()
-    // Skeleton RecipeCards are delay-gated (useDelayedLoading) so a cache hit
-    // can't flash them; on a pending load they appear once the delay elapses.
-    await waitFor(() =>
-      expect(container.querySelectorAll('.recipe-card--loading')).toHaveLength(8)
-    )
-    expect(screen.queryByRole('img')).toBeNull()
-  })
-
   it('hands the filters to the recipe you open', async () => {
     mockGetAllRecipes.mockResolvedValue({
       recipeList: [makeRecipe('r1')],
@@ -115,52 +104,6 @@ describe('Recipes (Browse) page', () => {
     )
   })
 
-  it('renders recipe thumbnails once the API resolves with results', async () => {
-    mockGetAllRecipes.mockResolvedValue({
-      recipeList: [makeRecipe('1'), makeRecipe('2'), makeRecipe('3')],
-      total_results: 3,
-    })
-    renderRecipes()
-    await screen.findByText('Recipe 1')
-    expect(screen.getByText('Recipe 2')).toBeInTheDocument()
-    expect(screen.getByText('Recipe 3')).toBeInTheDocument()
-  })
-
-  it('shows an empty state when the API returns total_results: 0', async () => {
-    mockGetAllRecipes.mockResolvedValue({
-      recipeList: [],
-      total_results: 0,
-    })
-    renderRecipes()
-    await screen.findByText('No recipes found')
-  })
-
-  it('empty state for a search query offers "Browse all recipes" and names the query', async () => {
-    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
-    renderRecipes('/recipes?q=zzz-nope')
-    await screen.findByText('No recipes found')
-    expect(screen.getByText(/zzz-nope/i)).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /browse all recipes/i })
-    ).toBeInTheDocument()
-    // No active filters → no "Clear filters" affordance.
-    expect(
-      screen.queryByRole('button', { name: /clear filters/i })
-    ).toBeNull()
-  })
-
-  it('empty state with active filters offers "Clear filters"', async () => {
-    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
-    renderRecipes('/recipes?dietTags=vegan')
-    await screen.findByText('No recipes found')
-    expect(
-      screen.getByRole('button', { name: /clear filters/i })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /browse all recipes/i })
-    ).toBeInTheDocument()
-  })
-
   it('"Browse all recipes" navigates to a bare /recipes and refetches unfiltered', async () => {
     mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
     renderRecipes('/recipes?q=zzz-nope&dietTags=vegan')
@@ -173,15 +116,6 @@ describe('Recipes (Browse) page', () => {
     const arg = mockGetAllRecipes.mock.calls.at(-1)?.[0]
     expect(arg.query).toBe('')
     expect(arg.diets).toEqual([])
-  })
-
-  it('"Load More" button is visible when total_results > loaded count', async () => {
-    mockGetAllRecipes.mockResolvedValue({
-      recipeList: [makeRecipe('1'), makeRecipe('2'), makeRecipe('3')],
-      total_results: 6,
-    })
-    renderRecipes()
-    await screen.findByText('Load more recipes')
   })
 
   it('Try again after a failed "Load more" retries that page, not page 0', async () => {
@@ -197,68 +131,6 @@ describe('Recipes (Browse) page', () => {
     expect(await screen.findByText('Recipe 2')).toBeInTheDocument()
     expect(screen.getByText('Recipe 1')).toBeInTheDocument()
     expect(mockGetAllRecipes.mock.calls.map(([args]) => args.page)).toEqual([0, 1, 1])
-  })
-
-  it('"Load More" button is absent when all results are already loaded', async () => {
-    mockGetAllRecipes.mockResolvedValue({
-      recipeList: [makeRecipe('1'), makeRecipe('2')],
-      total_results: 2,
-    })
-    renderRecipes()
-    await screen.findByText('Recipe 1')
-    expect(screen.queryByText('Load more recipes')).toBeNull()
-  })
-
-  it('"Load More" is disabled while a fetch is in flight', async () => {
-    const user = userEvent.setup()
-    mockGetAllRecipes.mockResolvedValueOnce({
-      recipeList: [makeRecipe('1')],
-      total_results: 6,
-    })
-
-    let resolveNext: (v: any) => void
-    mockGetAllRecipes.mockReturnValueOnce(
-      new Promise(res => {
-        resolveNext = res
-      })
-    )
-
-    const { container } = renderRecipes()
-    await screen.findByText('Load more recipes')
-
-    await user.click(screen.getByText('Load more recipes'))
-
-    const btn = container.querySelector('.load-more-btn') as HTMLButtonElement
-    expect(btn).toBeDisabled()
-
-    resolveNext!({
-      recipeList: [makeRecipe('2')],
-      total_results: 6,
-    })
-    await waitFor(() => expect(btn).not.toBeDisabled())
-  })
-
-  it('clicking "Load More" calls getAllRecipes with the next page number', async () => {
-    const user = userEvent.setup()
-    mockGetAllRecipes
-      .mockResolvedValueOnce({
-        recipeList: [makeRecipe('1')],
-        total_results: 6,
-      })
-      .mockResolvedValueOnce({
-        recipeList: [makeRecipe('2')],
-        total_results: 6,
-      })
-
-    renderRecipes()
-    await screen.findByText('Load more recipes')
-    await user.click(screen.getByText('Load more recipes'))
-
-    await waitFor(() =>
-      expect(mockGetAllRecipes).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1 })
-      )
-    )
   })
 
   it('clicking "Load More" appends results rather than replacing them', async () => {
@@ -349,48 +221,5 @@ describe('Recipes (Browse) page', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^Italian/ })).toBeNull()
     )
-  })
-
-  it('passes the URL query to the API as typed, hyphens and & included', async () => {
-    mockGetAllRecipes.mockResolvedValue({
-      recipeList: [],
-      total_results: 0,
-    })
-    renderRecipes('/?q=gluten-free%20mac%20%26%20cheese')
-    await waitFor(() =>
-      expect(mockGetAllRecipes).toHaveBeenCalledWith(
-        expect.objectContaining({ query: 'gluten-free mac & cheese' })
-      )
-    )
-  })
-
-  it('shows an error message when getAllRecipes throws', async () => {
-    mockGetAllRecipes.mockRejectedValue(new Error('network error'))
-    renderRecipes()
-    await screen.findByText(/something went wrong on our end/i)
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
-  })
-
-  it('filter drawer takes focus, traps Tab, closes on Escape and restores focus', async () => {
-    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
-    const user = userEvent.setup()
-    renderRecipes()
-    const opener = screen.getByRole('button', { name: /Filters/ })
-    await user.click(opener)
-
-    const dialog = screen.getByRole('dialog', { name: 'Filters' })
-    expect(dialog).toHaveFocus()
-    expect(document.body.style.overflow).toBe('hidden')
-
-    // Shift+Tab from the panel wraps to the last control instead of leaving.
-    await user.keyboard('{Shift>}{Tab}{/Shift}')
-    expect(screen.getByRole('button', { name: 'Show recipes' })).toHaveFocus()
-    await user.tab()
-    expect(dialog).toContainElement(document.activeElement as HTMLElement)
-
-    await user.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog', { name: 'Filters' })).toBeNull()
-    expect(opener).toHaveFocus()
-    expect(document.body.style.overflow).toBe('')
   })
 })

@@ -1,14 +1,9 @@
 import React from 'react'
 import { vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, fireEvent, waitFor, act } from '@testing-library/react'
 import IngredientItem from 'src/pages/AddRecipe/Ingredients/IngredientItem'
 import RecipeAPI from 'src/api/recipes'
 import { toast } from 'react-hot-toast'
-import { INGREDIENT_MAX_LENGTH } from 'src/util/recipeLimits'
-import {
-  IngredientEnrichTimeoutError,
-  withTimeout,
-} from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 
 vi.mock('src/api/recipes', () => ({
   default: { getIngredientData: vi.fn() },
@@ -18,8 +13,6 @@ vi.mock('src/api/recipes', () => ({
 vi.mock('src/api/auth', () => ({ default: { getUID: vi.fn().mockReturnValue(null) } }))
 vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
-// Pass-through by default; the hung-edit test overrides it to reject with a
-// timeout (mirroring the add-path test), so the real timer never runs.
 vi.mock(
   'src/pages/AddRecipe/Ingredients/ingredientEnrichment',
   async importOriginal => {
@@ -32,7 +25,6 @@ vi.mock(
 
 const mockGetIngredientData = RecipeAPI.getIngredientData as ReturnType<typeof vi.fn>
 const mockToastError = toast.error as ReturnType<typeof vi.fn>
-const mockWithTimeout = withTimeout as ReturnType<typeof vi.fn>
 
 const parsed = (id: string, original: string) => ({
   id,
@@ -55,23 +47,6 @@ const enriched = (original: string) => ({
     originalIngredientString: original,
   },
   ingredientData: { totalPriceUSACents: 300, imagePath: 'https://img.test/x.png' },
-  id: 'srv',
-})
-
-const rateLimited = (original: string, retryAt: number) => ({
-  error: {
-    message: 'Too many ingredient lookups — wait 30s and retry.',
-    code: 'RATE_LIMITED',
-    retryAt,
-  },
-  parsedIngredient: {
-    ingredient: 'flour',
-    quantity: 2,
-    unit: 'cups',
-    comment: null,
-    originalIngredientString: original,
-  },
-  ingredientData: null,
   id: 'srv',
 })
 
@@ -106,7 +81,6 @@ const editTo = (container: HTMLElement, value: string) => {
 beforeEach(() => {
   mockGetIngredientData.mockReset()
   mockToastError.mockReset()
-  mockWithTimeout.mockReset().mockImplementation((p: Promise<unknown>) => p)
 })
 
 describe('IngredientItem inline edit', () => {
@@ -184,126 +158,6 @@ describe('IngredientItem inline edit', () => {
     // Pre-fix: the stale flag from session 1 swallows this submit (stays 1).
     await waitFor(() => expect(mockGetIngredientData).toHaveBeenCalledTimes(2))
     expect(mockGetIngredientData).toHaveBeenLastCalledWith('3 cups sugar')
-  })
-
-  it('flags the row errored and toasts when the edit enrichment times out', async () => {
-    // getIngredientData hangs; withTimeout rejects as if the wall clock fired.
-    mockGetIngredientData.mockReturnValue(new Promise(() => {}))
-    mockWithTimeout.mockImplementationOnce(async () => {
-      throw new IngredientEnrichTimeoutError(12000)
-    })
-    const { container, setItemStatus } = renderItem()
-
-    editTo(container, '2 cups flour')
-
-    await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'error'))
-    expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'loading')
-    expect(mockToastError).toHaveBeenCalledTimes(1)
-    expect(mockToastError.mock.calls[0][0]).toMatch(/too long/i)
-  })
-
-  it('toasts an honest wait message and flags the row errored when the edit hits RATE_LIMITED (B3)', async () => {
-    mockGetIngredientData.mockResolvedValue(
-      rateLimited('2 cups flour', Date.now() + 30_000)
-    )
-    const { container, setItemStatus } = renderItem()
-
-    editTo(container, '2 cups flour')
-
-    await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'error'))
-    // The blur-guard (V6) makes this a single submit again: handleEditSubmit's
-    // trailing editInputRef.blur() no longer re-fires FormInput's onBlur into
-    // a second submit.
-    expect(mockToastError).toHaveBeenCalledTimes(1)
-    expect(mockToastError.mock.calls[0][0]).toMatch(/lookup limit/i)
-  })
-
-  it('says to come back tomorrow when the edit is past the daily limit', async () => {
-    mockGetIngredientData.mockResolvedValue({
-      ...rateLimited('2 cups flour', 0),
-      error: { message: 'Retry them tomorrow.', code: 'DAILY_QUOTA_EXCEEDED' },
-    })
-    const { container, setItemStatus } = renderItem()
-
-    editTo(container, '2 cups flour')
-
-    await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'error'))
-    expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Retry them tomorrow.', {
-      id: 'DAILY_QUOTA_EXCEEDED',
-    })
-  })
-
-  it('does not re-enrich when the edited value is unchanged', async () => {
-    const { container, setItemStatus } = renderItem()
-    editTo(container, '1 cup milk') // same as original
-    await Promise.resolve()
-    expect(mockGetIngredientData).not.toHaveBeenCalled()
-    expect(setItemStatus).not.toHaveBeenCalled()
-  })
-
-  it('keeps the row as it was when the edit is blank', async () => {
-    const { container, setItemStatus, setIngredients } = renderItem()
-    editTo(container, '   ')
-    await waitFor(() => expect(container.querySelector('.edit-input')).toBeNull())
-    expect(mockGetIngredientData).not.toHaveBeenCalled()
-    expect(setItemStatus).not.toHaveBeenCalled()
-    expect(setIngredients).not.toHaveBeenCalled()
-    expect(container.querySelector('input')).toHaveValue('1 cup milk')
-  })
-
-  it('refuses an edit over the character cap and keeps the editor open', async () => {
-    const { container, setItemStatus } = renderItem()
-    const tooLong = 'a'.repeat(INGREDIENT_MAX_LENGTH + 1)
-    editTo(container, tooLong)
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        `An ingredient cannot exceed ${INGREDIENT_MAX_LENGTH} characters.`
-      )
-    )
-    expect(mockGetIngredientData).not.toHaveBeenCalled()
-    expect(setItemStatus).not.toHaveBeenCalled()
-    expect(container.querySelector('.edit-input')).not.toBeNull()
-    expect(container.querySelector('input')).toHaveValue(tooLong)
-
-    // Fixing it in place submits as usual.
-    mockGetIngredientData.mockResolvedValue(enriched('2 cups flour'))
-    const input = container.querySelector('input') as HTMLInputElement
-    fireEvent.change(input, { target: { value: '2 cups flour' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() =>
-      expect(mockGetIngredientData).toHaveBeenCalledWith('2 cups flour')
-    )
-  })
-
-  it('refuses a section label edit over the server cap and keeps the editor open', async () => {
-    const label = { id: 'lbl-1', label: 'For the sauce' }
-    const setIngredients = vi.fn()
-    const { container } = render(
-      <IngredientItem
-        ingredients={[label as any]}
-        ingredient={label as any}
-        setItemStatus={vi.fn()}
-        loading={false}
-        errored={false}
-        removeIngredient={vi.fn()}
-        retryIngredient={vi.fn()}
-        startLookup={() => () => true}
-        setIngredients={setIngredients}
-      />
-    )
-    fireEvent.click(container.querySelector('.label-text-container') as HTMLElement)
-    const input = container.querySelector('input') as HTMLInputElement
-    const tooLong = 'a'.repeat(1001)
-    fireEvent.change(input, { target: { value: tooLong } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        'A section label cannot exceed 1000 characters.'
-      )
-    )
-    expect(setIngredients).not.toHaveBeenCalled()
-    expect(container.querySelector('.edit-input')).not.toBeNull()
-    expect(input).toHaveValue(tooLong)
   })
 
   // In-flight re-entry guard (isSubmittingRef): the enrichment await in

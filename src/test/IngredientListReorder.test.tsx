@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { vi } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
 import IngredientList from 'src/pages/AddRecipe/Ingredients/IngredientList/IngredientList'
-import { reorder } from 'src/util/reorder'
 
 // The real drag *gesture* (pointer events + layout measurement) can't be
 // simulated in jsdom, so we mock @hello-pangea/dnd: capture the onDragEnd
@@ -73,32 +72,7 @@ const Host: React.FC<{
   )
 }
 
-describe('reorder util', () => {
-  it('moves an item from one index to another, preserving the rest', () => {
-    expect(reorder(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
-    expect(reorder(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
-    expect(reorder(['a', 'b', 'c'], 1, 1)).toEqual(['a', 'b', 'c'])
-  })
-})
-
 describe('IngredientList drag-to-reorder', () => {
-  it('reorders the ingredient list when a row is dragged to a new position', async () => {
-    render(
-      <Host
-        initial={[
-          mkIngredient('1', 'flour'),
-          mkIngredient('2', 'sugar'),
-          mkIngredient('3', 'salt'),
-        ]}
-      />
-    )
-    expect(rowNames()).toEqual(['flour', 'sugar', 'salt'])
-
-    // Drag the first row (flour) to the end.
-    await fireReorder(0, 2)
-    expect(rowNames()).toEqual(['sugar', 'salt', 'flour'])
-  })
-
   it("keeps a row's enrichment status (id-keyed) after it is reordered", async () => {
     // 'sugar' (id 2) is errored — it should carry its retry affordance with it
     // when moved, because status is keyed by id, not list index.

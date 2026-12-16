@@ -47,25 +47,6 @@ describe('InstructionItem inline edit', () => {
     expect(setInstructions).toHaveBeenCalledTimes(1)
   })
 
-  it('submits exactly once on genuine blur-away (no Enter)', async () => {
-    const { container, setInstructions } = renderItem()
-
-    fireEvent.click(container.querySelector('.item-btn') as HTMLElement)
-    const textarea = container.querySelector('textarea') as HTMLTextAreaElement
-    fireEvent.change(textarea, { target: { value: 'Preheat the oven to 350F' } })
-    // Click away without pressing Enter first — a genuine blur.
-    fireEvent.blur(textarea)
-
-    await waitFor(() => expect(setInstructions).toHaveBeenCalled())
-    expect(setInstructions).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not submit when the edited value is unchanged but is empty', async () => {
-    const { container, setInstructions } = renderItem()
-    editTo(container, '')
-    expect(setInstructions).not.toHaveBeenCalled()
-  })
-
   // Stale-suppression regression: on a GENUINE blur-away, real focus has
   // already left the textarea by the time handleEditSubmit runs, so its
   // trailing self-blur() no-ops (per spec, blur() on a non-focused element

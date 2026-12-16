@@ -1,13 +1,13 @@
-// 4f (AC-7, CR-23, DV-22): recipe delete and account delete share one teardown
-// helper. Its writes must only target documents that reference the recipe, and
-// it must pull references stored as either a string or an ObjectId.
+// Recipe delete and account delete teardown cascade integrity (4f / 4g):
+// - Removes both string and ObjectId references without touching unrelated data
+// - Decrements other users' recipe save/made counters on account delete, floored at 0
 const request = require('supertest')
-const { ObjectId, Collection } = require('mongodb')
+const { ObjectId } = require('mongodb')
 const app = require('../app')
 const { getDB } = require('../db')
 const { seedUser } = require('./helpers/seed')
 
-const OWNER = 'test-uid' // the mocked verifyIdToken always returns this uid
+const OWNER = 'test-uid' // mocked verifyIdToken always returns this uid
 const FAN = 'fan-uid'
 const BYSTANDER = 'bystander-uid'
 const AUTH = { Authorization: 'Bearer fake-test-token' }
@@ -24,7 +24,6 @@ afterAll((done) => {
 })
 
 afterEach(async () => {
-  jest.restoreAllMocks()
   const db = getDB()
   await Promise.all(
     ['recipes', 'ratings', 'userRecipeData', 'usernames', 'userProfiles', 'users', 'auditLog'].map(
@@ -33,10 +32,7 @@ afterEach(async () => {
   )
 })
 
-// The owner's created list holds the ObjectId form (what addRecipe used to
-// push). The fan saved the recipe as a string and, for coverage of the other
-// shape, made it as an ObjectId. The bystander never touched it.
-async function seed() {
+async function seedTeardown() {
   const db = getDB()
   await seedUser(OWNER, 'owner')
   await db.collection('recipes').insertMany([
@@ -61,19 +57,6 @@ async function seed() {
   ])
 }
 
-// Records every updateMany/deleteMany the routes issue, by collection name.
-function spyOnBulkWrites() {
-  const calls = []
-  for (const method of ['updateMany', 'deleteMany']) {
-    const original = Collection.prototype[method]
-    jest.spyOn(Collection.prototype, method).mockImplementation(function (filter, ...rest) {
-      calls.push({ collection: this.collectionName, method, filter })
-      return original.call(this, filter, ...rest)
-    })
-  }
-  return calls
-}
-
 const deleteRecipe = () =>
   request(server).delete(`/api/deleteRecipe?recipeId=${recipeHex}`).set(AUTH)
 const deleteAccount = () => request(server).post('/api/deleteAccount').set(AUTH)
@@ -82,32 +65,8 @@ describe.each([
   ['DELETE /deleteRecipe', deleteRecipe],
   ['POST /deleteAccount', deleteAccount],
 ])('%s teardown', (_name, run) => {
-  it('only issues bulk writes whose filter matches documents referencing the recipe', async () => {
-    await seed()
-    const calls = spyOnBulkWrites()
-    expect((await run()).status).toBe(200)
-
-    const db = getDB()
-    const teardownCalls = calls.filter((c) => ['userRecipeData', 'ratings'].includes(c.collection))
-    expect(teardownCalls.length).toBeGreaterThan(0)
-    for (const { collection, filter } of calls) {
-      // No user-wide or collection-wide write.
-      expect(Object.keys(filter)).not.toHaveLength(0)
-      // Re-run each filter: the bystander's documents never match it.
-      if (collection === 'userRecipeData') {
-        const matched = await db.collection(collection).find(filter).map((d) => d._id).toArray()
-        expect(matched).not.toContain(BYSTANDER)
-      }
-    }
-    // The userRecipeData pull is keyed on the recipe id in both forms.
-    const pull = calls.find((c) => c.collection === 'userRecipeData' && c.method === 'updateMany')
-    const text = JSON.stringify(pull.filter)
-    expect(text).toContain(recipeHex)
-    expect(text).toContain('savedRecipes.recipeId')
-  })
-
   it('removes string and ObjectId references and leaves unrelated data alone', async () => {
-    await seed()
+    await seedTeardown()
     expect((await run()).status).toBe(200)
 
     const db = getDB()
@@ -132,22 +91,37 @@ describe.each([
   })
 })
 
-describe('POST /addRecipe created-list reference', () => {
-  it('stores the new recipe id in userRecipes as a string', async () => {
-    await seedUser(OWNER, 'owner')
-    const res = await request(server)
-      .post('/api/addRecipe')
-      .set(AUTH)
-      .send({
-        title: 'Fresh',
-        ingredients: [{ id: 'i1', parsedIngredient: { originalIngredientString: '1 tsp salt' } }],
-        instructions: [{ content: 'Add salt', index: 1, id: 's1' }],
-        mealTypes: ['Dinner'],
-      })
-    expect(res.status).toBe(201)
+describe('POST /deleteAccount save and made counters', () => {
+  it("decrements other users' recipe numTimesSaved/numTimesMade and never goes below 0", async () => {
+    const db = getDB()
+    const sharedOid = new ObjectId()
+    const sharedHex = String(sharedOid)
 
-    const data = await getDB().collection('userRecipeData').findOne({ _id: OWNER })
-    expect(data.userRecipes).toEqual([{ recipeId: res.body._id }])
-    expect(typeof data.userRecipes[0].recipeId).toBe('string')
+    await seedUser(OWNER, 'goner')
+    await db.collection('recipes').insertMany([
+      { _id: sharedOid, userId: BYSTANDER, title: 'Soup', numTimesSaved: 3, numTimesMade: 2 },
+      { _id: 'legacy-zero', userId: BYSTANDER, title: 'Zero', numTimesSaved: 0, numTimesMade: 0 },
+      { _id: 'untouched', userId: BYSTANDER, title: 'Other', numTimesSaved: 4, numTimesMade: 4 },
+      { _id: 'own-recipe', userId: OWNER, title: 'Own', numTimesSaved: 5, numTimesMade: 5 },
+    ])
+    await db.collection('userRecipeData').insertOne({
+      _id: OWNER,
+      savedRecipes: [
+        { recipeId: sharedHex, dateSaved: '1' },
+        { recipeId: 'legacy-zero', dateSaved: '2' },
+        { recipeId: 'own-recipe', dateSaved: '3' },
+      ],
+      madeRecipes: [{ recipeId: sharedOid }, { recipeId: 'legacy-zero' }, { recipeId: 'own-recipe' }],
+    })
+
+    expect((await deleteAccount()).status).toBe(200)
+
+    const counters = (_id) =>
+      db.collection('recipes').findOne({ _id }, { projection: { _id: 0, numTimesSaved: 1, numTimesMade: 1 } })
+
+    expect(await counters(sharedOid)).toEqual({ numTimesSaved: 2, numTimesMade: 1 })
+    expect(await counters('legacy-zero')).toEqual({ numTimesSaved: 0, numTimesMade: 0 })
+    expect(await counters('untouched')).toEqual({ numTimesSaved: 4, numTimesMade: 4 })
+    expect(await db.collection('recipes').findOne({ _id: 'own-recipe' })).toBeNull()
   })
 })

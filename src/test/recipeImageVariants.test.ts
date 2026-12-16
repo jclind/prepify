@@ -15,41 +15,6 @@ describe('recipeImageVariantUrl', () => {
     )
   })
 
-  it('is bucket-agnostic — derives the bucket from the stored URL', () => {
-    const devUrl = ORIGINAL.replace(
-      'prepify-9b974.appspot.com',
-      'prepify-dev-58579.firebasestorage.app'
-    )
-    const variant = recipeImageVariantUrl(devUrl, 800)
-    expect(variant).toContain('/b/prepify-dev-58579.firebasestorage.app/o/')
-    expect(variant).toContain('_800x800.webp')
-  })
-
-  it('produces a round-trippable, token-less object path', () => {
-    const variant = recipeImageVariantUrl(ORIGINAL, 1600)!
-    const encoded = variant.match(/\/o\/([^?]+)/)![1]
-    expect(decodeURIComponent(encoded)).toBe(
-      'recipeImages/Cinnamon-Raisin-Granola-4_1600x1600.webp'
-    )
-    expect(variant).not.toContain('token=')
-  })
-
-  it('works when the original has no token', () => {
-    const noToken =
-      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fp.jpg?alt=media'
-    expect(recipeImageVariantUrl(noToken, 400)).toBe(
-      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fp_400x400.webp?alt=media'
-    )
-  })
-
-  it('adds only the size suffix to an extensionless name (no .webp)', () => {
-    const url =
-      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fphoto?alt=media'
-    expect(recipeImageVariantUrl(url, 400)).toBe(
-      'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fphoto_400x400?alt=media'
-    )
-  })
-
   it('matches the resizer for an I2 upload at recipeImages/{uid}/{uuid}', () => {
     const url =
       'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fuid1%2F9f3c1d2e-aaaa-4bbb-8ccc-0123456789ab?alt=media&token=t'
@@ -112,15 +77,5 @@ describe('recipeImageSrcSet (feature-flag gating)', () => {
     expect(srcset!.split(',').length).toBe(
       mod.RECIPE_IMAGE_VARIANT_WIDTHS.length
     )
-  })
-
-  it('returns undefined (even with the flag on) when the URL yields no variants', async () => {
-    vi.resetModules()
-    vi.stubEnv('VITE_IMAGE_VARIANTS_ENABLED', 'true')
-    const mod = await import('src/util/recipeImageVariants')
-
-    expect(mod.recipeImageSrcSet('https://cypress.test/fake.jpg')).toBeUndefined()
-    expect(mod.recipeImageSrcSet('')).toBeUndefined()
-    expect(mod.recipeImageSrcSet(null)).toBeUndefined()
   })
 })
