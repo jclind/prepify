@@ -3062,5 +3062,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#483](https://github.com/jclind/prepify/pull/483) achievement toasts where they're earned, [#484](https://github.com/jclind/prepify/pull/484) and [#485](https://github.com/jclind/prepify/pull/485) one rule for whether a
   row has a price, [#487](https://github.com/jclind/prepify/pull/487) a year of browser caching for `/assets/*` and a real 404 for a missing one, and
   [#488](https://github.com/jclind/prepify/pull/488) `server/scripts/checkRatingsLive.js`, three dev accounts proving ratings and trending update.
-  Left open: [#486](https://github.com/jclind/prepify/pull/486) deletes a replaced recipe photo. Codex round 1 found three real problems, and fixing
-  them passed the review size budget, so it waits on Jesse. [#489](https://github.com/jclind/prepify/pull/489) takes the `semver` security fix.
+  Jesse's smoke test added [#492](https://github.com/jclind/prepify/pull/492) (no "still loading" flash on each new ingredient, and no iPhone zoom on
+  text boxes under 16px) and [#493](https://github.com/jclind/prepify/pull/493) (the dialog for leftover text redesigned, with "Add and publish").
+  [#489](https://github.com/jclind/prepify/pull/489) took the `semver` security fix. Released in [#491](https://github.com/jclind/prepify/pull/491); `/version` showed `43d4408`.
+  Merged after the release, for the next one: [#486](https://github.com/jclind/prepify/pull/486) deletes a recipe's old photo when it's replaced.
