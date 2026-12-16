@@ -218,21 +218,27 @@ describe('publishing with text left in an add box', () => {
     expect(savedData().ingredients).toHaveLength(2)
   })
 
-  it('asks again about text typed while the price was loading', async () => {
+  it('locks the form while it waits for the price', async () => {
     const user = userEvent.setup()
     let finishLookup = (_: unknown) => {}
     getIngredientData.mockReturnValue(new Promise(r => (finishLookup = r)))
     renderForm()
+    const form = instructionBox().closest('.container')
+    expect(form).not.toHaveAttribute('inert')
     await user.type(ingredientBox(), '1 cup milk')
     await user.click(save())
     await user.click(await screen.findByRole('button', { name: 'Add and save' }))
-    await user.type(instructionBox(), 'Serve warm')
+    // An edit made now could be missing from what's saved.
+    expect(form).toHaveAttribute('inert')
+
+    // No price, so it stops to ask. Going back unlocks the form.
     finishLookup({
       parsedIngredient: parsed('1 cup milk', 'milk'),
-      ingredientData: { name: 'milk', totalPriceUSACents: 80 },
+      ingredientData: { name: 'milk', totalPriceUSACents: null },
     })
-    expect(await screen.findByText("You didn't add this")).toBeInTheDocument()
-    expect(screen.getByText('Serve warm')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Add prices' }))
+    expect(form).not.toHaveAttribute('inert')
+    await waitFor(() => expect(save()).toHaveFocus())
     expect(editRecipe).not.toHaveBeenCalled()
   })
 

@@ -91,6 +91,12 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
     closeUnpricedWarning,
   } = useRecipeForm(initialRecipe, startOver)
 
+  // After "Add and publish" the button is busy when the price warning opens, so
+  // the modal has nothing to hand focus back to when it closes.
+  const submitRef = useRef<HTMLButtonElement>(null)
+  const refocusSubmit = () =>
+    submitRef.current?.focus({ preventScroll: true })
+
   // A new recipe starts in the title field. An edit or a resumed draft doesn't.
   const titleRef = useRef<HTMLInputElement>(null)
   const [searchParams] = useSearchParams()
@@ -146,6 +152,9 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             while it was loading stays. */}
         <div
           className='container'
+          // Locked while it publishes, or while it waits for a price to publish:
+          // an edit made now would be left out, or saved half done.
+          inert={addRecipeLoading}
           style={draftLoadError ? { display: 'none' } : undefined}
         >
           <div className='container-inner' ref={addRecipeFormRef}>
@@ -308,6 +317,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             ingredients={ingredients}
             isValid={isFormValid}
             loading={addRecipeLoading}
+            submitRef={submitRef}
             onSubmit={handleSubmit}
             submitLabel={isEditMode ? 'Save Changes' : 'Create Recipe'}
             onCancel={
@@ -331,6 +341,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
           isEditMode={isEditMode}
           onAddPrices={closeUnpricedWarning}
           onPublishAnyway={publishWithoutPrices}
+          onAfterClose={refocusSubmit}
         />
       </div>
     </>

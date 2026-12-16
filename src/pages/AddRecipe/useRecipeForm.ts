@@ -687,8 +687,8 @@ export function useRecipeForm(
     }
     setLeftoverText(null)
   }
-  // An ordinary submit from here, so it still checks the form, anything typed
-  // while the price loaded, and an added ingredient that came back without one.
+  // An ordinary submit from here, so it still checks the form and asks about an
+  // added ingredient that came back without a price.
   useEffect(() => {
     if (!publishAfterAdd || enrichmentPending) return
     setPublishAfterAdd(false)

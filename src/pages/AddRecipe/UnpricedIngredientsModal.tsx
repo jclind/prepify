@@ -10,6 +10,7 @@ type UnpricedIngredientsModalProps = {
   isEditMode: boolean
   onAddPrices: () => void
   onPublishAnyway: () => void
+  onAfterClose: () => void
 }
 
 // Asked at publish when some rows have no price. Each one adds $0 to the
@@ -20,6 +21,7 @@ const UnpricedIngredientsModal: FC<UnpricedIngredientsModalProps> = ({
   isEditMode,
   onAddPrices,
   onPublishAnyway,
+  onAfterClose,
 }) => (
   <PublishWarningModal
     rows={
@@ -45,6 +47,7 @@ const UnpricedIngredientsModal: FC<UnpricedIngredientsModalProps> = ({
       onClick: onPublishAnyway,
     }}
     onClose={onAddPrices}
+    onAfterClose={onAfterClose}
   >
     The cost per serving leaves these out, so it will look lower than it is.
     Select "add price" on a row to fill one in. A row whose lookup failed needs a
