@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import AuthAPI from 'src/api/auth'
 import RecipeAPI from 'src/api/recipes'
-import GamificationAPI from 'src/api/gamification'
 import { useAuth } from 'src/context/AuthContext'
+import { gamificationQuery } from 'src/util/gamificationQuery'
 import { AccountTabCounts, Gamification } from 'types'
 
 // Format Firebase's `creationTime` ("Tue, 22 Mar 2023 …") as "March 2023".
@@ -29,7 +29,7 @@ export type AccountData = {
 // useAccountData — the account header's data layer: the four reads behind the
 // profile header (handle, profile, per-tab counts, gamification) plus the
 // derived display strings. Split out of Account so the page stays presentational
-// and useAchievementsToast can share the same gamification query off the
+// and AchievementsToast can share the same gamification query off the
 // react-query cache.
 export function useAccountData(): AccountData {
   const uid = AuthAPI.getUID()
@@ -58,8 +58,7 @@ export function useAccountData(): AccountData {
   })
 
   const { data: gamification } = useQuery({
-    queryKey: ['gamification', uid],
-    queryFn: () => GamificationAPI.getGamification(),
+    ...gamificationQuery(uid),
     enabled: !!uid,
   })
 

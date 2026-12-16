@@ -12,7 +12,6 @@ import {
 import AchievementsModal from 'src/pages/Account/components/AchievementsModal'
 import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
 import { useAccountData } from 'src/pages/Account/useAccountData'
-import { useAchievementsToast } from 'src/pages/Account/useAchievementsToast'
 
 const Account: FC = () => {
   const location = useLocation()
@@ -24,7 +23,6 @@ const Account: FC = () => {
 
   const { handle, displayName, photoURL, metaParts, bio, counts, gamification } =
     useAccountData()
-  useAchievementsToast(gamification)
 
   useEffect(() => {
     if (location.pathname === '/account') {

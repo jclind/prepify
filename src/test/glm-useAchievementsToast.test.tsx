@@ -2,7 +2,7 @@ import React from 'react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAchievementsToast } from 'src/pages/Account/useAchievementsToast'
+import { useAchievementsToast } from 'src/hooks/useAchievementsToast'
 import GamificationAPI from 'src/api/gamification'
 import AuthAPI from 'src/api/auth'
 import { Achievement, Gamification } from 'types'
@@ -47,7 +47,7 @@ const gamificationOf = (
 })
 
 function Harness({ gamification }: { gamification: Gamification | null }) {
-  useAchievementsToast(gamification)
+  useAchievementsToast('user-1', gamification)
   return null
 }
 
