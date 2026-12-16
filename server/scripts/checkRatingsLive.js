@@ -18,7 +18,8 @@ require('dotenv').config({
 })
 const { initializeApp, cert } = require('firebase-admin/app')
 const { getAuth } = require('firebase-admin/auth')
-const { MongoClient, ObjectId } = require('mongodb')
+const { MongoClient } = require('mongodb')
+const { recipeIdQuery } = require('../util/recipeIdQuery')
 
 const DEV_HOST_MARK = 'prepify-dev'
 const DEV_FIREBASE_PROJECT = 'prepify-dev-58579'
@@ -123,10 +124,12 @@ async function run(db, accounts) {
   check('a 2 from a second account gives 2 ratings, average 3.5', await rating(), [2, 3.5])
   await rate(first, 4)
   check('changing the 5 to a 4 keeps 2 ratings, average 3', await rating(), [2, 3])
-  await Promise.all([rate(first, 1), rate(second, 5)])
-  check('two accounts rating at the same moment both count, average 3', await rating(), [2, 3])
+  // An average neither rating alone, nor the one before, would give.
+  const both = await Promise.all([rate(first, 5), rate(second, 4)])
+  check('two accounts can rate at the same moment', both.map(r => r.status), [200, 200])
+  check('and both count, average 4.5', await rating(), [2, 4.5])
   await second('DELETE', `/removeRating?recipeId=${id}`)
-  check('removing a rating leaves 1 rating, average 1', await rating(), [1, 1])
+  check('removing a rating leaves 1 rating, average 5', await rating(), [1, 5])
 
   // The trending row is the most viewed recipes, featured ones first. Start one
   // view short of its last place, then open the recipe the way visitors do.
@@ -134,18 +137,25 @@ async function run(db, accounts) {
     (await getJSON(`/getTrendingRecipes?limit=${TRENDING_ROW}`)).map(r => r._id)
   const last = await db
     .collection('recipes')
-    .findOne({ _id: new ObjectId((await row()).at(-1)) }, { projection: { views: 1 } })
-  await db
-    .collection('recipes')
-    .updateOne({ _id: new ObjectId(id) }, { $set: { views: last.views - 1 } })
-  check('one view short, the recipe is not in the trending row', (await row()).includes(id), false)
-  await first('GET', `/getRecipe?id=${id}`)
-  await second('GET', `/getRecipe?id=${id}`)
-  check('two visits later it is', (await row()).includes(id), true)
+    .findOne(recipeIdQuery((await row()).at(-1)), { projection: { views: 1, featured: 1 } })
+  if ((await row()).includes(id) || last.featured) {
+    // Dev has too few recipes, or enough featured ones to fill the row, so views
+    // decide nothing.
+    console.log('skip the trending row (needs 4 other recipes, and fewer than 4 featured)')
+  } else {
+    await db
+      .collection('recipes')
+      .updateOne(recipeIdQuery(id), { $set: { views: last.views - 1 } })
+    check('one view short, the recipe is not in the trending row', (await row()).includes(id), false)
+    await first('GET', `/getRecipe?id=${id}`)
+    await second('GET', `/getRecipe?id=${id}`)
+    check('two visits later it is', (await row()).includes(id), true)
+  }
 
   // Deleting an account takes its ratings with it.
-  const leaver = accounts.splice(1, 1)[0]
-  await leaver.call('POST', '/deleteAccount')
+  const left = await first('POST', '/deleteAccount')
+  // Still in the cleanup list until it's really gone.
+  if (left.status === 200) accounts.splice(1, 1)
   check('deleting the last rater leaves no rating', await rating(), [0, 0])
 }
 
