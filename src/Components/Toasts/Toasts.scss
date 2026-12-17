@@ -1,0 +1,48 @@
+@use '../../helpers.scss' as s;
+
+// Starts below the navbar, so a toast never covers it. The library sets its
+// offsets inline.
+.toasts {
+  top: calc(#{s.$nav-height} + 0.75rem) !important;
+}
+
+// Doubled class so these beat react-hot-toast's own single-class styles, which
+// it adds to the page at runtime.
+.toast.toast {
+  align-items: stretch;
+  max-width: 420px;
+  padding: 0;
+  overflow: hidden;
+  color: s.$primary-text;
+  background: s.$white;
+  border: 1px solid s.$gray-600;
+  border-radius: s.$radius-xl;
+  box-shadow: s.$elevation-4;
+  font-weight: 600;
+
+  // The message element, which the library renders.
+  > [role] {
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0.85rem 1.1rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.toast__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  color: s.$white;
+  background: s.$primary-text;
+  font-size: s.$text-xl;
+
+  .toast--success & {
+    background: s.$secondary-accessible;
+  }
+  .toast--error & {
+    background: s.$error-red;
+  }
+}

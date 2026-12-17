@@ -89,7 +89,7 @@
 .save-toast {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.9rem;
 
   &__action {
     border: none;
@@ -98,8 +98,9 @@
     font-family: inherit;
     font-weight: 800;
     font-size: inherit;
-    color: s.$primary;
+    color: s.$secondary-accessible;
     text-decoration: underline;
+    text-underline-offset: 3px;
     cursor: pointer;
   }
 }

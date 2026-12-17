@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { createElement, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import GamificationAPI from 'src/api/gamification'
+import { AwardIcon } from 'src/Components/icons'
 import { useAccountStatus } from 'src/hooks/useAccountStatus'
 import { Gamification } from 'types'
 
@@ -32,10 +33,11 @@ export function useAchievementsToast(
       .map(id => byId.get(id)?.name)
       .filter((n): n is string => !!n)
     gamification.newlyUnlocked.forEach(id => announced.current.add(`${uid}:${id}`))
+    const icon = createElement(AwardIcon)
     if (names.length === 1) {
-      toast.success(`🏅 Achievement unlocked: ${names[0]}!`)
+      toast.success(`Achievement unlocked: ${names[0]}!`, { icon })
     } else if (names.length > 1) {
-      toast.success(`🏅 ${names.length} achievements unlocked!`)
+      toast.success(`${names.length} achievements unlocked!`, { icon })
     }
     GamificationAPI.acknowledgeAchievements(gamification.newlyUnlocked)
       .then(() =>
