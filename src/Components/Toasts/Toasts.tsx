@@ -1,8 +1,9 @@
 import { FC } from 'react'
-import { ToastBar, Toaster, ToastType } from 'react-hot-toast'
+import toast, { ToastBar, Toaster, ToastType } from 'react-hot-toast'
 import {
   AlertCircleIcon,
   CheckCircleIcon,
+  CloseIcon,
   IconType,
   InfoIcon,
 } from 'src/Components/icons'
@@ -41,6 +42,14 @@ const Toasts: FC = () => {
                   {t.icon ?? <Icon />}
                 </span>
                 {message}
+                <button
+                  type='button'
+                  className='toast__close'
+                  aria-label='Dismiss'
+                  onClick={() => toast.dismiss(t.id)}
+                >
+                  <CloseIcon />
+                </button>
               </>
             )}
           </ToastBar>

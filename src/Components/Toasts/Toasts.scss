@@ -10,7 +10,11 @@
 // it adds to the page at runtime.
 .toast.toast {
   align-items: stretch;
-  max-width: 420px;
+  // One width for every toast, so a stack lines up; longer text wraps. Phones
+  // give it the whole width between the margins.
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 384px;
   padding: 0;
   overflow: hidden;
   color: s.$primary-text;
@@ -24,8 +28,13 @@
   > [role] {
     justify-content: flex-start;
     margin: 0;
-    padding: 0.85rem 1.1rem;
+    padding: 0.85rem 0.25rem 0.85rem 1.1rem;
     overflow-wrap: anywhere;
+    text-wrap: pretty; // no last word alone on its line
+  }
+
+  @include s.below(s.$bp-nav) {
+    max-width: 420px;
   }
 }
 
@@ -44,5 +53,29 @@
   }
   .toast--error & {
     background: s.$error-red;
+  }
+}
+
+.toast__close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  padding: 0;
+  color: s.$secondary-text;
+  background: none;
+  border: none;
+  font-size: s.$text-lg;
+  cursor: pointer;
+
+  &:hover {
+    color: s.$primary-text;
+  }
+
+  // Inside the edge, because the toast clips what runs past it.
+  &:focus-visible {
+    @include s.outline;
+    outline-offset: -5px;
   }
 }
