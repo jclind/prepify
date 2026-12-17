@@ -142,6 +142,10 @@ type Params = {
   // param) so the next edit re-creates a fresh draft instead of retrying the
   // doomed PUT; it should also surface the message. See the 404 branch below.
   onDeletedElsewhere?: (message: string) => void
+  // Called once after the user leaves the page, when this visit's work is safely
+  // in a draft. The badge on the form is gone by then, so the caller says it
+  // somewhere that outlives the page (a toast).
+  onSavedOnLeave?: () => void
 }
 
 type DraftAutosave = {
@@ -163,6 +167,7 @@ export function useDraftAutosave({
   onLimitReached,
   onConflict,
   onDeletedElsewhere,
+  onSavedOnLeave,
 }: Params): DraftAutosave {
   const [status, setStatus] = useState<DraftStatus>('idle')
 
@@ -222,14 +227,30 @@ export function useDraftAutosave({
   // would just 409 again on the same stale `updatedAtRef` — until the page is
   // reloaded to pick up the latest version.
   const conflictRef = useRef(false)
+  // Set by the first save that lands, so opening a draft and leaving it alone
+  // doesn't count as saving it.
+  const savedThisVisitRef = useRef(false)
+  // True once the page has unmounted. A save can still be in flight then.
+  const leftRef = useRef(false)
   const onDraftCreatedRef = useRef(onDraftCreated)
   const onLimitReachedRef = useRef(onLimitReached)
   const onConflictRef = useRef(onConflict)
   const onDeletedElsewhereRef = useRef(onDeletedElsewhere)
+  const onSavedOnLeaveRef = useRef(onSavedOnLeave)
   onDraftCreatedRef.current = onDraftCreated
   onLimitReachedRef.current = onLimitReached
   onConflictRef.current = onConflict
   onDeletedElsewhereRef.current = onDeletedElsewhere
+  onSavedOnLeaveRef.current = onSavedOnLeave
+
+  // Runs when the page unmounts and again when a save finishes after that. Only
+  // speaks up when everything the user entered is in the draft.
+  const reportSavedOnLeave = () => {
+    if (!leftRef.current || !savedThisVisitRef.current) return
+    if (disabledRef.current || inFlightRef.current) return
+    if (JSON.stringify(contentRef.current) !== lastSavedRef.current) return
+    onSavedOnLeaveRef.current?.()
+  }
 
   const saveNow = async () => {
     // `enabled` is false in edit mode (and before a resume finishes hydrating);
@@ -290,6 +311,7 @@ export function useDraftAutosave({
       }
       if (persisted) {
         lastSavedRef.current = snapshot
+        savedThisVisitRef.current = true
         setStatus('saved')
       } else {
         // A null result means the request never went out (e.g. no auth), so the
@@ -354,6 +376,8 @@ export function useDraftAutosave({
         JSON.stringify(contentRef.current) !== snapshot
       ) {
         void saveNow()
+      } else {
+        reportSavedOnLeave()
       }
     }
   }
@@ -396,8 +420,13 @@ export function useDraftAutosave({
   // Flush pending (debounced) changes when leaving the page mid-edit. saveNow
   // no-ops when autosave isn't enabled, so this is safe in edit mode.
   useEffect(() => {
+    // Strict Mode unmounts and remounts once in dev.
+    leftRef.current = false
     return () => {
+      leftRef.current = true
+      // Marks itself in flight before it returns, so the report below waits for it.
       void saveNow()
+      reportSavedOnLeave()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
