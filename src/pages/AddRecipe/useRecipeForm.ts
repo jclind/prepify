@@ -658,8 +658,11 @@ export function useRecipeForm(
         // draftId still points at that draft but its real content was never on
         // screen, so clearing it would silently delete an untouched draft that is
         // unrelated to what we just published.
-        if (hydrated) await clearDraft()
-        queryClient.invalidateQueries({ queryKey: ['drafts'] })
+        // Not awaited: the recipe is already live, so a delete that never answers
+        // mustn't hold the page. The drafts list refreshes once it finishes.
+        void (hydrated ? clearDraft() : Promise.resolve()).then(() =>
+          queryClient.invalidateQueries({ queryKey: ['drafts'] })
+        )
         if (result.pendingReview) {
           notifyPendingReview()
         } else {
