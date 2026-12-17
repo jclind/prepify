@@ -87,9 +87,12 @@
 
 // Toast shown on first save, nudging toward collections.
 .save-toast {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
   align-items: center;
-  gap: 0.3rem;
+  justify-content: space-between;
+  flex-wrap: wrap; // on narrow phones the link gets its own line
+  gap: 0.15rem 0.9rem;
 
   &__action {
     border: none;
@@ -98,8 +101,9 @@
     font-family: inherit;
     font-weight: 800;
     font-size: inherit;
-    color: s.$primary;
+    color: s.$secondary-accessible;
     text-decoration: underline;
+    text-underline-offset: 3px;
     cursor: pointer;
   }
 }

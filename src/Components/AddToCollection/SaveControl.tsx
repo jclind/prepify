@@ -131,10 +131,10 @@ const SaveControl: FC<Props> = ({
       toast.error('Could not save the recipe. Please try again.')
       return
     }
-    toast(
+    toast.success(
       t => (
         <span className='save-toast'>
-          Saved ·{' '}
+          <span>Saved</span>
           <button
             type='button'
             className='save-toast__action'
