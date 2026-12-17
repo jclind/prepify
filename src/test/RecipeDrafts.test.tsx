@@ -316,6 +316,14 @@ describe('AddRecipe draft autosave', () => {
     )
   })
 
+  it('tells the user their work was kept when they leave the page', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderAt(<AddRecipe />)
+    await user.type(titleField(), 'Soup')
+    unmount()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft saved.'))
+  })
+
   it('shows an error, not "Draft saved", when nothing was saved (finding #5)', async () => {
     // createDraft resolves null when the request never went out.
     mockedDraftAPI.createDraft.mockResolvedValue(null)

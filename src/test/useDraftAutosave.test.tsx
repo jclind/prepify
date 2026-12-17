@@ -128,6 +128,81 @@ describe('useDraftAutosave — publish during in-flight create (finding #2)', ()
   })
 })
 
+describe('useDraftAutosave — leaving the page', () => {
+  const leaveAfter = async (
+    title: string | null,
+    { wait = 0, draftId = null as string | null } = {}
+  ) => {
+    const onSavedOnLeave = vi.fn()
+    const { result, rerender, unmount } = renderHook(
+      ({ content }) =>
+        useDraftAutosave({
+          content,
+          enabled: true,
+          isSignedIn: true,
+          canCreate: true,
+          draftId,
+          draftUpdatedAt: draftId && '1000',
+          onDraftCreated: vi.fn(),
+          onSavedOnLeave,
+        }),
+      { initialProps: { content: { title: 'Old' } as RecipeDraftContent } }
+    )
+    if (title) rerender({ content: { title } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(wait)
+    })
+    return { onSavedOnLeave, result, unmount }
+  }
+  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+
+  it('reports a draft that autosave already stored', async () => {
+    mockedDraftAPI.createDraft.mockResolvedValue(createdDraft)
+    const { onSavedOnLeave, unmount } = await leaveAfter('Soup', { wait: 1500 })
+    expect(onSavedOnLeave).not.toHaveBeenCalled()
+    unmount()
+    await settle()
+    expect(onSavedOnLeave).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the last edits to be stored before reporting', async () => {
+    const created = deferred<RecipeDraftType>()
+    mockedDraftAPI.createDraft.mockReturnValue(created.promise)
+    const { onSavedOnLeave, unmount } = await leaveAfter('Soup')
+    unmount()
+    await settle()
+    expect(onSavedOnLeave).not.toHaveBeenCalled()
+    created.resolve(createdDraft)
+    await settle()
+    expect(onSavedOnLeave).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing when the save fails', async () => {
+    mockedDraftAPI.createDraft.mockRejectedValue(new Error('offline'))
+    const { onSavedOnLeave, unmount } = await leaveAfter('Soup')
+    unmount()
+    await settle()
+    expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1)
+    expect(onSavedOnLeave).not.toHaveBeenCalled()
+  })
+
+  it('says nothing about a draft that was opened and left alone', async () => {
+    const { onSavedOnLeave, unmount } = await leaveAfter(null, { draftId: 'd1' })
+    unmount()
+    await settle()
+    expect(onSavedOnLeave).not.toHaveBeenCalled()
+  })
+
+  it('says nothing after publishing', async () => {
+    mockedDraftAPI.createDraft.mockResolvedValue(createdDraft)
+    const { onSavedOnLeave, result, unmount } = await leaveAfter('Soup', { wait: 1500 })
+    await act(() => result.current.clearDraft())
+    unmount()
+    await settle()
+    expect(onSavedOnLeave).not.toHaveBeenCalled()
+  })
+})
+
 describe('useDraftAutosave — draft cap (finding #4)', () => {
   it('notifies once and stops retrying creation when the server reports the cap', async () => {
     mockedDraftAPI.createDraft.mockRejectedValue({

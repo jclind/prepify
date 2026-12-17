@@ -488,6 +488,7 @@ export function useRecipeForm(
       setSearchParams(next, { replace: true })
       toast.error(message)
     },
+    onSavedOnLeave: () => toast.success('Draft saved.'),
   })
 
   // Reflect the active draft id in the URL (replace) so a refresh resumes the
