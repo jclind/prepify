@@ -3066,3 +3066,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   text boxes under 16px) and [#493](https://github.com/jclind/prepify/pull/493) (the dialog for leftover text redesigned, with "Add and publish").
   [#489](https://github.com/jclind/prepify/pull/489) took the `semver` security fix. Released in [#491](https://github.com/jclind/prepify/pull/491); `/version` showed `43d4408`.
   Merged after the release, for the next one: [#486](https://github.com/jclind/prepify/pull/486) deletes a recipe's old photo when it's replaced.
+- **2026-12-17** — 1.2.23 on `development`: [#486](https://github.com/jclind/prepify/pull/486) deletes a recipe's old photo when it's replaced,
+  [#498](https://github.com/jclind/prepify/pull/498) a published recipe opens without waiting for its draft to be deleted, [#499](https://github.com/jclind/prepify/pull/499) a "Draft saved." toast when
+  you leave Create Recipe, and [#500](https://github.com/jclind/prepify/pull/500) new toasts: a colored block on the left, one width, a close X, top right on
+  desktop and bottom on phones (Jesse's picks). Also tests and docs: [#494](https://github.com/jclind/prepify/pull/494), [#495](https://github.com/jclind/prepify/pull/495), [#496](https://github.com/jclind/prepify/pull/496), [#497](https://github.com/jclind/prepify/pull/497).
