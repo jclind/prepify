@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import AddRecipe from 'src/pages/AddRecipe/AddRecipe'
 import RecipeAPI from 'src/api/recipes'
 
-const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftGet } =
+const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet } =
   vi.hoisted(() => ({
     navigateFn: vi.fn(),
     toastSuccess: vi.fn(),
@@ -17,6 +17,7 @@ const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftGet }
     // "ingredients still loading" notices.
     toastBase: vi.fn(),
     draftCreate: vi.fn(),
+    draftDelete: vi.fn(),
     draftGet: vi.fn(),
   }))
 
@@ -55,7 +56,7 @@ vi.mock('src/api/drafts', () => ({
   default: {
     createDraft: draftCreate,
     updateDraft: vi.fn().mockResolvedValue(null),
-    deleteDraft: vi.fn().mockResolvedValue(undefined),
+    deleteDraft: draftDelete,
     getDraft: draftGet,
     listDrafts: vi.fn().mockResolvedValue([]),
     warmAuth: vi.fn(),
@@ -259,6 +260,8 @@ describe('AddRecipe form', () => {
     toastBase.mockReset()
     draftCreate.mockReset()
     draftCreate.mockResolvedValue(null)
+    draftDelete.mockReset()
+    draftDelete.mockResolvedValue(undefined)
     draftGet.mockReset()
     draftGet.mockResolvedValue(null)
   })
@@ -329,6 +332,23 @@ describe('AddRecipe form', () => {
     // '4'. (The toEqual above already distinguishes them; assert the type too so
     // the coercion boundary is explicit.)
     expect(typeof payload.servings).toBe('number')
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
+    expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
+  })
+
+  it('opens the published recipe without waiting for its draft to be deleted', async () => {
+    const user = userEvent.setup()
+    draftGet.mockResolvedValue({ _id: 'd1', title: '', updatedAt: '1' })
+    draftDelete.mockReturnValueOnce(new Promise(() => {}))
+    mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
+    renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
+    await screen.findByText(/Drafts don't save your image/i)
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(draftDelete).toHaveBeenCalledWith('d1'))
     await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
     expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
   })
