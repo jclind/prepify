@@ -17,8 +17,8 @@ import PrivateRoute from 'src/Components/PrivateRoute'
 import AdminRoute from 'src/Components/AdminRoute'
 import AchievementsToast from 'src/Components/AchievementsToast/AchievementsToast'
 import Layout from 'src/Components/Layout/Layout'
+import Toasts from 'src/Components/Toasts/Toasts'
 
-import { Toaster } from 'react-hot-toast'
 import { Sentry } from 'src/util/sentry'
 import AppErrorFallback from 'src/Components/AppErrorFallback/AppErrorFallback'
 import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
@@ -134,7 +134,7 @@ const App: FC = () => {
     >
       <HelmetProvider>
         <AuthProvider>
-        <Toaster position='bottom-center' toastOptions={{ duration: 5000 }} />
+        <Toasts />
         <AchievementsToast />
         <ScrollToTop />
         <Routes>

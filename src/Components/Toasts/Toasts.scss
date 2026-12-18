@@ -1,0 +1,81 @@
+@use '../../helpers.scss' as s;
+
+// Starts below the navbar, so a toast never covers it. The library sets its
+// offsets inline.
+.toasts {
+  top: calc(#{s.$nav-height} + 0.75rem) !important;
+}
+
+// Doubled class so these beat react-hot-toast's own single-class styles, which
+// it adds to the page at runtime.
+.toast.toast {
+  align-items: stretch;
+  // One width for every toast, so a stack lines up; longer text wraps. Phones
+  // give it the whole width between the margins.
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 384px;
+  padding: 0;
+  overflow: hidden;
+  color: s.$primary-text;
+  background: s.$white;
+  border: 1px solid s.$gray-600;
+  border-radius: s.$radius-xl;
+  box-shadow: s.$elevation-4;
+  font-weight: 600;
+
+  // The message element, which the library renders.
+  > [role] {
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0.85rem 0.25rem 0.85rem 1.1rem;
+    overflow-wrap: anywhere;
+    text-wrap: pretty; // no last word alone on its line
+  }
+
+  @include s.below(s.$bp-nav) {
+    max-width: 420px;
+  }
+}
+
+.toast__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  color: s.$white;
+  background: s.$primary-text;
+  font-size: s.$text-xl;
+
+  .toast--success & {
+    background: s.$secondary-accessible;
+  }
+  .toast--error & {
+    background: s.$error-red;
+  }
+}
+
+.toast__close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  padding: 0;
+  color: s.$secondary-text;
+  background: none;
+  border: none;
+  font-size: s.$text-lg;
+  cursor: pointer;
+
+  &:hover {
+    color: s.$primary-text;
+  }
+
+  // Inside the edge, because the toast clips what runs past it.
+  &:focus-visible {
+    @include s.outline;
+    outline-offset: -5px;
+  }
+}

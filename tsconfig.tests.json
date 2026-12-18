@@ -19,5 +19,5 @@
   // `expect` into the program, which shadows Vitest's global `expect` and breaks
   // every matcher assertion in the suite.
   // functions/ is its own package with its own tsconfig and node_modules.
-  "exclude": ["node_modules", "cypress", "cypress.config.ts", "cypress.visual.config.ts", "functions"]
+  "exclude": ["node_modules", "cypress", "cypress.config.ts", "functions"]
 }

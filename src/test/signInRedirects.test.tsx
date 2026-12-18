@@ -1,11 +1,19 @@
 import React from 'react'
 import { vi, Mock } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+  useLocation,
+} from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import PrivateRoute from 'src/Components/PrivateRoute'
 import Login from 'src/pages/Login/Login'
 import Signup from 'src/pages/Signup/Signup'
+import AuthAPI from 'src/api/auth'
 import { useAuth } from 'src/context/AuthContext'
 import { returnPath } from 'src/util/returnPath'
 
@@ -13,6 +21,7 @@ vi.mock('src/context/AuthContext', () => ({ useAuth: vi.fn() }))
 vi.mock('src/api/auth', () => ({
   default: { getUsername: vi.fn().mockResolvedValue('jane') },
 }))
+const getUsername = AuthAPI.getUsername as ReturnType<typeof vi.fn>
 const signedIn = (yes: boolean) =>
   (useAuth as unknown as Mock).mockReturnValue({ user: yes ? { uid: 'u1' } : null })
 
@@ -48,7 +57,10 @@ const openPrivatePage = () => {
 }
 
 describe('signing in from a private page', () => {
-  beforeEach(() => signedIn(false))
+  beforeEach(() => {
+    signedIn(false)
+    getUsername.mockReset().mockResolvedValue('jane')
+  })
 
   it('comes back to that page, query string included', async () => {
     const { router, signIn } = openPrivatePage()
@@ -105,5 +117,63 @@ describe('returnPath', () => {
     [{ from: { pathname: '/create-username' } }],
   ])('goes home for %j', state => {
     expect(returnPath(state)).toBe('/')
+  })
+})
+
+describe('signed in on /login', () => {
+  const from = { pathname: '/recipes/r1', search: '', hash: '' }
+  let visited: string[] = []
+
+  const Track = () => {
+    const { pathname, state } = useLocation()
+    visited.push(pathname)
+    return <output>{JSON.stringify(state)}</output>
+  }
+
+  const renderLogin = () =>
+    render(
+      <HelmetProvider>
+        <MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
+          <Track />
+          <Routes>
+            <Route path='/login' element={<Login />} />
+            <Route path='*' element={null} />
+          </Routes>
+        </MemoryRouter>
+      </HelmetProvider>
+    )
+
+  const flush = () => act(async () => {})
+
+  beforeEach(() => {
+    visited = []
+    signedIn(true)
+    getUsername.mockReset()
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  it('goes straight to the username page without one, and remembers the way back', async () => {
+    getUsername.mockResolvedValue(null)
+    renderLogin()
+    await flush()
+    expect(new Set(visited)).toEqual(new Set(['/login', '/create-username']))
+    expect(screen.getByText(JSON.stringify({ from }))).toBeInTheDocument()
+  })
+
+  it('goes on when the check fails', async () => {
+    getUsername.mockRejectedValue(new Error('API down'))
+    renderLogin()
+    await flush()
+    expect(visited.at(-1)).toBe('/recipes/r1')
+  })
+
+  it('goes on when the check takes too long', async () => {
+    vi.useFakeTimers()
+    getUsername.mockReturnValue(new Promise(() => {}))
+    renderLogin()
+    expect(visited.at(-1)).toBe('/login')
+    await act(async () => vi.advanceTimersByTime(3000))
+    expect(visited.at(-1)).toBe('/recipes/r1')
   })
 })

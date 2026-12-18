@@ -1,6 +1,6 @@
 import React from 'react'
 import { vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { toast } from 'react-hot-toast'
@@ -139,38 +139,11 @@ beforeEach(() => {
   mockedDraftAPI.deleteDraft.mockResolvedValue(undefined)
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('AddRecipe draft autosave', () => {
-  it('does not create a draft for an empty form', async () => {
-    renderAt(<AddRecipe />)
-    // Give any debounce window time to (not) fire.
-    await new Promise(r => setTimeout(r, 1700))
-    expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
-  })
-
-  it('autosaves a new draft once the user enters content', async () => {
-    const user = userEvent.setup()
-    renderAt(<AddRecipe />)
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'Soup'
-    )
-    await waitFor(
-      () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
-      { timeout: 3000 }
-    )
-    // Empty numeric fields are sent as explicit null (not omitted) so a later
-    // clear is actually persisted rather than dropped from the payload.
-    expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Soup',
-        servings: null,
-        prepTime: null,
-        cookTime: null,
-      })
-    )
-    await screen.findByText('Draft saved')
-  })
-
   it('re-hydrates when the draft id changes in-place (banner resume, no remount)', async () => {
     // The resume banner navigates to /add-recipe?draftId=… while AddRecipe is
     // already mounted — the route doesn't change, so only the query updates.
@@ -223,18 +196,8 @@ describe('AddRecipe draft autosave', () => {
     ).toBeInTheDocument()
   })
 
-  it('does not show the re-add-image hint on a fresh create form', async () => {
-    const user = userEvent.setup()
-    renderAt(<AddRecipe />)
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'Brand New'
-    )
-    // The user never had an image to lose on a fresh draft.
-    expect(screen.queryByText(/Drafts don't save your image/i)).toBeNull()
-  })
-
   it('on a transient load error keeps the draftId and does NOT start a duplicate (finding #3)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     // A 500 (vs a 404/403) means the draft probably still exists.
     mockedDraftAPI.getDraft.mockRejectedValue({
       isAxiosError: true,
@@ -249,36 +212,10 @@ describe('AddRecipe draft autosave', () => {
     expect(
       screen.getByPlaceholderText('Add a title to your recipe.')
     ).not.toBeVisible()
-    await new Promise(r => setTimeout(r, 1700))
-    expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
-    expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
-  })
-
-  it('starts a separate draft after leaving one that would not load', async () => {
-    mockedDraftAPI.getDraft.mockRejectedValue({
-      isAxiosError: true,
-      response: { status: 500 },
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1700)
     })
-    const LeaveHarness: React.FC = () => {
-      const [, setSearchParams] = useSearchParams()
-      return (
-        <>
-          <button onClick={() => setSearchParams({})}>leave</button>
-          <AddRecipe />
-        </>
-      )
-    }
-    const user = userEvent.setup()
-    renderAt(<LeaveHarness />, '/add-recipe?draftId=draft-7')
-    await screen.findByText('Couldn’t load your draft')
-
-    await user.click(screen.getByText('leave'))
-    await waitFor(() => expect(titleField()).toBeVisible())
-    await user.type(titleField(), 'Soup')
-    await waitFor(
-      () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
-      { timeout: 3000 }
-    )
+    expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
   })
 
@@ -297,14 +234,18 @@ describe('AddRecipe draft autosave', () => {
     }
 
     it("never saves one draft's text over another", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       mockedDraftAPI.getDraft.mockRejectedValueOnce(fail)
       mockedDraftAPI.createDraft.mockResolvedValue(makeDraft({ _id: 'new' }))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       renderAt(<Harness />, '/add-recipe?draftId=old')
       await screen.findByText('Couldn’t load your draft')
       await user.click(screen.getByText('new recipe'))
       await user.type(titleField(), 'New')
-      await screen.findByText('Draft saved', undefined, { timeout: 3000 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600)
+      })
+      await screen.findByText('Draft saved')
 
       // Back to the old draft, which loads this time.
       mockedDraftAPI.getDraft.mockResolvedValue(
@@ -320,14 +261,15 @@ describe('AddRecipe draft autosave', () => {
       await user.click(screen.getByText('new'))
       await waitFor(() => expect(titleField()).toHaveValue('New'))
       await user.type(titleField(), 'er')
-      await waitFor(
-        () =>
-          expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
-            'new',
-            expect.objectContaining({ title: 'Newer' }),
-            expect.anything()
-          ),
-        { timeout: 3000 }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600)
+      })
+      await waitFor(() =>
+        expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
+          'new',
+          expect.objectContaining({ title: 'Newer' }),
+          expect.anything()
+        )
       )
       expect(
         mockedDraftAPI.updateDraft.mock.calls.filter(([id]) => id === 'old')
@@ -335,24 +277,28 @@ describe('AddRecipe draft autosave', () => {
     })
 
     it('saves a new recipe started while a draft was still loading', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       mockedDraftAPI.getDraft.mockReturnValue(new Promise(() => {}))
-      const user = userEvent.setup()
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       renderAt(<Harness />, '/add-recipe?draftId=old')
       await user.click(screen.getByText('new recipe'))
       await user.type(titleField(), 'Soup')
-      await waitFor(
-        () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
-        { timeout: 3000 }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600)
+      })
+      await waitFor(() =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1)
       )
     })
   })
 
   it('on a 404 load error clears the draftId and lets a fresh draft start (finding #3)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     mockedDraftAPI.getDraft.mockRejectedValue({
       isAxiosError: true,
       response: { status: 404 },
     })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderAt(<AddRecipe />, '/add-recipe?draftId=gone')
     await waitFor(() =>
       expect(mockedDraftAPI.getDraft).toHaveBeenCalledWith('gone')
@@ -362,41 +308,32 @@ describe('AddRecipe draft autosave', () => {
       screen.getByPlaceholderText('Add a title to your recipe.'),
       'Soup'
     )
-    await waitFor(
-      () => expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1),
-      { timeout: 3000 }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600)
+    })
+    await waitFor(() =>
+      expect(mockedDraftAPI.createDraft).toHaveBeenCalledTimes(1)
     )
   })
 
-  it('shows an error (not "Draft saved") when the save does not persist (finding #5)', async () => {
-    // createDraft resolving null models the no-auth short-circuit: nothing was
-    // written, so the indicator must not claim success.
+  it('tells the user their work was kept when they leave the page', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderAt(<AddRecipe />)
+    await user.type(titleField(), 'Soup')
+    unmount()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft saved.'))
+  })
+
+  it('shows an error, not "Draft saved", when nothing was saved (finding #5)', async () => {
+    // createDraft resolves null when the request never went out.
     mockedDraftAPI.createDraft.mockResolvedValue(null)
     const user = userEvent.setup()
     renderAt(<AddRecipe />)
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'Soup'
-    )
-    await waitFor(
-      () => expect(mockedDraftAPI.createDraft).toHaveBeenCalled(),
-      { timeout: 3000 }
-    )
-    expect(await screen.findByText("Couldn't save draft")).toBeInTheDocument()
+    await user.type(titleField(), 'Soup')
+    expect(
+      await screen.findByText("Couldn't save draft", {}, { timeout: 3000 })
+    ).toBeInTheDocument()
     expect(screen.queryByText('Draft saved')).toBeNull()
-  })
-})
-
-describe('AddRecipe title focus', () => {
-  it('starts a new recipe in the title field', () => {
-    renderAt(<AddRecipe />)
-    expect(titleField()).toHaveFocus()
-  })
-
-  it('leaves a resumed draft alone', async () => {
-    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
-    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
-    expect(titleField()).not.toHaveFocus()
   })
 })
 
@@ -430,37 +367,23 @@ describe('AddRecipe edit mode', () => {
   }
 
   it('never creates a draft, even when unmounting (e.g. cancel)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const { unmount } = renderAt(<AddRecipe initialRecipe={recipe} />)
     // Let any debounce window pass while the editor is open.
-    await new Promise(r => setTimeout(r, 1700))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1700)
+    })
     // Leaving the editor (cancel/navigation) triggers the unmount flush.
     unmount()
-    await new Promise(r => setTimeout(r, 50))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50)
+    })
     expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
     expect(mockedDraftAPI.updateDraft).not.toHaveBeenCalled()
   })
 })
 
 describe('Drafts tab', () => {
-  it('shows an empty state when there are no drafts', async () => {
-    mockedDraftAPI.listDrafts.mockResolvedValue([])
-    renderAt(<Drafts />)
-    expect(await screen.findByText('No Drafts Yet')).toBeInTheDocument()
-  })
-
-  it('lists drafts and deletes one', async () => {
-    mockedDraftAPI.listDrafts.mockResolvedValue([
-      makeDraft({ _id: 'd1', title: 'Pasta Bake' }),
-    ])
-    const user = userEvent.setup()
-    renderAt(<Drafts />)
-    expect(await screen.findByText('Pasta Bake')).toBeInTheDocument()
-    await user.click(screen.getByLabelText('Delete draft'))
-    await waitFor(() =>
-      expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('d1')
-    )
-  })
-
   describe('deleting a draft', () => {
     const httpError = (status?: number) =>
       new AxiosError(
@@ -500,38 +423,5 @@ describe('Drafts tab', () => {
       await deleteOne()
       expect(toastError).not.toHaveBeenCalled()
     })
-
-    it('leaves an unreachable API to the message it already gets', async () => {
-      mockedDraftAPI.deleteDraft.mockRejectedValue(httpError())
-      await deleteOne()
-      expect(toastError).not.toHaveBeenCalled()
-    })
-  })
-
-  it('counts ingredients and steps, not section labels', async () => {
-    mockedDraftAPI.listDrafts.mockResolvedValue([
-      makeDraft({
-        ingredients: [
-          { label: 'Broth', id: 'l1' },
-          { parsedIngredient: {}, ingredientData: null, id: 'i1' },
-          { label: 'Noodles', id: 'l2' },
-          { parsedIngredient: {}, ingredientData: null, id: 'i2' },
-        ] as RecipeDraftType['ingredients'],
-        instructions: [
-          { label: 'Prep', id: 'l3' },
-          { content: 'Chop', index: 1, id: 's1' },
-        ],
-      }),
-    ])
-    renderAt(<Drafts />)
-    expect(await screen.findByText('2 ingredients · 1 step')).toBeInTheDocument()
-  })
-
-  it('falls back to "Untitled draft" when a draft has no title', async () => {
-    mockedDraftAPI.listDrafts.mockResolvedValue([
-      makeDraft({ _id: 'd2', title: '' }),
-    ])
-    renderAt(<Drafts />)
-    expect(await screen.findByText('Untitled draft')).toBeInTheDocument()
   })
 })

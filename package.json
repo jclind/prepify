@@ -1,6 +1,6 @@
 {
   "name": "prepify",
-  "version": "1.2.22",
+  "version": "1.2.23",
   "private": true,
   "engines": {
     "node": ">=24.0.0"
@@ -67,7 +67,6 @@
     "@types/uuid": "^10.0.0",
     "@vitejs/plugin-react": "^6.0.1",
     "cypress": "^15.14.2",
-    "cypress-image-diff-js": "^2.8.0",
     "firebase-admin": "^14.1.0",
     "jsdom": "^29.1.0",
     "rollup-plugin-visualizer": "^7.0.1",

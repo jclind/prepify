@@ -20,6 +20,7 @@ import {
   RecipeFormType,
   RecipeType,
 } from 'types'
+import { ClockIcon } from 'src/Components/icons'
 import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { checkAchievements } from 'src/util/gamificationQuery'
@@ -58,7 +59,7 @@ const SESSION_EXPIRED =
 const notifyPendingReview = () =>
   toast(
     'Your recipe was submitted and is pending review. It will appear publicly once approved.',
-    { icon: '⏳', duration: 7000 }
+    { icon: React.createElement(ClockIcon), duration: 7000 }
   )
 
 // ─── Form-field state (useReducer) ──────────────────────────────────────────
@@ -488,6 +489,7 @@ export function useRecipeForm(
       setSearchParams(next, { replace: true })
       toast.error(message)
     },
+    onSavedOnLeave: () => toast.success('Draft saved.'),
   })
 
   // Reflect the active draft id in the URL (replace) so a refresh resumes the
@@ -568,7 +570,7 @@ export function useRecipeForm(
         Object.keys(submitErrors).length === 1 &&
         submitErrors.ingredients === INGREDIENTS_PENDING_MESSAGE
       if (onlyPendingBlocks) {
-        toast(INGREDIENTS_PENDING_MESSAGE, { icon: '⏳' })
+        toast(INGREDIENTS_PENDING_MESSAGE, { icon: React.createElement(ClockIcon) })
       }
       addRecipeFormRef?.current && addRecipeFormRef.current.scrollTo(0, 0)
       return
@@ -658,8 +660,11 @@ export function useRecipeForm(
         // draftId still points at that draft but its real content was never on
         // screen, so clearing it would silently delete an untouched draft that is
         // unrelated to what we just published.
-        if (hydrated) await clearDraft()
-        queryClient.invalidateQueries({ queryKey: ['drafts'] })
+        // Not awaited: the recipe is already live, so a delete that never answers
+        // mustn't hold the page. The drafts list refreshes once it finishes.
+        void (hydrated ? clearDraft() : Promise.resolve()).then(() =>
+          queryClient.invalidateQueries({ queryKey: ['drafts'] })
+        )
         if (result.pendingReview) {
           notifyPendingReview()
         } else {

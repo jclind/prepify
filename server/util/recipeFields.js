@@ -129,8 +129,9 @@ const publicRecipeCardProjection = toProjection(PUBLIC_RECIPE_CARD_FIELDS)
 // stamps, leaving every other (user-authored) field intact. Used for the
 // owner's export of their OWN recipes/drafts, where — unlike a public read — the
 // full high-fidelity body is wanted, just not the admin-uid moderation metadata.
+// `replacedImages` (the edit route's list of deleted photo files) goes too.
 const recipeInternalStampsExclusion = Object.fromEntries(
-  RECIPE_INTERNAL_STAMPS.map((f) => [f, 0])
+  [...RECIPE_INTERNAL_STAMPS, 'replacedImages'].map((f) => [f, 0])
 )
 
 // Copy only the whitelisted keys that are present in `body`. Absent keys are

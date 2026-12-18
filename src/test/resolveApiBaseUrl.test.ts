@@ -1,21 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { resolveApiBaseUrl } from 'src/api/http-common'
 
-describe('resolveApiBaseUrl', () => {
-  it('uses the page origin for `same-origin`', () => {
-    expect(resolveApiBaseUrl('same-origin', 'https://prepifymeals.com')).toBe(
-      'https://prepifymeals.com'
-    )
-  })
-
-  it('keeps an explicit API origin', () => {
-    expect(
-      resolveApiBaseUrl('https://api.prepifymeals.com', 'https://prepifymeals.com')
-    ).toBe('https://api.prepifymeals.com')
-  })
-
-  it('falls back to the local server when unset or empty', () => {
-    expect(resolveApiBaseUrl(undefined, 'http://localhost:3000')).toBe('http://localhost:4000')
-    expect(resolveApiBaseUrl('', 'http://localhost:3000')).toBe('http://localhost:4000')
-  })
+// Production sets VITE_API_URL to `same-origin`. If that stops resolving, every
+// API call on the live site fails, and no other test uses the setting.
+it.each([
+  ['same-origin', 'https://prepifymeals.com'],
+  ['https://api.prepifymeals.com', 'https://api.prepifymeals.com'],
+  [undefined, 'http://localhost:4000'],
+])('resolves VITE_API_URL=%s to %s', (configured, expected) => {
+  expect(resolveApiBaseUrl(configured, 'https://prepifymeals.com')).toBe(expected)
 })

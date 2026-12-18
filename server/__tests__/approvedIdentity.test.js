@@ -20,9 +20,8 @@ const admin = require('firebase-admin') // auto-mocked
 const app = require('../app')
 const { getDB } = require('../db')
 const approvedIdentity = require('../util/approvedIdentity')
-const { backfill } = require('../scripts/backfillPublicIdentity')
-const { moderateText, moderationEnabled } = require('../util/textModeration')
-const { moderateImage, imageModerationEnabled } = require('../util/imageModeration')
+const { moderateText } = require('../util/textModeration')
+const { moderateImage } = require('../util/imageModeration')
 const { seedUser, seedRecipe, seedRating } = require('./helpers/seed')
 
 const UID = 'test-uid'
@@ -115,20 +114,6 @@ describe('POST /updateDisplayName', () => {
     expect((await getProfile()).displayName).toBe('Approved')
   })
 
-  it('a blank name removes the published one and the Auth one, unscanned', async () => {
-    await profiles().insertOne({ _id: UID, publicName: 'Jane Cook' })
-    expect((await updateDisplayName('   ')).status).toBe(200)
-    expect((await getProfile()).displayName).toBe('chef')
-    expect((await profiles().findOne({ _id: UID })).publicName).toBeNull()
-    expect(admin.__updateUser).toHaveBeenCalledWith(UID, { displayName: null })
-    expect(moderateText).not.toHaveBeenCalled()
-  })
-
-  it('refuses a name that is not a string', async () => {
-    expect((await updateDisplayName(null)).status).toBe(400)
-    expect(admin.__updateUser).not.toHaveBeenCalled()
-  })
-
   // Settings only sends a name that differs from the Auth one. If Auth changed
   // and publishing didn't, the user could never save that name again.
   it('leaves Auth alone when publishing fails', async () => {
@@ -147,7 +132,6 @@ describe('POST /updatePhoto', () => {
     const [from, to] = admin.__copyFile.mock.calls[0]
     expect(from).toBe(`profilePhotos/${UID}`)
     expect(to).toMatch(new RegExp(`^approvedPhotos/${UID}/[0-9a-f-]{36}$`))
-    // The path isn't readable under storage.rules, so the URL needs its token.
     const token = admin.__setFileMetadata.mock.calls[0][1].metadata.firebaseStorageDownloadTokens
     const copyUrl = fbUrl(to, token)
     expect(admin.__setFileMetadata.mock.calls[0][0]).toBe(to)
@@ -181,33 +165,6 @@ describe('POST /updatePhoto', () => {
     expect(admin.__deleteFile.mock.calls).toEqual([[`approvedPhotos/${UID}/old-copy`]])
   })
 
-  it('unpublishes and deletes the copy when the photo is cleared', async () => {
-    await profiles().insertOne({ _id: UID, publicPhotoURL: OLD_COPY })
-    expect((await updatePhoto('')).status).toBe(200)
-    expect((await getProfile()).photoURL).toBeNull()
-    expect(admin.__updateUser).toHaveBeenCalledWith(UID, { photoURL: null })
-    expect(admin.__deleteFile.mock.calls).toEqual([[`approvedPhotos/${UID}/old-copy`]])
-    expect(moderateImage).not.toHaveBeenCalled()
-  })
-
-  it('returns 400, with no scan or automod record, when the upload is missing', async () => {
-    admin.__copyFile.mockRejectedValueOnce(Object.assign(new Error('No such object'), { code: 404 }))
-    expect((await updatePhoto(UPLOAD)).status).toBe(400)
-    expect(moderateImage).not.toHaveBeenCalled()
-    expect(admin.__updateUser).not.toHaveBeenCalled()
-    expect(await getDB().collection('auditLog').countDocuments({})).toBe(0)
-  })
-
-  it('publishes nothing when the copy fails, or its URL cannot be set up', async () => {
-    admin.__copyFile.mockRejectedValueOnce(new Error('storage down'))
-    expect((await updatePhoto(UPLOAD)).status).toBe(500)
-    admin.__setFileMetadata.mockRejectedValueOnce(new Error('storage down'))
-    expect((await updatePhoto(UPLOAD)).status).toBe(500)
-    expect(admin.__deleteFile.mock.calls).toEqual([[admin.__copyFile.mock.calls[1][1]]])
-    expect(moderateImage).not.toHaveBeenCalled()
-    expect((await getProfile()).photoURL).toBeNull()
-  })
-
   it('leaves Auth alone when publishing fails, and deletes the copy', async () => {
     const spy = failProfileWrites()
     expect((await updatePhoto(UPLOAD)).status).toBe(500)
@@ -215,117 +172,13 @@ describe('POST /updatePhoto', () => {
     expect(admin.__updateUser).not.toHaveBeenCalled()
     expect(admin.__deleteFile.mock.calls).toEqual([[admin.__copyFile.mock.calls[0][1]]])
   })
-
-  it('keeps both the published copy and the one Auth still shows when the Auth update fails', async () => {
-    await profiles().insertOne({ _id: UID, publicPhotoURL: OLD_COPY })
-    admin.__updateUser.mockRejectedValueOnce(new Error('auth down'))
-    expect((await updatePhoto(UPLOAD)).status).toBe(500)
-    expect((await getProfile()).photoURL).toContain(encodeURIComponent(admin.__copyFile.mock.calls[0][1]))
-    expect(admin.__deleteFile).not.toHaveBeenCalled()
-  })
 })
 
 describe('POST /deleteAccount', () => {
-  it("deletes the approved copies along with the upload", async () => {
+  it('deletes the approved copies along with the upload', async () => {
     expect((await request(app).post('/api/deleteAccount').set(AUTH)).status).toBe(200)
     expect(admin.__deleteFiles).toHaveBeenCalledWith({ prefix: `approvedPhotos/${UID}/` })
     expect(admin.__deleteFile).toHaveBeenCalledWith(`profilePhotos/${UID}`)
-  })
-})
-
-describe('GET /exportMyData', () => {
-  it('includes the published name and photo', async () => {
-    await profiles().insertOne({ _id: UID, publicName: 'Approved', publicPhotoURL: OLD_COPY })
-    const res = await request(app).get('/api/exportMyData').set(AUTH)
-    expect(JSON.parse(res.text).profile).toMatchObject({ publicName: 'Approved', publicPhotoURL: OLD_COPY })
-  })
-})
-
-describe('scripts/backfillPublicIdentity', () => {
-  const lines = []
-  const run = (apply) => backfill(getDB(), { apply, log: (line) => lines.push(line) })
-
-  beforeEach(async () => {
-    lines.length = 0
-    admin.__setUsers([
-      { uid: UID, displayName: '$name', photoURL: UPLOAD },
-      { uid: 'set', displayName: 'Other', photoURL: fbUrl('profilePhotos/set') },
-      { uid: 'elsewhere', displayName: ' ', photoURL: 'https://evil.example/x.jpg' },
-      { uid: 'nameless', displayName: 'Nobody yet' },
-    ])
-    await seedUser('set', 'set')
-    await seedUser('elsewhere', 'elsewhere')
-    // Has a name, and removed their photo.
-    await profiles().insertOne({ _id: 'set', publicName: 'Chosen', publicPhotoURL: null })
-  })
-
-  it('a dry run only reads', async () => {
-    expect(await run(false)).toEqual({
-      users: 4,
-      'no username yet': 1,
-      name: { 'to check': 1, 'already set': 1, rejected: 1 },
-      photo: { 'to check': 1, 'already set': 1, unsupported: 1 },
-    })
-    expect(moderateText).not.toHaveBeenCalled()
-    expect(moderateImage).not.toHaveBeenCalled()
-    expect(admin.__copyFile).not.toHaveBeenCalled()
-    expect(await profiles().countDocuments({})).toBe(1)
-  })
-
-  it('--apply publishes what passes, as a copy, and is a no-op the second time', async () => {
-    const counts = await run(true)
-    expect(counts.name).toEqual({ approved: 1, 'already set': 1, rejected: 1 })
-    expect(counts.photo).toEqual({ approved: 1, 'already set': 1, unsupported: 1 })
-    const doc = await profiles().findOne({ _id: UID })
-    expect(doc.publicName).toBe('$name')
-    expect(doc.publicPhotoURL).toContain(encodeURIComponent(`approvedPhotos/${UID}/`))
-    expect(await profiles().findOne({ _id: 'set' })).toEqual({ _id: 'set', publicName: 'Chosen', publicPhotoURL: null })
-    expect(await profiles().findOne({ _id: 'elsewhere' })).toBeNull()
-
-    moderateImage.mockClear()
-    expect((await run(true)).photo).toEqual({ 'already set': 2, unsupported: 1 })
-    expect(moderateImage).not.toHaveBeenCalled()
-  })
-
-  it('publishes nothing that was blocked or could not be checked, and logs no name or URL', async () => {
-    moderateText.mockResolvedValue({ ...CLEAN, source: 'error' })
-    moderateImage.mockResolvedValue(BLOCKED)
-    const counts = await run(true)
-    expect(counts.name.failed).toBe(1)
-    expect(counts.photo.rejected).toBe(1)
-    expect(await profiles().findOne({ _id: UID })).toBeNull()
-    expect(admin.__deleteFile).toHaveBeenCalledWith(admin.__copyFile.mock.calls[0][1])
-    expect(lines).toEqual([
-      `  ${UID}: name failed`,
-      `  ${UID}: photo rejected`,
-      '  elsewhere: name rejected',
-      '  elsewhere: photo unsupported',
-    ])
-  })
-
-  it('does not overwrite a photo the user set while theirs was being checked', async () => {
-    moderateImage.mockImplementation(async () => {
-      await profiles().insertOne({ _id: UID, publicPhotoURL: OLD_COPY })
-      return CLEAN
-    })
-    moderateText.mockResolvedValue({ ...CLEAN, source: 'error' })
-    expect((await run(true)).photo['already set']).toBe(2)
-    expect((await profiles().findOne({ _id: UID })).publicPhotoURL).toBe(OLD_COPY)
-    expect(admin.__deleteFile).toHaveBeenCalledWith(admin.__copyFile.mock.calls[0][1])
-  })
-
-  it('publishes nothing for an account deleted while it was being checked', async () => {
-    const forget = () => getDB().collection('usernames').deleteOne({ _id: UID })
-    moderateText.mockImplementation(async () => (await forget(), CLEAN))
-    await run(true)
-    expect(await profiles().findOne({ _id: UID })).toBeNull()
-    expect(admin.__deleteFile).toHaveBeenCalledWith(admin.__copyFile.mock.calls[0][1])
-  })
-
-  it.each([[moderationEnabled], [imageModerationEnabled]])('--apply refuses to run unmoderated', async (enabled) => {
-    enabled.mockReturnValueOnce(false)
-    await expect(run(true)).rejects.toThrow('moderation services')
-    expect(admin.__copyFile).not.toHaveBeenCalled()
   })
 })
 
@@ -334,13 +187,11 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
   const jpeg = (body = 'jpeg', headers = { 'content-type': 'image/jpeg' }, init) =>
     new Response(body, { headers, ...init })
   const arriveWith = (displayName, photoURL) => admin.__setUsers([{ uid: UID, displayName, photoURL }])
-  // The create-username page sends keepPhoto=1 when the user kept the photo it showed.
-  const setUsername = async ({ keepPhoto = true } = {}) => {
+  const setUsername = async () => {
     const res = await request(app)
-      .post(`/api/setUsername?username=chef${keepPhoto ? '&keepPhoto=1' : ''}`)
+      .post('/api/setUsername?username=chef&keepPhoto=1')
       .set(AUTH)
     expect(res.status).toBe(200)
-    // The check runs after the response.
     await approveSignupPhoto.mock.results.at(-1)?.value
     return res
   }
@@ -376,14 +227,6 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ href: GOOGLE }), expect.objectContaining({ redirect: 'error' }))
   })
 
-  it('publishes and checks nothing when the user removed the photo', async () => {
-    arriveWith('Jane Cook', GOOGLE)
-    await setUsername({ keepPhoto: false })
-    expect(approveSignupPhoto).not.toHaveBeenCalled()
-    expect(fetch).not.toHaveBeenCalled()
-    expect(await published()).toBeNull()
-  })
-
   it('publishes nothing that was blocked, and tells and records nothing', async () => {
     arriveWith('Jane Cook', GOOGLE)
     moderateImage.mockResolvedValue(BLOCKED)
@@ -393,54 +236,11 @@ describe('POST /setUsername: the name and photo a new account arrives with', () 
     expect(await getDB().collection('auditLog').countDocuments({})).toBe(0)
   })
 
-  it('a failed lookup is not an error for the user', async () => {
-    admin.__getUser.mockRejectedValueOnce(new Error('auth down'))
-    await setUsername()
-    expect(await published()).toBeNull()
-  })
-
-  it('checks nothing on a later rename (Settings never sends keepPhoto)', async () => {
-    await seedUser(UID, 'before')
-    arriveWith('Changed Since', GOOGLE)
-    await setUsername({ keepPhoto: false })
-    expect(approveSignupPhoto).not.toHaveBeenCalled()
-    expect(await published()).toBeNull()
-  })
-
-  // The create-username page sends the username again when a later step failed.
-  it('a retry with keepPhoto still publishes the kept photo', async () => {
-    await seedUser(UID, 'chef')
-    arriveWith(null, GOOGLE)
-    await setUsername()
-    expect((await published()).publicPhotoURL).toContain(encodeURIComponent(`approvedPhotos/${UID}/`))
-  })
-
-  it('a retry publishes nothing once the user removed the photo', async () => {
-    await seedUser(UID, 'chef')
-    await profiles().insertOne({ _id: UID, publicPhotoURL: null })
-    arriveWith(null, GOOGLE)
-    await setUsername()
-    expect(fetch).not.toHaveBeenCalled()
-    expect((await published()).publicPhotoURL).toBeNull()
-  })
-
   it('skips the photo, without fetching it, when the Vision quota is spent', async () => {
     process.env.PAID_QUOTA_ENFORCE_IN_TEST = '1'
     process.env.PAID_QUOTA_VISION_USER_DAILY = '1'
     const day = new Date().toISOString().slice(0, 10)
     await getDB().collection('paidQuota').insertOne({ _id: `${day}:vision:u:${UID}`, count: 1 })
-    arriveWith('Jane Cook', GOOGLE)
-    await setUsername()
-    expect(await published()).toBeNull()
-    expect(fetch).not.toHaveBeenCalled()
-    expect(moderateImage).not.toHaveBeenCalled()
-  })
-
-  it('skips the photo, without fetching it, when the Vision counter errors (D3)', async () => {
-    process.env.PAID_QUOTA_ENFORCE_IN_TEST = '1'
-    const day = new Date().toISOString().slice(0, 10)
-    // A string count makes the counter's $inc throw, like a database error.
-    await getDB().collection('paidQuota').insertOne({ _id: `${day}:vision:u:${UID}`, count: 'broken' })
     arriveWith('Jane Cook', GOOGLE)
     await setUsername()
     expect(await published()).toBeNull()

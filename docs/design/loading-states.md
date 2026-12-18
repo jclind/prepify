@@ -210,8 +210,7 @@ reserve its container with `.sk-hold` if the guard window would otherwise blank-
 
 **…test a delay-gated skeleton:** the skeleton no longer appears synchronously —
 `await` it (`findBy…` / `waitFor`). A fast-resolve "no-flash" assertion can resolve
-the mock immediately and assert the skeleton never mounted (see
-`src/test/AccountSections.loading.test.tsx`).
+the mock immediately and assert the skeleton never mounted.
 
 ## History
 

@@ -17,8 +17,7 @@ const WRITE_LIMIT_MESSAGE =
 // burns moderation quota.
 //
 // Skipped under Jest, where supertest fires many requests per user in seconds;
-// the dedicated writeLimiter.test.js flips NODE_ENV to exercise the real
-// behaviour. Cypress E2E stays well under the cap.
+// routeGates.test.js flips NODE_ENV to exercise the real behaviour. Cypress E2E stays well under the cap.
 //
 // NOTE (multi-instance): the default store is in-memory and per-process. On a
 // multi-replica deploy the effective cap is limit×replicas/min and it resets on

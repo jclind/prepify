@@ -99,7 +99,8 @@ describe('achievement toasts away from the Account page', () => {
     await user.click(screen.getByText('Save'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        '🏅 Achievement unlocked: First Save!'
+        'Achievement unlocked: First Save!',
+        expect.anything()
       )
     )
     expect(acknowledge).toHaveBeenCalledWith(['first_save'])
@@ -116,7 +117,8 @@ describe('achievement toasts away from the Account page', () => {
     await user.click(screen.getByText('Share your review'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        '🏅 Achievement unlocked: First Review!'
+        'Achievement unlocked: First Review!',
+        expect.anything()
       )
     )
   })
@@ -142,7 +144,8 @@ describe('achievement toasts away from the Account page', () => {
     await user.click(screen.getByText('Share your review'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
     expect(toast.success).toHaveBeenLastCalledWith(
-      '🏅 Achievement unlocked: First Review!'
+      'Achievement unlocked: First Review!',
+        expect.anything()
     )
   })
 })

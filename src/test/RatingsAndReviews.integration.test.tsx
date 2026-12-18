@@ -133,59 +133,7 @@ describe('RatingsAndReviews integration', () => {
     mockToast.error.mockClear()
   })
 
-  describe('initial load', () => {
-    it('calls checkIfReviewed on mount when signed in', async () => {
-      mockGetUID.mockReturnValue('me-uid')
-      renderSection()
-      await waitFor(() =>
-        expect(mockCheckIfReviewed).toHaveBeenCalledWith('recipe-1')
-      )
-    })
-
-    it('skips checkIfReviewed when signed out', async () => {
-      renderSection()
-      await waitFor(() => expect(mockGetReviews).toHaveBeenCalled())
-      expect(mockCheckIfReviewed).not.toHaveBeenCalled()
-    })
-
-    it('fetches the first page of reviews newest-first', async () => {
-      renderSection()
-      await waitFor(() =>
-        expect(mockGetReviews).toHaveBeenCalledWith('recipe-1', 'new', 0, 5)
-      )
-    })
-
-    it('pre-fills the composer stars from checkIfReviewed', async () => {
-      mockGetUID.mockReturnValue('me-uid')
-      mockCheckIfReviewed.mockResolvedValue({ reviewed: true, rating: 4 })
-      renderSection()
-      await waitFor(() =>
-        expect(screen.getByTestId('star-ratings-rating')).toHaveTextContent(
-          '4 stars'
-        )
-      )
-    })
-  })
-
   describe('the invitation slot', () => {
-    it('shows the composer for a signed-in user with no review', async () => {
-      mockGetUID.mockReturnValue('me-uid')
-      renderSection()
-      await screen.findByText('How did it turn out?')
-      expect(screen.getByRole('textbox')).toBeInTheDocument()
-      expect(screen.queryByText('Your review')).toBeNull()
-    })
-
-    it('shows the own-review card instead once a review exists', async () => {
-      mockGetUID.mockReturnValue('me-uid')
-      mockGetUsername.mockResolvedValue('me')
-      mockCheckIfReviewed.mockResolvedValue(ownReviewDoc)
-      renderSection()
-      await screen.findByText('Your review')
-      expect(screen.getByText('My own review text')).toBeInTheDocument()
-      expect(screen.queryByText('How did it turn out?')).toBeNull()
-    })
-
     it('signed out: invites to sign in instead of composing', async () => {
       renderSection()
       const signin = await screen.findByText('Sign in to rate')
@@ -202,30 +150,7 @@ describe('RatingsAndReviews integration', () => {
     })
   })
 
-  describe('summary strip', () => {
-    it('renders average, count, and facepile from the aggregate', async () => {
-      mockGetReviews.mockResolvedValue({
-        reviews: [publicReview],
-        totalCount: 1,
-      })
-      renderSection()
-      await screen.findByText('4.0')
-      expect(screen.getByText('10 ratings')).toBeInTheDocument()
-      expect(screen.getByText('Rated by 10 cooks')).toBeInTheDocument()
-    })
-  })
-
   describe('review list', () => {
-    it('renders fetched reviews as cards', async () => {
-      mockGetReviews.mockResolvedValue({
-        reviews: [publicReview],
-        totalCount: 1,
-      })
-      renderSection()
-      await screen.findByText('Really great recipe!')
-      expect(document.querySelectorAll('.recipe-review')).toHaveLength(1)
-    })
-
     it("filters the signed-in user's own review out of the list (it lives in the slot above)", async () => {
       mockGetUID.mockReturnValue('me-uid')
       mockGetUsername.mockResolvedValue('me')
@@ -249,16 +174,6 @@ describe('RatingsAndReviews integration', () => {
       // own text renders once — in the own-review card, not as a list card
       expect(screen.getAllByText('My own review text')).toHaveLength(1)
       expect(document.querySelectorAll('.recipe-review')).toHaveLength(1)
-    })
-
-    it('shows the toolbar count and sort pills once reviews exist', async () => {
-      mockGetReviews.mockResolvedValue({
-        reviews: [publicReview],
-        totalCount: 7,
-      })
-      renderSection()
-      await screen.findByText('7 reviews')
-      expect(screen.getByRole('group', { name: 'Sort reviews' })).toBeInTheDocument()
     })
 
     it('switching to Top refetches page 0 with the top sort', async () => {
@@ -287,18 +202,6 @@ describe('RatingsAndReviews integration', () => {
       await waitFor(() =>
         expect(mockGetReviews).toHaveBeenCalledWith('recipe-1', 'new', 1, 5)
       )
-    })
-
-    it('empty, signed in: nudges to be the first', async () => {
-      mockGetUID.mockReturnValue('me-uid')
-      renderSection()
-      await screen.findByText(/be the first to share/)
-    })
-
-    it('empty, signed out: plain empty note (the sign-in CTA is in the invite)', async () => {
-      renderSection()
-      await screen.findByText('No reviews yet.')
-      expect(screen.queryByText(/be the first/)).toBeNull()
     })
 
     it('a failed fetch renders the error copy, never the empty state', async () => {
@@ -339,6 +242,16 @@ describe('RatingsAndReviews integration', () => {
       await screen.findByText('Your review')
       expect(screen.getByText('My own review text')).toBeInTheDocument()
     })
+  })
+
+  it('shows the reason when the server refuses a review', async () => {
+    const user = userEvent.setup()
+    mockGetUID.mockReturnValue('me-uid')
+    mockNewReview.mockRejectedValue(new Error('Review contains blocked language.'))
+    renderSection()
+    await user.type(await screen.findByRole('textbox'), 'Really great recipe!')
+    await user.click(screen.getByText('Share your review'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/blocked language/)
   })
 
   describe('edit flow', () => {

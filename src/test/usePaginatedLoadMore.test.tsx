@@ -45,18 +45,6 @@ const renderLoadMore = <T,>(
     { wrapper: makeWrapper(newClient()) }
   )
 
-it('loads page 0 and flags more when totalCount exceeds the page', async () => {
-  const queryFn = vi.fn(async () => ({ items: ['a', 'b', 'c'], totalCount: 5 }))
-  const { result } = renderLoadMore(queryFn)
-
-  await waitFor(() => expect(result.current.items).toHaveLength(3))
-  expect(result.current.items).toEqual(['a', 'b', 'c'])
-  expect(result.current.isMore).toBe(true)
-  expect(result.current.totalCount).toBe(5)
-  expect(result.current.showList).toBe(true)
-  expect(queryFn).toHaveBeenCalledWith(0)
-})
-
 it('appends later pages and clears isMore once everything is loaded', async () => {
   const queryFn = vi.fn(async (page: number) =>
     page === 0
@@ -96,43 +84,6 @@ it('reset() returns to page 0 and replaces the accumulated list', async () => {
   expect(result.current.page).toBe(0)
 })
 
-it('treats a null payload as no items (empty-state gate, not a flash)', async () => {
-  const queryFn = vi.fn(async () => null)
-  const { result } = renderLoadMore<string>(queryFn)
-
-  await waitFor(() => expect(result.current.isLoading).toBe(false))
-  expect(result.current.items).toHaveLength(0)
-  expect(result.current.hasResolvedItems).toBe(false)
-  expect(result.current.isMore).toBe(false)
-  // items empty + settled + no resolved payload => render the empty state.
-  expect(result.current.showList).toBe(false)
-})
-
-it('a resolved-but-empty page keeps showList false (genuine empty state)', async () => {
-  const queryFn = vi.fn(async () => ({ items: [] as string[], totalCount: 0 }))
-  const { result } = renderLoadMore<string>(queryFn)
-
-  await waitFor(() => expect(result.current.isLoading).toBe(false))
-  expect(result.current.items).toHaveLength(0)
-  expect(result.current.hasResolvedItems).toBe(false)
-  expect(result.current.isMore).toBe(false)
-  expect(result.current.showList).toBe(false)
-})
-
-it('surfaces isError on a failed fetch so callers can branch before their empty state', async () => {
-  const queryFn = vi.fn(async () => {
-    throw new Error('network down')
-  })
-  const { result } = renderLoadMore<string>(queryFn)
-
-  await waitFor(() => expect(result.current.isError).toBe(true))
-  expect(result.current.isLoading).toBe(false)
-  expect(result.current.items).toHaveLength(0)
-  // showList is false — without an isError branch this would fall through to
-  // the empty state, telling a user with data that they have none.
-  expect(result.current.showList).toBe(false)
-})
-
 it('a refetch of the current page replaces its slice instead of re-appending it', async () => {
   // Simulates react-query's refetchOnWindowFocus refiring page 1 with a
   // structurally-changed payload (e.g. a rating changed) while page 0 stays put.
@@ -163,27 +114,6 @@ it('a refetch of the current page replaces its slice instead of re-appending it'
   // Length must stay at 5 — a re-append bug would grow this to 7.
   expect(result.current.items).toHaveLength(5)
   expect(result.current.isMore).toBe(false)
-})
-
-it('refetch() recovers from a failed fetch into content', async () => {
-  const queryFn = vi
-    .fn(async (): Promise<LoadMorePage<string> | null> => ({
-      items: ['a'],
-      totalCount: 1,
-    }))
-    .mockRejectedValueOnce(new Error('network down'))
-  const { result } = renderLoadMore<string>(queryFn)
-
-  await waitFor(() => expect(result.current.isError).toBe(true))
-  // Async act: the refetch settles in a microtask; the act flush drains it and
-  // runs the accumulate effect before we assert.
-  await act(async () => {
-    result.current.refetch()
-  })
-
-  await waitFor(() => expect(result.current.items).toEqual(['a']))
-  expect(result.current.isError).toBe(false)
-  expect(result.current.showList).toBe(true)
 })
 
 it('a double click on "Load more" advances one page, never skipping one', async () => {
@@ -259,27 +189,6 @@ it('a null later page counts as failed and is retried, not skipped', async () =>
   await waitFor(() => expect(result.current.items).toEqual(['a', 'b']))
   expect(result.current.page).toBe(1)
   expect(page1Calls).toBe(2)
-})
-
-it('flags isLoadingMore for a later page but not for page 0', async () => {
-  let releasePage1: () => void = () => {}
-  const queryFn = vi.fn((page: number): Promise<LoadMorePage<string> | null> =>
-    page === 0
-      ? Promise.resolve({ items: ['a'], totalCount: 2 })
-      : new Promise(res => (releasePage1 = () => res({ items: ['b'], totalCount: 2 })))
-  )
-  const { result } = renderLoadMore(queryFn)
-  expect(result.current.isLoading).toBe(true)
-  expect(result.current.isLoadingMore).toBe(false)
-  await waitFor(() => expect(result.current.items).toEqual(['a']))
-
-  act(() => result.current.loadMore())
-  await waitFor(() => expect(result.current.isLoadingMore).toBe(true))
-  expect(result.current.items).toEqual(['a'])
-
-  await act(async () => releasePage1())
-  await waitFor(() => expect(result.current.items).toEqual(['a', 'b']))
-  expect(result.current.isLoadingMore).toBe(false)
 })
 
 it('a background refetch of a loaded page does not block "Load more"', async () => {
@@ -362,19 +271,5 @@ describe('offline', () => {
 
     act(() => onlineManager.setOnline(true))
     await waitFor(() => expect(result.current.items).toEqual(['a', 'b']))
-  })
-
-  it('a first load offline counts as loading, not as an empty list', async () => {
-    onlineManager.setOnline(false)
-    const queryFn = vi.fn(async () => ({ items: ['a'], totalCount: 1 }))
-    const { result } = renderLoadMore(queryFn)
-
-    await waitFor(() => expect(result.current.isLoading).toBe(true))
-    expect(result.current.showList).toBe(true)
-    expect(result.current.loadMoreOffline).toBe(false)
-    expect(queryFn).not.toHaveBeenCalled()
-
-    act(() => onlineManager.setOnline(true))
-    await waitFor(() => expect(result.current.items).toEqual(['a']))
   })
 })

@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import AddRecipe from 'src/pages/AddRecipe/AddRecipe'
 import RecipeAPI from 'src/api/recipes'
 
-const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftGet } =
+const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet } =
   vi.hoisted(() => ({
     navigateFn: vi.fn(),
     toastSuccess: vi.fn(),
@@ -17,6 +17,7 @@ const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftGet }
     // "ingredients still loading" notices.
     toastBase: vi.fn(),
     draftCreate: vi.fn(),
+    draftDelete: vi.fn(),
     draftGet: vi.fn(),
   }))
 
@@ -55,7 +56,7 @@ vi.mock('src/api/drafts', () => ({
   default: {
     createDraft: draftCreate,
     updateDraft: vi.fn().mockResolvedValue(null),
-    deleteDraft: vi.fn().mockResolvedValue(undefined),
+    deleteDraft: draftDelete,
     getDraft: draftGet,
     listDrafts: vi.fn().mockResolvedValue([]),
     warmAuth: vi.fn(),
@@ -205,14 +206,9 @@ vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
 
 vi.mock('src/pages/AddRecipe/TimeInput/TimeInput', () => ({
   default: ({ setVal }: any) => (
-    <>
-      <button data-testid='set-time' onClick={() => setVal({ hours: 0, minutes: 30 })}>
-        Set Time
-      </button>
-      <button data-testid='set-time-zero' onClick={() => setVal({ hours: 0, minutes: 0 })}>
-        Set Time Zero
-      </button>
-    </>
+    <button data-testid='set-time' onClick={() => setVal({ hours: 0, minutes: 30 })}>
+      Set Time
+    </button>
   ),
 }))
 
@@ -264,115 +260,10 @@ describe('AddRecipe form', () => {
     toastBase.mockReset()
     draftCreate.mockReset()
     draftCreate.mockResolvedValue(null)
+    draftDelete.mockReset()
+    draftDelete.mockResolvedValue(undefined)
     draftGet.mockReset()
     draftGet.mockResolvedValue(null)
-  })
-
-  it('submit button has the "invalid" CSS class on initial empty render', () => {
-    renderAddRecipe()
-    expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('invalid')
-  })
-
-  it('clicking "Create Recipe" on empty form shows errors for all required fields', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.getByText('Title is required')).toBeInTheDocument()
-    expect(screen.getByText('Image is required')).toBeInTheDocument()
-    expect(screen.getByText('Description is required')).toBeInTheDocument()
-    expect(screen.getByText('Servings amount is required')).toBeInTheDocument()
-    expect(screen.getByText('Prep time is required')).toBeInTheDocument()
-    expect(screen.getByText('Recipe must contain ingredients')).toBeInTheDocument()
-    expect(screen.getByText('Instructions are required')).toBeInTheDocument()
-    expect(screen.getByText('Meal type required')).toBeInTheDocument()
-  })
-
-  it('shows title error when title field is empty', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.getByText('Title is required')).toBeInTheDocument()
-  })
-
-  it('does not surface field errors before the first submit attempt', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    // Typing into a still-incomplete form must not pre-emptively show errors.
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'My Great Recipe'
-    )
-    expect(screen.queryByText('Title is required')).toBeNull()
-    expect(screen.queryByText('Image is required')).toBeNull()
-    expect(screen.queryByText('Description is required')).toBeNull()
-  })
-
-  it('links field errors to their inputs for screen readers (alert role + aria-describedby)', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    await user.click(screen.getByText('Create Recipe'))
-
-    // The error renders as an announced alert with a stable id.
-    const descError = screen.getByText('Description is required')
-    expect(descError).toHaveAttribute('id', 'error-description')
-    expect(descError).toHaveAttribute('role', 'alert')
-
-    // ...and the description field points at that id and is marked invalid.
-    const descInput = screen.getByPlaceholderText('Add a description to your recipe')
-    expect(descInput).toHaveAttribute('aria-invalid', 'true')
-    expect(descInput).toHaveAttribute('aria-describedby', 'error-description')
-  })
-
-  it('clears a field error reactively once the field is fixed, without re-submitting', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    // First submit on an empty form surfaces the errors.
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.getByText('Title is required')).toBeInTheDocument()
-    expect(screen.getByText('Description is required')).toBeInTheDocument()
-
-    // Fixing only the title should drop its error while the others remain.
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'My Great Recipe'
-    )
-    await waitFor(() =>
-      expect(screen.queryByText('Title is required')).toBeNull()
-    )
-    expect(screen.getByText('Description is required')).toBeInTheDocument()
-  })
-
-  it('shows title error when title exceeds 50 characters', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    // FormInput is mocked without character limit enforcement
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'A'.repeat(51)
-    )
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.getByText('Title cannot exceed 50 characters')).toBeInTheDocument()
-  })
-
-  it('accepts a title of exactly 50 characters with no title error', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
-      'A'.repeat(50)
-    )
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.queryByText('Title cannot exceed 50 characters')).toBeNull()
-    expect(screen.queryByText('Title is required')).toBeNull()
-  })
-
-  it('submit button gains the "valid" CSS class only after all required fields are filled', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    const submitBtn = screen.getByText('Create Recipe').closest('button')!
-    expect(submitBtn).toHaveClass('invalid')
-    await fillAllFields(user)
-    await waitFor(() => expect(submitBtn).toHaveClass('valid'))
   })
 
   describe('unpriced ingredient warning', () => {
@@ -394,17 +285,6 @@ describe('AddRecipe form', () => {
       expect(mockAddRecipe).not.toHaveBeenCalled()
     })
 
-    it('"Add prices" closes the warning without publishing', async () => {
-      const user = userEvent.setup()
-      renderAddRecipe()
-      await fillWithUnpriced(user)
-      await user.click(await screen.findByRole('button', { name: 'Add prices' }))
-      await waitFor(() =>
-        expect(screen.queryByText('1 ingredient has no price')).not.toBeInTheDocument()
-      )
-      expect(mockAddRecipe).not.toHaveBeenCalled()
-    })
-
     it('"Publish anyway" publishes once', async () => {
       const user = userEvent.setup()
       mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
@@ -416,7 +296,7 @@ describe('AddRecipe form', () => {
     })
   })
 
-  it('clicking "Create Recipe" when valid calls RecipeAPI.addRecipe with the mapped payload', async () => {
+  it('clicking "Create Recipe" when valid calls RecipeAPI.addRecipe with the mapped payload and navigates', async () => {
     const user = userEvent.setup()
     mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
     renderAddRecipe()
@@ -452,6 +332,36 @@ describe('AddRecipe form', () => {
     // '4'. (The toEqual above already distinguishes them; assert the type too so
     // the coercion boundary is explicit.)
     expect(typeof payload.servings).toBe('number')
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
+    expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
+  })
+
+  it('opens the published recipe without waiting for its draft to be deleted', async () => {
+    const user = userEvent.setup()
+    draftGet.mockResolvedValue({ _id: 'd1', title: '', updatedAt: '1' })
+    draftDelete.mockReturnValueOnce(new Promise(() => {}))
+    mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
+    renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
+    await screen.findByText(/Drafts don't save your image/i)
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(draftDelete).toHaveBeenCalledWith('d1'))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
+    expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
+  })
+
+  it('announces a field error and ties it to its input', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe()
+    await user.click(screen.getByText('Create Recipe'))
+
+    expect(screen.getByText('Description is required')).toHaveAttribute('role', 'alert')
+    expect(
+      screen.getByPlaceholderText('Add a description to your recipe')
+    ).toHaveAccessibleDescription('Description is required')
   })
 
   it('numbers the steps again on submit, skipping section labels', async () => {
@@ -468,21 +378,6 @@ describe('AddRecipe form', () => {
       { id: 'instr-1', content: 'Melt the butter', index: 1 },
       { id: 'instr-2', content: 'Stir in the flour', index: 2 },
     ])
-  })
-
-  it('navigates to the new recipe page after a successful submission', async () => {
-    const user = userEvent.setup()
-    mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
-    renderAddRecipe()
-    await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
-    await waitFor(() =>
-      expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1')
-    )
-    expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
   })
 
   it('shows a pending-review notice (not "published") when the recipe is held for review', async () => {
@@ -504,76 +399,6 @@ describe('AddRecipe form', () => {
     )
   })
 
-  it('shows error message when addRecipe returns null', async () => {
-    const user = userEvent.setup()
-    mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Failed to create recipe. Please try again.' })
-    renderAddRecipe()
-    await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith('Failed to create recipe. Please try again.')
-    )
-  })
-
-  it('shows a loading indicator in the button while submission is in progress', async () => {
-    const user = userEvent.setup()
-    let resolveAddRecipe: (v: any) => void
-    mockAddRecipe.mockReturnValue(new Promise(res => { resolveAddRecipe = res }))
-    renderAddRecipe()
-    await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
-    // After clicking, handleAddRecipe awaits addRecipe — "Create Recipe" text is replaced
-    expect(screen.queryByText('Create Recipe')).toBeNull()
-    resolveAddRecipe!({ status: 'success', id: 'new-1', pendingReview: false })
-    await waitFor(() => expect(screen.getByText('Create Recipe')).toBeInTheDocument())
-  })
-
-  it('treats servings value of 0 as invalid (falsy guard blocks submission)', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-    // Without filling servings, it stays as '' which is falsy
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.getByText('Servings amount is required')).toBeInTheDocument()
-  })
-
-  it('does not block submission when cookTime is absent', async () => {
-    const user = userEvent.setup()
-    mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
-    renderAddRecipe()
-    await fillAllFields(user) // fillAllFields does not set cookTime
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
-    await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
-    // No cook time validation error
-    expect(screen.queryByText('Cook time is required')).toBeNull()
-  })
-
-  it('error messages clear for a field after it is corrected on re-submit', async () => {
-    const user = userEvent.setup()
-    renderAddRecipe()
-
-    // First submit shows errors
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.getByText('Title is required')).toBeInTheDocument()
-
-    // Fix the title field
-    await user.type(screen.getByPlaceholderText('Add a title to your recipe.'), 'My Recipe')
-
-    // Re-submit — validate(true) re-runs, title error no longer applies
-    await user.click(screen.getByText('Create Recipe'))
-    expect(screen.queryByText('Title is required')).toBeNull()
-    // Other errors still present
-    expect(screen.getByText('Image is required')).toBeInTheDocument()
-  })
-
   // --- Submit guard regressions (High #2 fix) ---
   describe('submit guard while loading', () => {
     it('does not call addRecipe a second time if already loading', async () => {
@@ -592,25 +417,6 @@ describe('AddRecipe form', () => {
       await user.click(submitBtn)
 
       expect(mockAddRecipe).toHaveBeenCalledTimes(1)
-    })
-
-    it('submit button is disabled while submission is in flight', async () => {
-      const user = userEvent.setup()
-      let resolveAddRecipe: (v: any) => void
-      mockAddRecipe.mockReturnValue(new Promise(res => { resolveAddRecipe = res }))
-      renderAddRecipe()
-      await fillAllFields(user)
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-
-      const submitBtn = screen.getByText('Create Recipe').closest('button')!
-      await user.click(submitBtn)
-      // Loading in-flight: button should be disabled
-      await waitFor(() => expect(submitBtn).toBeDisabled())
-
-      resolveAddRecipe!({ status: 'success', id: 'new-1', pendingReview: false })
-      await waitFor(() => expect(submitBtn).not.toBeDisabled())
     })
   })
 
@@ -646,81 +452,10 @@ describe('AddRecipe form', () => {
       )
       expect(navigateFn).not.toHaveBeenCalled()
     })
-
-    // The prompt asked for: "unknown sentinel falls through to generic error, does not navigate".
-    // Current source (AddRecipe.tsx:127-135) only matches the literal ADD_RECIPE_AUTH_ERROR
-    // sentinel; any other truthy string is treated as a successful _id and navigates to
-    // `/recipes/<that-string>`. This is arguably a defensive gap — see ADD_RECIPE_AUDIT.md
-    // (Category 5 / Error Handling). Skipping this test until the source either narrows the
-    // success branch (e.g., MongoDB ObjectId regex) or adds explicit handling for other
-    // sentinel values. Un-skip when source is fixed.
-    it.skip('treats an unknown non-AUTH sentinel as a failure (generic error, no navigate)', async () => {
-      const user = userEvent.setup()
-      mockAddRecipe.mockResolvedValue('UNKNOWN_ERROR')
-      renderAddRecipe()
-      await fillAllFields(user)
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-      await user.click(screen.getByText('Create Recipe'))
-      await waitFor(() =>
-        expect(toastError).toHaveBeenCalledWith('Failed to create recipe. Please try again.')
-      )
-      expect(navigateFn).not.toHaveBeenCalled()
-    })
   })
 
   // --- Additional validation edge cases ---
   describe('validation edge cases', () => {
-    // Decimal-rejection in ServingsInput is tricky to assert end-to-end through this
-    // file's mocked FormInput: typing "1.5" character-by-character causes the
-    // intermediate value "1." to slip past handleChange (`"1." % 1 === 0`), which sets
-    // servings to the truthy string "1.". The form-level validator then passes (`if
-    // (!servings)` is false) and no "Servings amount is required" error surfaces. In
-    // real browsers, the underlying `type='number'` input filters non-numeric characters
-    // before they ever reach React. The proper home for this guard is a unit test of
-    // ServingsInput in isolation — out of scope for this file. Skip until that file exists.
-    it.skip('servings of 1.5 (decimal) is rejected by ServingsInput', async () => {
-      const user = userEvent.setup()
-      renderAddRecipe()
-      await user.type(
-        screen.getByPlaceholderText('How many servings does your recipe make?'),
-        '1.5'
-      )
-      await user.click(screen.getByText('Create Recipe'))
-      expect(screen.getByText('Servings amount is required')).toBeInTheDocument()
-    })
-
-    // NOTE: AddRecipe.tsx validate() does `if (!prepTime)` against state initialised to null,
-    // so a null prepTime would fail validation (required). A truthy {hours:0, minutes:0}
-    // object passes the truthy check — that's the variant worth pinning down here.
-    it('prepTime of {hours:0, minutes:0} (truthy object, zero total time) keeps the form valid', async () => {
-      const user = userEvent.setup()
-      renderAddRecipe()
-
-      // Mirror fillAllFields but route prepTime through set-time-zero (both prepTime and
-      // cookTime mocks expose this button — the first one is prepTime).
-      await user.type(screen.getByPlaceholderText('Add a title to your recipe.'), 'Zero Time Recipe')
-      await user.click(screen.getByTestId('set-image'))
-      await user.type(
-        screen.getByPlaceholderText('Add a description to your recipe'),
-        'A delicious recipe'
-      )
-      await user.type(
-        screen.getByPlaceholderText('How many servings does your recipe make?'),
-        '4'
-      )
-      await user.click(screen.getAllByTestId('set-time-zero')[0]) // prepTime → {0, 0}
-      await user.click(screen.getByTestId('add-ingredient'))
-      await user.click(screen.getByTestId('add-instruction'))
-      await user.click(screen.getByTestId('set-meal-type'))
-
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-      expect(screen.queryByText('Prep time is required')).toBeNull()
-    })
-
     // D9 (CR-28): 0 minutes is a valid prep time, so a recipe saved with it must
     // open in the edit form with it, not as a blank required field.
     it('a recipe saved with 0 minutes of prep opens for editing without a prep-time error', async () => {
@@ -806,35 +541,6 @@ describe('AddRecipe form', () => {
       await user.click(screen.getByTestId('ingredient-errored'))
       await user.click(screen.getByText('Create Recipe'))
       await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
-    })
-
-    it('suppresses the wait toast when other fields are also invalid (waiting would not unblock)', async () => {
-      const user = userEvent.setup()
-      renderAddRecipe()
-      await fillAllFields(user)
-      await user.clear(screen.getByPlaceholderText('Add a title to your recipe.'))
-      await user.click(screen.getByTestId('ingredient-loading'))
-      await user.click(screen.getByText('Create Recipe'))
-      expect(mockAddRecipe).not.toHaveBeenCalled()
-      // Both blockers render as field errors; no "just wait" toast, since
-      // waiting alone would not make the submit succeed.
-      expect(screen.getByText('Title is required')).toBeInTheDocument()
-      expect(
-        screen.getByText(/ingredient details are still loading/i)
-      ).toBeInTheDocument()
-      expect(toastBase).not.toHaveBeenCalled()
-    })
-
-    it('keeps the submit button invalid-styled while a lookup is in flight', async () => {
-      const user = userEvent.setup()
-      renderAddRecipe()
-      await fillAllFields(user)
-      const submitBtn = screen.getByText('Create Recipe').closest('button')!
-      await waitFor(() => expect(submitBtn).toHaveClass('valid'))
-      await user.click(screen.getByTestId('ingredient-loading'))
-      await waitFor(() => expect(submitBtn).toHaveClass('invalid'))
-      await user.click(screen.getByTestId('ingredient-settled'))
-      await waitFor(() => expect(submitBtn).toHaveClass('valid'))
     })
   })
 

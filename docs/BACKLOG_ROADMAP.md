@@ -3062,5 +3062,11 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#483](https://github.com/jclind/prepify/pull/483) achievement toasts where they're earned, [#484](https://github.com/jclind/prepify/pull/484) and [#485](https://github.com/jclind/prepify/pull/485) one rule for whether a
   row has a price, [#487](https://github.com/jclind/prepify/pull/487) a year of browser caching for `/assets/*` and a real 404 for a missing one, and
   [#488](https://github.com/jclind/prepify/pull/488) `server/scripts/checkRatingsLive.js`, three dev accounts proving ratings and trending update.
-  Left open: [#486](https://github.com/jclind/prepify/pull/486) deletes a replaced recipe photo. Codex round 1 found three real problems, and fixing
-  them passed the review size budget, so it waits on Jesse. [#489](https://github.com/jclind/prepify/pull/489) takes the `semver` security fix.
+  Jesse's smoke test added [#492](https://github.com/jclind/prepify/pull/492) (no "still loading" flash on each new ingredient, and no iPhone zoom on
+  text boxes under 16px) and [#493](https://github.com/jclind/prepify/pull/493) (the dialog for leftover text redesigned, with "Add and publish").
+  [#489](https://github.com/jclind/prepify/pull/489) took the `semver` security fix. Released in [#491](https://github.com/jclind/prepify/pull/491); `/version` showed `43d4408`.
+  Merged after the release, for the next one: [#486](https://github.com/jclind/prepify/pull/486) deletes a recipe's old photo when it's replaced.
+- **2026-12-17** — 1.2.23 on `development`: [#486](https://github.com/jclind/prepify/pull/486) deletes a recipe's old photo when it's replaced,
+  [#498](https://github.com/jclind/prepify/pull/498) a published recipe opens without waiting for its draft to be deleted, [#499](https://github.com/jclind/prepify/pull/499) a "Draft saved." toast when
+  you leave Create Recipe, and [#500](https://github.com/jclind/prepify/pull/500) new toasts: a colored block on the left, one width, a close X, top right on
+  desktop and bottom on phones (Jesse's picks). Also tests and docs: [#494](https://github.com/jclind/prepify/pull/494), [#495](https://github.com/jclind/prepify/pull/495), [#496](https://github.com/jclind/prepify/pull/496), [#497](https://github.com/jclind/prepify/pull/497).
