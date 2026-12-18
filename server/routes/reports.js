@@ -64,6 +64,19 @@ const RECIPE_ONLY_REASONS = ['incorrect_info']
 const RESOLUTIONS = ['resolved', 'dismissed']
 const MAX_DETAILS_LEN = 1000
 
+// Two more caps on POST /reports (DV-26, M7 in docs/SECURITY_AUDIT_2026-07-11.md).
+// reportLimiter alone still let one account file 10 a minute all day, and lives in
+// memory, so a restart reset it. The daily cap counts the account's reports from
+// the last 24 hours straight from the collection, so it survives a restart, and
+// it counts closed reports too. The ceiling stops a swarm of throwaway accounts
+// piling onto one target: once a target has this many open reports from users,
+// more of them tell the admin nothing new. Automod's own report doesn't count.
+// Two requests racing past either check can each insert, so a cap can be
+// overshot by a report or two. That's fine for a queue-flood backstop.
+const REPORT_DAILY_LIMIT = 20
+const REPORT_DAY_MS = 24 * 60 * 60 * 1000
+const TARGET_OPEN_REPORT_CEILING = 10
+
 // Both review and user reports name a reported account by handle (and snapshot
 // its uid); recipe reports do not.
 const namesUser = (targetType) => targetType === 'review' || targetType === 'user'
@@ -87,9 +100,10 @@ function targetMatch({ targetType, recipeId, reportedUsername }) {
     : { targetType, recipeId, ...handle }
 }
 
-// POST /reports — any logged-in user files a report. Rate-limited two ways: a
-// per-user breadth cap (reportLimiter, 10/min across all targets) and, below, one
-// OPEN report per (reporter, target) so a single user can't flood the queue.
+// POST /reports — any logged-in user files a report. Limited four ways: a
+// per-user breadth cap (reportLimiter, 10/min across all targets), and below, one
+// OPEN report per (reporter, target), a ceiling of open reports per target, and
+// a daily cap per reporter.
 router.post('/reports', verifyToken, requireActive, reportLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
   const { targetType, recipeId, reportedUsername, reason, details } = req.body
@@ -168,6 +182,30 @@ router.post('/reports', verifyToken, requireActive, reportLimiter, asyncHandler(
     return res.status(409).json({
       code: 'ALREADY_REPORTED',
       error: 'You already have an open report for this content.',
+    })
+  }
+
+  // The ceiling runs before the daily cap, so a report it turns away doesn't use
+  // up any of the reporter's day.
+  const openOnTarget = await db.collection('reports').countDocuments(
+    { ...match, status: 'open', source: { $ne: 'automod' } },
+    { limit: TARGET_OPEN_REPORT_CEILING }
+  )
+  if (openOnTarget >= TARGET_OPEN_REPORT_CEILING) {
+    return res.status(409).json({
+      code: 'ALREADY_UNDER_REVIEW',
+      error: 'This is already being reviewed.',
+    })
+  }
+
+  const filedToday = await db.collection('reports').countDocuments(
+    { reporterUid: req.uid, createdAt: { $gte: new Date(Date.now() - REPORT_DAY_MS) } },
+    { limit: REPORT_DAILY_LIMIT }
+  )
+  if (filedToday >= REPORT_DAILY_LIMIT) {
+    return res.status(429).json({
+      code: 'REPORT_DAILY_LIMIT',
+      error: `You can file up to ${REPORT_DAILY_LIMIT} reports a day. Try again tomorrow.`,
     })
   }
 

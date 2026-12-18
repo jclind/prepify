@@ -215,6 +215,8 @@ async function ensureIndexes() {
     await reports.createIndex({ recipeId: 1 })
     // Backs the admin analytics reportsOverTime series (createdAt range bucketing).
     await reports.createIndex({ createdAt: -1, _id: -1 })
+    // Backs the daily per-reporter cap on POST /reports.
+    await reports.createIndex({ reporterUid: 1, createdAt: -1 })
   } catch (err) {
     console.error('Failed to create indexes on reports:', err.message)
   }
