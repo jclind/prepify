@@ -111,6 +111,75 @@ describe('POST /api/reports', () => {
     expect(afterDismiss.status).toBe(201)
   })
 
+  // Reports filed straight into the collection, so a test can set up a full day's
+  // history or a crowded target without 20 round trips.
+  const seedReports = (count, fields) =>
+    getDB()
+      .collection('reports')
+      .insertMany(
+        Array.from({ length: count }, (_, i) => ({
+          _id: new ObjectId(),
+          targetType: 'recipe',
+          recipeId: `other-${i}`,
+          reporterUid: TEST_UID,
+          reason: 'spam',
+          details: '',
+          status: 'open',
+          createdAt: new Date(),
+          ...fields(i),
+        }))
+      )
+
+  it('caps an account at 20 reports in 24 hours (429 REPORT_DAILY_LIMIT)', async () => {
+    await seedReports(20, (i) => ({ status: i % 2 ? 'dismissed' : 'open' }))
+    const res = await request(app).post('/api/reports').set(AUTH_HEADER).send(validRecipeReport)
+    expect(res.status).toBe(429)
+    expect(res.body.code).toBe('REPORT_DAILY_LIMIT')
+    expect(await getDB().collection('reports').countDocuments({ recipeId: 'recipe-001' })).toBe(0)
+  })
+
+  it('does not count reports older than 24 hours toward the daily cap', async () => {
+    const yesterday = new Date(Date.now() - 25 * 60 * 60 * 1000)
+    await seedReports(20, () => ({ createdAt: yesterday }))
+    await seedReports(19, () => ({}))
+    const res = await request(app).post('/api/reports').set(AUTH_HEADER).send(validRecipeReport)
+    expect(res.status).toBe(201)
+  })
+
+  it('stops taking reports on a target with 10 open user reports (409 ALREADY_UNDER_REVIEW)', async () => {
+    await seedReports(10, (i) => ({ recipeId: 'recipe-001', reporterUid: `reporter-${i}` }))
+    const res = await request(app).post('/api/reports').set(AUTH_HEADER).send(validRecipeReport)
+    expect(res.status).toBe(409)
+    expect(res.body.code).toBe('ALREADY_UNDER_REVIEW')
+    expect(res.body.error).toBe('This is already being reviewed.')
+    expect(await getDB().collection('reports').countDocuments({ reporterUid: TEST_UID })).toBe(0)
+  })
+
+  it('leaves closed and automod reports out of the per-target ceiling', async () => {
+    await seedReports(9, (i) => ({ recipeId: 'recipe-001', reporterUid: `reporter-${i}` }))
+    await seedReports(5, (i) => ({ recipeId: 'recipe-001', reporterUid: `closed-${i}`, status: 'resolved' }))
+    await seedReports(1, () => ({ recipeId: 'recipe-001', reporterUid: 'automod', source: 'automod' }))
+    const res = await request(app).post('/api/reports').set(AUTH_HEADER).send(validRecipeReport)
+    expect(res.status).toBe(201)
+  })
+
+  it('applies the per-target ceiling to a user target whatever the casing', async () => {
+    await seedUser('bad-uid', 'BadUser')
+    await seedReports(10, (i) => ({
+      targetType: 'user',
+      recipeId: undefined,
+      reportedUsername: 'BadUser',
+      reportedUid: 'bad-uid',
+      reporterUid: `reporter-${i}`,
+    }))
+    const res = await request(app)
+      .post('/api/reports')
+      .set(AUTH_HEADER)
+      .send({ targetType: 'user', reportedUsername: 'baduser', reason: 'spam' })
+    expect(res.status).toBe(409)
+    expect(res.body.code).toBe('ALREADY_UNDER_REVIEW')
+  })
+
   it('404s nonexistent targets and enforces incorrect_info as recipe-only', async () => {
     const missingRecipe = await request(app)
       .post('/api/reports')

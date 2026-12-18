@@ -6,7 +6,11 @@ import { TailSpin } from 'react-loader-spinner'
 import { AxiosError } from 'axios'
 import { ReportReason, ReportTargetType } from 'types'
 import { useAuth } from 'src/context/AuthContext'
-import ReportAPI, { ALREADY_REPORTED_CODE } from 'src/api/reports'
+import ReportAPI, {
+  ALREADY_REPORTED_CODE,
+  ALREADY_UNDER_REVIEW_CODE,
+  REPORT_DAILY_LIMIT_CODE,
+} from 'src/api/reports'
 import { panelModalStylesWith } from 'src/util/modalStyles'
 import './ReportControl.scss'
 
@@ -117,9 +121,19 @@ const ReportControl: FC<ReportControlProps> = ({ target, variant = 'link' }) => 
       setDetails('')
       setReason('spam')
     } catch (err) {
-      const axiosErr = err as AxiosError<{ code?: string }>
-      if (axiosErr.response?.data?.code === ALREADY_REPORTED_CODE) {
+      const axiosErr = err as AxiosError<{ code?: string; error?: string }>
+      const code = axiosErr.response?.data?.code
+      if (code === ALREADY_REPORTED_CODE) {
         toast.error('You already have an open report for this content.')
+        setIsOpen(false)
+      } else if (code === ALREADY_UNDER_REVIEW_CODE) {
+        toast.success('Thanks. This is already being reviewed.')
+        setIsOpen(false)
+      } else if (code === REPORT_DAILY_LIMIT_CODE) {
+        toast.error(
+          axiosErr.response?.data?.error ??
+            'You’ve filed the most reports allowed today. Try again tomorrow.'
+        )
         setIsOpen(false)
       } else {
         toast.error('Could not submit your report. Please try again.')
