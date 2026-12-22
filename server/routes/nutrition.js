@@ -111,7 +111,16 @@ router.post('/details', verifyToken, requireActive, nutritionLimiter, asyncHandl
         return res.json(null)
       }
       console.error('[nutrition/details] Edamam failed with', edamamRes.status)
-      return res.status(502).json({ error: 'Nutrition lookup failed' })
+      // This route answers for itself, so app.js's Sentry backstop never sees
+      // it. The code tells the client's reporter this is Edamam failing, not
+      // visitors failing to reach the API.
+      Sentry.captureMessage(`Edamam failed with ${edamamRes.status}`, {
+        level: 'error',
+        tags: { edamam_status: edamamRes.status },
+      })
+      return res
+        .status(502)
+        .json({ error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' })
     }
 
     const data = await edamamRes.json()

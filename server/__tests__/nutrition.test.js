@@ -5,6 +5,7 @@
  */
 
 const request = require('supertest')
+const Sentry = require('@sentry/node')
 const app = require('../app')
 const { MAX_INGREDIENTS } = require('../util/recipeLimits')
 
@@ -107,8 +108,11 @@ describe('POST /api/nutrition/details', () => {
 
     // Bad or revoked keys, Edamam's own rate limit, an outage: a failure, not an
     // answer, so the client can tell the author and retry later (DV-20).
-    it.each([401, 403, 429, 500, 503])('returns 502 when Edamam fails with %i', async (status) => {
+    // The route answers for itself, so app.js's Sentry backstop never sees it,
+    // and the code keeps the client from filing it as "can't reach the API".
+    it.each([401, 403, 429, 500, 503])('returns 502 when Edamam fails with %i, and tells Sentry', async (status) => {
       global.fetch = jest.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) })
+      const capture = jest.spyOn(Sentry, 'captureMessage').mockImplementation(() => '')
 
       const res = await request(app)
         .post('/api/nutrition/details')
@@ -116,7 +120,12 @@ describe('POST /api/nutrition/details', () => {
         .send({ ingr: ['2 cups flour'] })
 
       expect(res.status).toBe(502)
-      expect(res.body).toEqual({ error: 'Nutrition lookup failed' })
+      expect(res.body).toEqual({ error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' })
+      expect(capture).toHaveBeenCalledWith(
+        `Edamam failed with ${status}`,
+        expect.objectContaining({ tags: { edamam_status: status } })
+      )
+      capture.mockRestore()
     })
 
     it('returns a generic 500 (not the raw error) when fetch throws', async () => {

@@ -173,8 +173,11 @@ describe('client payloads accepted and sanitized', () => {
     const marked = await edit({ ...editBody.nutritionData, outdated: true })
     expect(marked.status).toBe(200)
     expect(marked.body.nutritionData.outdated).toBe(true)
-    const bad = await edit({ ...editBody.nutritionData, outdated: 'yes' })
-    expect(bad.status).toBe(400)
+    for (const outdated of ['yes', false, null]) {
+      const bad = await edit({ ...editBody.nutritionData, outdated })
+      expect(bad.status).toBe(400)
+      expect(bad.body.error).toMatch(/outdated/i)
+    }
   })
 
   it('drops unknown nested keys on create', async () => {
