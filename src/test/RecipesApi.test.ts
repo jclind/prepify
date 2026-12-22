@@ -113,6 +113,52 @@ describe('RecipeAPI.addRecipe — nutrition soft-fail (High #4)', () => {
   })
 })
 
+// DV-27: the server stamps the author's handle from the signed-in account and
+// ignores any the client sends, so create neither looks it up nor sends it.
+describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    vi.mocked(AuthAPI.getUsername).mockClear()
+    vi.mocked(deleteObject).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+    nutritionPost.mockResolvedValue({ data: null })
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('does not fetch the username or send authorUsername', async () => {
+    httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result.status).toBe('success')
+    expect(AuthAPI.getUsername).not.toHaveBeenCalled()
+    expect(httpPost.mock.calls[0][1]).not.toHaveProperty('authorUsername')
+  })
+
+  it("shows the server's message when the account has no username, and removes the upload", async () => {
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: {
+          status: 400,
+          data: { error: 'You must set a username before publishing a recipe' },
+        },
+      })
+    )
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result).toEqual({
+      status: 'error',
+      message: 'You must set a username before publishing a recipe',
+    })
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
   beforeEach(() => {
     httpPost.mockReset()

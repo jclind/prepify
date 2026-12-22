@@ -291,8 +291,8 @@ class RecipeAPIClass {
   }
 
   // The editable subset of a recipe document, assembled from the form data plus
-  // the values computed at submit time. addRecipe layers creation-only fields
-  // (authorUsername, rating, counters…) on top; editRecipe sends it as-is. Single
+  // the values computed at submit time. addRecipe and editRecipe both send it
+  // as-is; the server stamps the author, rating, counters and timestamps. Single
   // source for the field list so the two paths can't drift.
   private buildEditableRecipeFields(
     data: RecipeFormType | RecipeEditFormType,
@@ -334,8 +334,6 @@ class RecipeAPIClass {
     let uploadedImageUrl = ''
     try {
       setProgress(10)
-      const authorUsername: string | null = await AuthAPI.getUsername()
-      if (!authorUsername) throw Error('User does not exist')
       const recipeImage: string = await this.uploadRecipeImage(
         recipeData.recipeImage,
         setProgress
@@ -352,13 +350,12 @@ class RecipeAPIClass {
       const { nutritionData, problem: nutritionProblem } = await this.getRecipeNutrition(
         recipeData.ingredients
       )
-      // The create body carries only what the server actually reads on create
-      // (CREATABLE_RECIPE_FIELDS = editable content + authorUsername). Everything
-      // else on a recipe is server-authoritative and stamped server-side, so we
-      // don't send it: _id, the createdAt/editedAt timestamps (a client clock
-      // must not dictate the "Newest"-sort position), the zeroed rating, and the
-      // view/save/made counters. The server ignores any of these it receives —
-      // omitting them keeps the payload honest about what's authoritative.
+      // The create body carries only what the server reads on create
+      // (CREATABLE_RECIPE_FIELDS, the editable content). The server stamps the
+      // rest and ignores any of it the client sends: _id, authorUsername (from
+      // the caller's own account, and a 400 if it has none), the createdAt and
+      // editedAt timestamps (a client clock must not set the "Newest" order),
+      // the zeroed rating, and the view, save and made counters.
       const returnRecipeData: Omit<
         RecipeType,
         | '_id'
@@ -368,15 +365,13 @@ class RecipeAPIClass {
         | 'views'
         | 'numTimesSaved'
         | 'numTimesMade'
-      > = {
-        ...this.buildEditableRecipeFields(recipeData, {
-          recipeImage,
-          nutritionData,
-          servingPrice,
-          totalTime,
-        }),
-        authorUsername,
-      }
+        | 'authorUsername'
+      > = this.buildEditableRecipeFields(recipeData, {
+        recipeImage,
+        nutritionData,
+        servingPrice,
+        totalTime,
+      })
       setProgress(90)
       const result = await http.post<{ _id: string; pendingReview?: boolean }>(
         'api/addRecipe',
