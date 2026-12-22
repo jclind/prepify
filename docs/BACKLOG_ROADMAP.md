@@ -3086,3 +3086,10 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Reviewed by Codex (2 rounds) and Neon (2 adversarial rounds, 13 findings, 10 fixed). Checked live on dev twice
   with placeholder Edamam keys and a seeded quota. Not released yet. Kept as is (Jesse): an ingredient edit
   Edamam can't compute keeps the old facts, filed in `BACKLOG.md`.
+- **2026-12-22**: [#507](https://github.com/jclind/prepify/pull/507) merged into `development` (DV-27). `addRecipe` no longer calls
+  `GET /api/getUsername` or sends `authorUsername`, which the server stamps itself, so a publish makes one request
+  fewer. An account with no username now sees the server's "You must set a username before publishing a recipe"
+  (half of DV-P3). Neon found that this made an offline create hang for up to 10 minutes on Firebase's upload
+  retries, so a save now stops at once with an offline message when the browser is offline, and upload retries stop
+  after 30 seconds. Codex at high found nothing; Neon's 4 items: 3 fixed, and the resized image copies a rejected
+  save leaves in Storage (older than this change) filed in `BACKLOG.md`. Checked live on dev. Not released yet.
