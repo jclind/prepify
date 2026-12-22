@@ -3083,6 +3083,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   (today's lookup limit, or a failed lookup), and an edit looks nutrition up again when the facts are missing or
   outdated. A failed ingredient edit keeps the old facts marked outdated, and an edit that leaves nothing measured
   saves no facts. The client files `UPSTREAM_FAILED` as Sentry `kind: 'upstream'`, outside the outage monitor.
-  Reviewed by Codex (2 rounds) and Neon (2 adversarial rounds, 12 findings, 10 fixed). Checked live on dev twice
+  Reviewed by Codex (2 rounds) and Neon (2 adversarial rounds, 13 findings, 10 fixed). Checked live on dev twice
   with placeholder Edamam keys and a seeded quota. Not released yet. Kept as is (Jesse): an ingredient edit
   Edamam can't compute keeps the old facts, filed in `BACKLOG.md`.
