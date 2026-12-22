@@ -518,7 +518,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Middleware:** `verifyToken`
 - **Request:** none (uid taken from token; scoped to self so usernames can't be enumerated by id)
 - **Response:** `200` bare JSON string (the username) or JSON `null` when not set; `401` from `verifyToken`
-- **Client:** `src/api/auth.ts` → `getUsername()` (returns `null` without a request when signed out) — used by `src/context/AuthContext.tsx:221,363` (post-login username check → redirect to `/create-username`), `src/Components/Navbar/menu/useNavMenu.ts:16`, `src/pages/Settings/sections/ProfileSection.tsx:38`, `src/pages/CreateUsername/CreateUsername.tsx:52`, `src/pages/Account/useAccountData.ts:44`, `src/pages/PublicProfile/PublicProfile.tsx:143` (own-profile detection), `src/pages/SingleRecipe/.../ReviewOptions.tsx:31`, and internally by `src/api/recipes.ts:314,581`
+- **Client:** `src/api/auth.ts` → `getUsername()` (returns `null` without a request when signed out) — used by `src/context/AuthContext.tsx:221,363` (post-login username check → redirect to `/create-username`), `src/Components/Navbar/menu/useNavMenu.ts:16`, `src/pages/Settings/sections/ProfileSection.tsx:38`, `src/pages/CreateUsername/CreateUsername.tsx:52`, `src/pages/Account/useAccountData.ts:44`, `src/pages/PublicProfile/PublicProfile.tsx:143` (own-profile detection), `src/pages/SingleRecipe/.../ReviewOptions.tsx:31`, and internally by `RecipeAPI.getSingleUserReviews` in `src/api/recipes.ts` (`addRecipe` stopped calling it in DV-27)
 
 ### GET /api/checkUsernameAvailability
 - **Handler:** `server/routes/auth.js:107`
@@ -1039,7 +1039,9 @@ Two flows bypass the API and talk to Firebase Storage directly with the client S
 ever sees the resulting download URL:
 
 - **Recipe images** — uploaded by `useRecipeForm` before `POST /api/addRecipe` / `PUT /api/editRecipe`;
-  the URL travels as `recipeImage`. The server image-moderates the URL (fails closed) and best-effort
+  the URL travels as `recipeImage`. `RecipeAPI` caps the Storage SDK's upload retries at 30 seconds
+  (`maxUploadRetryTime`, 10 minutes by default), and `addRecipe`/`editRecipe` return an offline message
+  without starting when `navigator.onLine` is false. The server image-moderates the URL (fails closed) and best-effort
   deletes the object on recipe/account deletion (`server/util/firebaseStorage.js` — skipped when
   `FIREBASE_STORAGE_BUCKET` is unset).
 - **Profile photos** — uploaded to `profilePhotos/{uid}` by `AuthContext.updateProfileData`; the URL is

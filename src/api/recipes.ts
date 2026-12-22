@@ -31,6 +31,15 @@ import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
 import { http } from 'src/api/http-common'
 import { v4 as uuidv4 } from 'uuid'
 
+const UPLOAD_RETRY_LIMIT_MS = 30_000
+
+export const OFFLINE_SAVE_MESSAGES = {
+  add: "You appear to be offline, so the recipe wasn't published. Reconnect and try again.",
+  edit: "You appear to be offline, so your changes weren't saved. Reconnect and try again.",
+} as const
+
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
 export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 
 // Matches the code server/middleware/writeLimiter.js's makeUserLimiter carries
@@ -255,6 +264,11 @@ class RecipeAPIClass {
         throw new Error('Must be signed in to upload a recipe image')
       }
       const storage = getStorage()
+      // Firebase retries a failed upload for up to 10 minutes by default, with
+      // the whole form locked. Stop retrying after 30 seconds. This only ends
+      // the retries: an upload that's still sending on a slow connection
+      // finishes.
+      storage.maxUploadRetryTime = UPLOAD_RETRY_LIMIT_MS
 
       const recipeImagesRef = ref(storage, `recipeImages/${uid}/${uuidv4()}`)
       setProgress(40)
@@ -332,6 +346,9 @@ class RecipeAPIClass {
     // Track the image uploaded in this submit so we can delete it if the server
     // rejects the recipe after the upload (create always uploads a fresh object).
     let uploadedImageUrl = ''
+    // The image upload is the first network call, and Firebase retries it
+    // instead of failing, so say so up front when the browser knows it's offline.
+    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add }
     try {
       setProgress(10)
       const recipeImage: string = await this.uploadRecipeImage(
@@ -410,6 +427,7 @@ class RecipeAPIClass {
     // Only a *newly* uploaded image is eligible for cleanup on failure — never the
     // recipe's existing stored image, which stays live when the edit is reused.
     let uploadedImageUrl = ''
+    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit }
     try {
       setProgress(10)
       // Image: only upload when the user picked a new file. Otherwise the recipe

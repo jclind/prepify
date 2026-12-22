@@ -36,7 +36,7 @@ vi.mock('src/api/http-common', () => ({
 }))
 
 // Import after mocks are in place.
-import RecipeAPI from 'src/api/recipes'
+import RecipeAPI, { OFFLINE_SAVE_MESSAGES } from 'src/api/recipes'
 import AuthAPI from 'src/api/auth'
 import { parseIngredientString, type ParsedIngredient } from '@jclind/ingredient-parser'
 import { deleteObject, ref, uploadBytes } from 'firebase/storage'
@@ -156,6 +156,58 @@ describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', 
       message: 'You must set a username before publishing a recipe',
     })
     expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Neon on #507: with no username lookup first, the image upload is the first
+// network call, and Firebase retries a failed upload for 10 minutes by default.
+describe('RecipeAPI save while offline', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    httpPut.mockReset()
+    nutritionPost.mockReset()
+    vi.mocked(uploadBytes).mockClear()
+    vi.mocked(ref).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('stops a create before the upload when the browser is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add })
+    expect(uploadBytes).not.toHaveBeenCalled()
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(httpPost).not.toHaveBeenCalled()
+  })
+
+  it('stops an edit before anything runs when the browser is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+    const result = await RecipeAPI.editRecipe(
+      'recipe-1',
+      { ...makeFormData(), recipeImage: undefined },
+      { _id: 'recipe-1', recipeImage: 'https://cdn/x.jpg', ingredients: [] } as unknown as RecipeType,
+      () => {}
+    )
+
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit })
+    expect(httpPut).not.toHaveBeenCalled()
+  })
+
+  it('caps upload retries at 30 seconds', async () => {
+    nutritionPost.mockResolvedValue({ data: null })
+    httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
+
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    const storage = vi.mocked(ref).mock.calls[0][0] as { maxUploadRetryTime?: number }
+    expect(storage.maxUploadRetryTime).toBe(30_000)
   })
 })
 
