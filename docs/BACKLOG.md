@@ -880,7 +880,7 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
 
 Code the 2026-11-06 fix plan left open. None blocks anything.
 
-- `[ ]` **DV-20, nutrition half: the daily-quota 429 is swallowed.** `getRecipeNutrition` (`src/api/recipes.ts`) catches every error and returns `null`, so past the nutrition daily limit (`DAILY_QUOTA_EXCEEDED`, `server/util/paidQuota.js`) a recipe saves without nutrition and the author isn't told why. The ingredient half was fixed in [#402](https://github.com/jclind/prepify/pull/402). Low.
+- `[x]` *(fixed 2026-12-21 on `fix/nutrition-limit-notice`: the recipe still saves, and a notice after the usual toast says nutrition facts weren't added and why. An edit now looks nutrition up again for a recipe that has none.)* **DV-20, nutrition half: the daily-quota 429 is swallowed.** `getRecipeNutrition` (`src/api/recipes.ts`) catches every error and returns `null`, so past the nutrition daily limit (`DAILY_QUOTA_EXCEEDED`, `server/util/paidQuota.js`) a recipe saves without nutrition and the author isn't told why. The ingredient half was fixed in [#402](https://github.com/jclind/prepify/pull/402). Low.
 - `[ ]` **DV-27: create still sends `authorUsername`.** `addRecipe` (`src/api/recipes.ts`) fetches the handle and posts it, but the server stamps `authorUsername` from `req.uid` and drops the client's (`server/util/recipeFields.js`). One wasted lookup per create. Low.
 - `[ ]` **DV-P3: a missing username shows a generic create error.** When `AuthAPI.getUsername()` returns nothing, `addRecipe` throws `'User does not exist'` and the form shows its generic failure, not a prompt to pick a username. Username onboarding runs on auth changes, not route changes (`src/context/AuthContext.tsx`). Low.
 

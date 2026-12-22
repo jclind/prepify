@@ -26,7 +26,7 @@ import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { checkAchievements } from 'src/util/gamificationQuery'
 import { isStep, numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
-import RecipeAPI from 'src/api/recipes'
+import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
 import { useAuth } from 'src/context/AuthContext'
 import {
@@ -61,6 +61,26 @@ const notifyPendingReview = () =>
     'Your recipe was submitted and is pending review. It will appear publicly once approved.',
     { icon: React.createElement(ClockIcon), duration: 7000 }
   )
+
+// DV-20: the recipe saved, but without fresh nutrition facts. Shown after the
+// usual toast so the author knows why the facts are missing and how to add them.
+const NUTRITION_NOTICES: Record<'add' | 'edit', Record<NutritionProblem, string>> = {
+  add: {
+    'daily-limit':
+      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
+    failed: "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
+  },
+  edit: {
+    'daily-limit':
+      "Nutrition facts weren't updated. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to update them.",
+    failed: "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
+  },
+}
+const notifyNutritionProblem = (mode: 'add' | 'edit', problem?: NutritionProblem) => {
+  if (!problem) return
+  // A plain toast, which gets the info icon.
+  toast(NUTRITION_NOTICES[mode][problem], { duration: 7000 })
+}
 
 // ─── Form-field state (useReducer) ──────────────────────────────────────────
 // The recipe payload the user is building. Ancillary UI/status state (loading,
@@ -644,6 +664,11 @@ export function useRecipeForm(
         } else {
           toast.success('Recipe updated.')
         }
+        // "Added" when the recipe had no facts to update.
+        notifyNutritionProblem(
+          initialRecipe.nutritionData ? 'edit' : 'add',
+          result.nutritionProblem
+        )
         navigate(`/recipes/${initialRecipe._id}`)
       } else {
         toast.error(result.message)
@@ -672,6 +697,7 @@ export function useRecipeForm(
           // Only a public recipe counts, so a held one has nothing to check.
           void checkAchievements(queryClient, uid)
         }
+        notifyNutritionProblem('add', result.nutritionProblem)
         navigate(`/recipes/${result.id}`)
       } else {
         toast.error(result.message)
