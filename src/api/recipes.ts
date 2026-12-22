@@ -31,6 +31,15 @@ import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
 import { http } from 'src/api/http-common'
 import { v4 as uuidv4 } from 'uuid'
 
+const UPLOAD_RETRY_LIMIT_MS = 30_000
+
+export const OFFLINE_SAVE_MESSAGES = {
+  add: "You appear to be offline, so the recipe wasn't published. Reconnect and try again.",
+  edit: "You appear to be offline, so your changes weren't saved. Reconnect and try again.",
+} as const
+
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
 export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 
 // Matches the code server/middleware/writeLimiter.js's makeUserLimiter carries
@@ -255,6 +264,11 @@ class RecipeAPIClass {
         throw new Error('Must be signed in to upload a recipe image')
       }
       const storage = getStorage()
+      // Firebase retries a failed upload for up to 10 minutes by default, with
+      // the whole form locked. Stop retrying after 30 seconds. This only ends
+      // the retries: an upload that's still sending on a slow connection
+      // finishes.
+      storage.maxUploadRetryTime = UPLOAD_RETRY_LIMIT_MS
 
       const recipeImagesRef = ref(storage, `recipeImages/${uid}/${uuidv4()}`)
       setProgress(40)
@@ -291,8 +305,8 @@ class RecipeAPIClass {
   }
 
   // The editable subset of a recipe document, assembled from the form data plus
-  // the values computed at submit time. addRecipe layers creation-only fields
-  // (authorUsername, rating, counters…) on top; editRecipe sends it as-is. Single
+  // the values computed at submit time. addRecipe and editRecipe both send it
+  // as-is; the server stamps the author, rating, counters and timestamps. Single
   // source for the field list so the two paths can't drift.
   private buildEditableRecipeFields(
     data: RecipeFormType | RecipeEditFormType,
@@ -332,10 +346,11 @@ class RecipeAPIClass {
     // Track the image uploaded in this submit so we can delete it if the server
     // rejects the recipe after the upload (create always uploads a fresh object).
     let uploadedImageUrl = ''
+    // The image upload is the first network call, and Firebase retries it
+    // instead of failing, so say so up front when the browser knows it's offline.
+    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add }
     try {
       setProgress(10)
-      const authorUsername: string | null = await AuthAPI.getUsername()
-      if (!authorUsername) throw Error('User does not exist')
       const recipeImage: string = await this.uploadRecipeImage(
         recipeData.recipeImage,
         setProgress
@@ -352,13 +367,12 @@ class RecipeAPIClass {
       const { nutritionData, problem: nutritionProblem } = await this.getRecipeNutrition(
         recipeData.ingredients
       )
-      // The create body carries only what the server actually reads on create
-      // (CREATABLE_RECIPE_FIELDS = editable content + authorUsername). Everything
-      // else on a recipe is server-authoritative and stamped server-side, so we
-      // don't send it: _id, the createdAt/editedAt timestamps (a client clock
-      // must not dictate the "Newest"-sort position), the zeroed rating, and the
-      // view/save/made counters. The server ignores any of these it receives —
-      // omitting them keeps the payload honest about what's authoritative.
+      // The create body carries only what the server reads on create
+      // (CREATABLE_RECIPE_FIELDS, the editable content). The server stamps the
+      // rest and ignores any of it the client sends: _id, authorUsername (from
+      // the caller's own account, and a 400 if it has none), the createdAt and
+      // editedAt timestamps (a client clock must not set the "Newest" order),
+      // the zeroed rating, and the view, save and made counters.
       const returnRecipeData: Omit<
         RecipeType,
         | '_id'
@@ -368,15 +382,13 @@ class RecipeAPIClass {
         | 'views'
         | 'numTimesSaved'
         | 'numTimesMade'
-      > = {
-        ...this.buildEditableRecipeFields(recipeData, {
-          recipeImage,
-          nutritionData,
-          servingPrice,
-          totalTime,
-        }),
-        authorUsername,
-      }
+        | 'authorUsername'
+      > = this.buildEditableRecipeFields(recipeData, {
+        recipeImage,
+        nutritionData,
+        servingPrice,
+        totalTime,
+      })
       setProgress(90)
       const result = await http.post<{ _id: string; pendingReview?: boolean }>(
         'api/addRecipe',
@@ -415,6 +427,7 @@ class RecipeAPIClass {
     // Only a *newly* uploaded image is eligible for cleanup on failure — never the
     // recipe's existing stored image, which stays live when the edit is reused.
     let uploadedImageUrl = ''
+    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit }
     try {
       setProgress(10)
       // Image: only upload when the user picked a new file. Otherwise the recipe
