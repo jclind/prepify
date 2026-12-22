@@ -3070,3 +3070,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#498](https://github.com/jclind/prepify/pull/498) a published recipe opens without waiting for its draft to be deleted, [#499](https://github.com/jclind/prepify/pull/499) a "Draft saved." toast when
   you leave Create Recipe, and [#500](https://github.com/jclind/prepify/pull/500) new toasts: a colored block on the left, one width, a close X, top right on
   desktop and bottom on phones (Jesse's picks). Also tests and docs: [#494](https://github.com/jclind/prepify/pull/494), [#495](https://github.com/jclind/prepify/pull/495), [#496](https://github.com/jclind/prepify/pull/496), [#497](https://github.com/jclind/prepify/pull/497).
+- **2026-12-21**: [#504](https://github.com/jclind/prepify/pull/504) merged into `development` (DV-26, the report half of M7). `POST /reports`
+  caps each account at 20 reports in 24 hours (`429 REPORT_DAILY_LIMIT`, counted from the `reports` collection so a
+  restart doesn't reset it) and stops at 10 open user reports per target (`409 ALREADY_UNDER_REVIEW`, nothing stored).
+  ReportControl gives each its own toast. The new tests failed on `development` first. On dev, `development` took both
+  over-limit reports and the branch refused them. Codex at high found nothing. Not released yet. It also filed DV-20's
+  nutrition half, DV-27 and DV-P3 in `BACKLOG.md` ("Fix plan leftovers").

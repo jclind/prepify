@@ -1400,7 +1400,7 @@ findings table.)*
   urgent. (Root/frontend `npm audit` shows 1 high = `undici`, but it's **dev-only/transitive** — `npm audit
   --omit=dev` at root = 0; the deployed bundle is clean.) Low. *(surfaced 2026-06-26 in the security sweep.)*
 
-- `[x]` **Report flooding: no daily cap and no per-target ceiling** *(DV-26 of the 2026-11-06 fix plan, M7 in `SECURITY_AUDIT_2026-07-11.md`; fixed 2026-12-18 on `fix/report-caps`)*. `POST /reports` had only the in-memory 10-a-minute `reportLimiter`, so one account could file about 600 reports an hour, and a swarm of new accounts could pile onto one target. It now caps each account at 20 reports in 24 hours (`429 REPORT_DAILY_LIMIT`, counted from the `reports` collection) and stops at 10 open user reports per target (`409 ALREADY_UNDER_REVIEW`, nothing stored). ReportControl gives each its own toast.
+- `[x]` **Report flooding: no daily cap and no per-target ceiling** *(DV-26 of the 2026-11-06 fix plan, M7 in `SECURITY_AUDIT_2026-07-11.md`; fixed in [#504](https://github.com/jclind/prepify/pull/504), merged 2026-12-21)*. `POST /reports` had only the in-memory 10-a-minute `reportLimiter`, so one account could file about 600 reports an hour, and a swarm of new accounts could pile onto one target. It now caps each account at 20 reports in 24 hours (`429 REPORT_DAILY_LIMIT`, counted from the `reports` collection) and stops at 10 open user reports per target (`409 ALREADY_UNDER_REVIEW`, nothing stored). ReportControl gives each its own toast.
 
 ## Features
 
