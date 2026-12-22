@@ -94,7 +94,12 @@ describe('RecipeAPI.addRecipe — nutrition soft-fail (High #4)', () => {
 
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
 
-    expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
+    expect(result).toEqual({
+      status: 'success',
+      id: 'srv-1',
+      pendingReview: false,
+      nutritionProblem: 'failed',
+    })
     // The recipe POST fires even though nutrition failed
     expect(httpPost).toHaveBeenCalledTimes(1)
     expect(httpPost.mock.calls[0][0]).toBe('api/addRecipe')
@@ -164,6 +169,62 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
       message: 'Failed to create recipe. Please try again.',
     })
     expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// DV-20: the recipe still saves without nutrition, but the result says why, so
+// the form can tell the author instead of publishing silently without it.
+describe('RecipeAPI.addRecipe — why nutrition is missing (DV-20)', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
+  })
+
+  it('reports the daily nutrition limit', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 429,
+        data: { error: 'Daily limit reached.', code: 'DAILY_QUOTA_EXCEEDED' },
+      },
+    })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'daily-limit' })
+    expect(httpPost.mock.calls[0][1].nutritionData).toBeNull()
+  })
+
+  it.each([
+    ['the per-minute limit', 429, 'RATE_LIMITED'],
+    ['an Edamam failure', 502, 'UPSTREAM_FAILED'],
+  ])('reports %s as failed, not the daily limit', async (_case, status, code) => {
+    nutritionPost.mockRejectedValue({ isAxiosError: true, response: { status, data: { code } } })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'failed' })
+  })
+
+  it("reports nothing when Edamam answers that it can't compute nutrition", async () => {
+    nutritionPost.mockResolvedValue({ data: null })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
+  })
+
+  it('skips the lookup, and reports nothing, when no ingredient has a quantity', async () => {
+    const form = makeFormData()
+    form.ingredients = [
+      {
+        ...form.ingredients[0],
+        parsedIngredient: {
+          ...(form.ingredients[0] as { parsedIngredient: ParsedIngredient }).parsedIngredient,
+          quantity: null,
+          unit: null,
+          originalIngredientString: 'Salt to taste',
+        },
+      },
+    ]
+    const result = await RecipeAPI.addRecipe(form, () => {})
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
   })
 })
 
@@ -253,6 +314,122 @@ describe('RecipeAPI.editRecipe', () => {
     expect(payload.nutritionLabels).toEqual(['Vegan'])
   })
 
+  it('looks nutrition up again for a recipe that has none, even with the same ingredients', async () => {
+    nutritionPost.mockResolvedValue({ data: { uri: 'fresh' } })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = { ...makeOriginal(), nutritionData: null }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(nutritionPost).toHaveBeenCalledTimes(1)
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'fresh' })
+    expect(result).not.toHaveProperty('nutritionProblem')
+  })
+
+  it('keeps the old nutrition and reports the daily limit when an ingredient edit hits it', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { code: 'DAILY_QUOTA_EXCEEDED' } },
+    })
+    httpPut.mockResolvedValue({ data: { _id: 'recipe-1' } })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Sugar',
+            originalIngredientString: '2 cups sugar',
+          },
+        },
+      ],
+    })
+    const result = await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig', outdated: true })
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'daily-limit' })
+  })
+
+  it('looks nutrition up again for outdated facts, even with the same ingredients', async () => {
+    nutritionPost.mockResolvedValue({ data: { uri: 'fresh' } })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(nutritionPost).toHaveBeenCalledTimes(1)
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'fresh' })
+  })
+
+  it('keeps the outdated mark when the retry fails again', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { code: 'DAILY_QUOTA_EXCEEDED' } },
+    })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig', outdated: true })
+    expect(result).toMatchObject({ nutritionProblem: 'daily-limit' })
+  })
+
+  it('saves no facts when the edit leaves no measured ingredient', async () => {
+    // The old facts describe ingredients that are gone, and there's nothing to
+    // look up for the new ones.
+    httpPut.mockResolvedValue({ data: {} })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Salt',
+            quantity: null,
+            unit: null,
+            originalIngredientString: 'Salt to taste',
+          },
+        },
+      ],
+    })
+    const result = await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(httpPut.mock.calls[0][1].nutritionData).toBeNull()
+    expect(result).not.toHaveProperty('nutritionProblem')
+  })
+
+  it("clears the outdated mark when the retry gets Edamam's can't-compute answer", async () => {
+    // Otherwise the mark stays and every later edit makes another paid lookup.
+    nutritionPost.mockResolvedValue({ data: null })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig' })
+    expect(result).not.toHaveProperty('nutritionProblem')
+  })
+
+  it("doesn't mark kept facts outdated when Edamam answers it can't compute the new ones", async () => {
+    nutritionPost.mockResolvedValue({ data: null })
+    httpPut.mockResolvedValue({ data: {} })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Sugar',
+            originalIngredientString: '2 cups sugar',
+          },
+        },
+      ],
+    })
+    await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig' })
+  })
+
   it('recomputes nutrition when the ingredients change', async () => {
     nutritionPost.mockResolvedValue({
       data: { uri: 'new', dietLabels: [], healthLabels: [] },
@@ -319,8 +496,9 @@ describe('RecipeAPI.editRecipe', () => {
     })
     const payload = httpPut.mock.calls[0][1]
     // The soft-fail must NOT erase the recipe's stored numeric nutrition; diet
-    // labels are form-driven and pass through regardless.
-    expect(payload.nutritionData).toEqual({ uri: 'orig' })
+    // labels are form-driven and pass through regardless. The kept facts are
+    // marked outdated, since they're for the old ingredients.
+    expect(payload.nutritionData).toEqual({ uri: 'orig', outdated: true })
     expect(payload.nutritionLabels).toEqual(['Vegan'])
   })
 

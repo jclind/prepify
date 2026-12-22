@@ -254,6 +254,7 @@ describe('AddRecipe form', () => {
 
   beforeEach(() => {
     mockAddRecipe.mockReset()
+    ;(RecipeAPI.editRecipe as ReturnType<typeof vi.fn>).mockReset()
     navigateFn.mockReset()
     toastSuccess.mockReset()
     toastError.mockReset()
@@ -395,6 +396,123 @@ describe('AddRecipe form', () => {
     expect(toastSuccess).not.toHaveBeenCalledWith('Recipe published.')
     expect(toastBase).toHaveBeenCalledWith(
       expect.stringMatching(/pending review/i),
+      expect.anything()
+    )
+  })
+
+  // DV-20: the recipe saved without nutrition facts, so the author hears why
+  // right after the usual toast.
+  it('tells the author when the daily nutrition limit left a new recipe without nutrition facts', async () => {
+    const user = userEvent.setup()
+    mockAddRecipe.mockResolvedValue({
+      status: 'success',
+      id: 'new-1',
+      pendingReview: false,
+      nutritionProblem: 'daily-limit',
+    })
+    renderAddRecipe()
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
+    expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
+    expect(toastBase).toHaveBeenCalledWith(
+      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
+      expect.anything()
+    )
+  })
+
+  it('tells the author when an edit could not update nutrition facts', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe({
+      initialRecipe: {
+        _id: 'r0',
+        title: 'Salad',
+        recipeImage: 'https://img.test/r0.png',
+        description: 'Toss and serve',
+        servings: 2,
+        prepTime: 5,
+        cookTime: 0,
+        fridgeLife: 0,
+        freezerLife: 0,
+        ingredients: [
+          {
+            id: 'row-ok',
+            parsedIngredient: {
+              ingredient: 'greens',
+              quantity: 1,
+              unit: 'cup',
+              comment: null,
+              originalIngredientString: '1 cup greens',
+            },
+            ingredientData: { totalPriceUSACents: 120, imagePath: '' },
+          },
+        ],
+        instructions: [{ id: 's1', content: 'Toss', index: 1 }],
+        cuisine: '',
+        mealTypes: ['lunch'],
+        nutritionLabels: [],
+        nutritionData: { uri: 'kept' },
+      },
+    })
+    const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+    editRecipe.mockResolvedValue({
+      status: 'success',
+      recipe: { _id: 'r0', status: 'published' },
+      nutritionProblem: 'failed',
+    })
+    await user.click(screen.getByText('Save Changes'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
+    expect(toastBase).toHaveBeenCalledWith(
+      "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
+      expect.anything()
+    )
+  })
+
+  it('says "added", not "updated", when the edited recipe had no nutrition facts', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe({
+      initialRecipe: {
+        _id: 'r0',
+        title: 'Salad',
+        recipeImage: 'https://img.test/r0.png',
+        description: 'Toss and serve',
+        servings: 2,
+        prepTime: 5,
+        cookTime: 0,
+        fridgeLife: 0,
+        freezerLife: 0,
+        ingredients: [
+          {
+            id: 'row-ok',
+            parsedIngredient: {
+              ingredient: 'greens',
+              quantity: 1,
+              unit: 'cup',
+              comment: null,
+              originalIngredientString: '1 cup greens',
+            },
+            ingredientData: { totalPriceUSACents: 120, imagePath: '' },
+          },
+        ],
+        instructions: [{ id: 's1', content: 'Toss', index: 1 }],
+        cuisine: '',
+        mealTypes: ['lunch'],
+        nutritionLabels: [],
+      },
+    })
+    const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+    editRecipe.mockResolvedValue({
+      status: 'success',
+      recipe: { _id: 'r0', status: 'published' },
+      nutritionProblem: 'daily-limit',
+    })
+    await user.click(screen.getByText('Save Changes'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
+    expect(toastBase).toHaveBeenCalledWith(
+      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
       expect.anything()
     )
   })

@@ -130,6 +130,22 @@ describe('Sentry reporting', () => {
     expect(kindOf()).toBe('network')
   })
 
+  // A third-party service the API calls failed (Edamam, DV-20). The API itself
+  // answered, so it mustn't count toward the outage monitor.
+  it('files a 5xx with code UPSTREAM_FAILED as upstream, not network', async () => {
+    http.defaults.adapter = failWith(
+      new AxiosError('Bad Gateway', 'ERR_BAD_RESPONSE', undefined, undefined, {
+        status: 502,
+        statusText: 'Bad Gateway',
+        data: { error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' },
+        headers: {},
+        config: { headers: {} } as never,
+      })
+    )
+    await expect(http.post('api/nutrition/details')).rejects.toThrow()
+    expect(kindOf()).toBe('upstream')
+  })
+
   it('ignores cancelled requests', async () => {
     http.defaults.adapter = failWith(new AxiosError('canceled', 'ERR_CANCELED'))
     await expect(http.get('api/recipes')).rejects.toThrow()

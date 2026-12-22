@@ -55,8 +55,19 @@ const coerceRating = (r: unknown): number | null => {
   return Number.isNaN(n) ? null : n
 }
 
+// Why a save went through without fresh nutrition facts (DV-20). 'daily-limit'
+// is the nutrition proxy's DAILY_QUOTA_EXCEEDED 429, and 'failed' is anything
+// else that kept the lookup from answering. There's no value for Edamam
+// answering that it can't compute nutrition for these ingredients: the server
+// sends that as a 200 with null, and trying again won't change it.
+export type NutritionProblem = 'daily-limit' | 'failed'
+type NutritionLookup = {
+  nutritionData: NutritionDataType | null
+  problem?: NutritionProblem
+}
+
 type EditRecipeResult =
-  | { status: 'success'; recipe: RecipeType }
+  | { status: 'success'; recipe: RecipeType; nutritionProblem?: NutritionProblem }
   | { status: 'auth-error' }
   | { status: 'error'; message: string }
 
@@ -65,7 +76,12 @@ type EditRecipeResult =
 // medium-confidence hold (status: 'success', pendingReview: true) where the recipe
 // saved but is withheld from public reads until an admin clears it.
 export type AddRecipeResult =
-  | { status: 'success'; id: string; pendingReview: boolean }
+  | {
+      status: 'success'
+      id: string
+      pendingReview: boolean
+      nutritionProblem?: NutritionProblem
+    }
   | { status: 'auth-error' }
   | { status: 'error'; message: string }
 
@@ -333,7 +349,9 @@ class RecipeAPIClass {
       const totalTime: number = recipeData.prepTime + (recipeData.cookTime ?? 0)
       // Diet labels now come from the form (recipeData.nutritionLabels); Edamam
       // only supplies the numeric nutrition facts.
-      const nutritionData = await this.getRecipeNutrition(recipeData.ingredients)
+      const { nutritionData, problem: nutritionProblem } = await this.getRecipeNutrition(
+        recipeData.ingredients
+      )
       // The create body carries only what the server actually reads on create
       // (CREATABLE_RECIPE_FIELDS = editable content + authorUsername). Everything
       // else on a recipe is server-authoritative and stamped server-side, so we
@@ -368,6 +386,7 @@ class RecipeAPIClass {
         status: 'success',
         id: result.data._id,
         pendingReview: !!result.data.pendingReview,
+        ...(nutritionProblem && { nutritionProblem }),
       }
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)
@@ -429,17 +448,35 @@ class RecipeAPIClass {
         newIngredients.some((ingr, i) => ingr !== oldIngredients[i])
 
       let nutritionData = originalRecipe.nutritionData
-      if (ingredientsChanged) {
+      let nutritionProblem: NutritionProblem | undefined
+      // No measured ingredient is left, so there's nothing to look up, and the
+      // old facts describe ingredients that are gone. Otherwise a recipe with
+      // missing or outdated facts also looks them up again, so an author told
+      // the lookup failed can fix it with a plain edit.
+      if (ingredientsChanged && newIngredients.length === 0) {
+        nutritionData = null
+      } else if (
+        ingredientsChanged ||
+        !originalRecipe.nutritionData ||
+        originalRecipe.nutritionData.outdated
+      ) {
         // getRecipeNutrition soft-fails to null when Edamam is unreachable. Only
         // overwrite when it actually returned data — otherwise a transient lookup
         // failure during an ingredient edit would erase the recipe's existing
-        // nutrition facts for all viewers.
-        const freshNutritionData = await this.getRecipeNutrition(
-          recipeData.ingredients
-        )
-        if (freshNutritionData) {
-          nutritionData = freshNutritionData
+        // nutrition facts for all viewers. Facts kept that way describe the old
+        // ingredients, so they're marked outdated for the next edit to retry.
+        const fresh = await this.getRecipeNutrition(recipeData.ingredients)
+        if (fresh.nutritionData) {
+          nutritionData = fresh.nutritionData
+        } else if (fresh.problem && nutritionData) {
+          nutritionData = { ...nutritionData, outdated: true }
+        } else if (nutritionData?.outdated) {
+          // Edamam answered that it can't compute these ingredients. Another try
+          // would get the same answer, so stop retrying (and paying) on each edit.
+          const { outdated: _dropped, ...rest } = nutritionData
+          nutritionData = rest
         }
+        nutritionProblem = fresh.problem
       }
       setProgress(90)
       // Only the editable fields are sent; the server whitelists these and never
@@ -454,7 +491,11 @@ class RecipeAPIClass {
         `api/editRecipe?recipeId=${recipeId}`,
         payload
       )
-      return { status: 'success', recipe: res.data }
+      return {
+        status: 'success',
+        recipe: res.data,
+        ...(nutritionProblem && { nutritionProblem }),
+      }
     } catch (error: unknown) {
       console.error('editRecipe failed:', error)
       // If the edit failed after uploading a new image, that new object is orphaned
@@ -506,23 +547,29 @@ class RecipeAPIClass {
   // the Edamam app id/key server-side — they no longer ship in the client bundle.
   // Diet/health labels are no longer derived here — authors set those manually on
   // the form. Soft-fails to null so a lookup outage never blocks recipe
-  // creation/editing.
-  async getRecipeNutrition(
-    ingrArr: IngredientsType[]
-  ): Promise<NutritionDataType | null> {
+  // creation/editing, and says why in `problem` so the form can tell the author.
+  // The daily-limit code is the same one the ingredient lookup gets, from the
+  // shared paidQuota.js.
+  async getRecipeNutrition(ingrArr: IngredientsType[]): Promise<NutritionLookup> {
+    const ingr = this.buildNutritionIngredients(ingrArr)
+    // No row has a quantity, so there's nothing to look up. The server would
+    // refuse an empty list with a 400, which isn't a problem worth telling the
+    // author about.
+    if (ingr.length === 0) return { nutritionData: null }
     try {
-      const ingrData: { title: string; ingr: string[] } = {
+      const nutritionResultRes = await http.post('api/nutrition/details', {
         title: 'recipe 1',
-        ingr: this.buildNutritionIngredients(ingrArr),
-      }
-      const nutritionResultRes = await http.post('api/nutrition/details', ingrData)
-
-      const nutritionResult: NutritionDataType = nutritionResultRes.data
-
-      return nutritionResult ?? null
+        ingr,
+      })
+      const nutritionResult: NutritionDataType | null = nutritionResultRes.data
+      return { nutritionData: nutritionResult ?? null }
     } catch (error: unknown) {
       console.error('getRecipeNutrition failed:', error)
-      return null
+      const dailyLimit =
+        axios.isAxiosError(error) &&
+        error.response?.status === 429 &&
+        error.response.data?.code === INGREDIENT_DAILY_LIMIT_CODE
+      return { nutritionData: null, problem: dailyLimit ? 'daily-limit' : 'failed' }
     }
   }
 

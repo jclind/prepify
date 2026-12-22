@@ -119,8 +119,14 @@ http.interceptors.response.use(
     if (sentryEnabled) {
       const status = error.response?.status
       const unreachable = isUnreachableError(error)
-      const kind =
-        unreachable || (status !== undefined && status >= 500)
+      // A 5xx with code UPSTREAM_FAILED is a service the API calls failing
+      // (Edamam), reported by the server too. The API answered, so it's not an
+      // outage.
+      const upstream =
+        status !== undefined && status >= 500 && data?.code === 'UPSTREAM_FAILED'
+      const kind = upstream
+        ? 'upstream'
+        : unreachable || (status !== undefined && status >= 500)
           ? 'network'
           : !axios.isAxiosError(error)
             ? 'request-setup'
