@@ -162,6 +162,21 @@ describe('client payloads accepted and sanitized', () => {
     expect(edited.body.nutritionData).not.toHaveProperty('ingredients')
   })
 
+  // DV-20: an ingredient edit whose nutrition lookup failed keeps the old facts
+  // marked outdated, so the next edit looks them up again.
+  it('keeps nutritionData.outdated when it is true, and refuses any other value', async () => {
+    const stored = { ...clientPayload(), _id: 'r1', userId: TEST_UID, rating: { rateCount: 0, rateValue: 0 } }
+    await getDB().collection('recipes').insertOne(stored)
+    const { _id, userId, rating, authorUsername, ...editBody } = stored
+    const edit = (nutritionData) =>
+      request(server).put('/api/editRecipe?recipeId=r1').set(AUTH).send({ ...editBody, nutritionData })
+    const marked = await edit({ ...editBody.nutritionData, outdated: true })
+    expect(marked.status).toBe(200)
+    expect(marked.body.nutritionData.outdated).toBe(true)
+    const bad = await edit({ ...editBody.nutritionData, outdated: 'yes' })
+    expect(bad.status).toBe(400)
+  })
+
   it('drops unknown nested keys on create', async () => {
     const p = clientPayload()
     p.ingredients[1] = {

@@ -92,12 +92,9 @@ describe('POST /api/nutrition/details', () => {
       expect(calledOpts.signal).toBeInstanceOf(AbortSignal)
     })
 
-    it('soft-fails to 200/null when Edamam responds non-2xx (e.g. 555)', async () => {
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: false,
-        status: 555,
-        json: async () => ({}),
-      })
+    // Edamam's "can't compute nutrition for these ingredients" answers.
+    it.each([404, 422, 555])('soft-fails to 200/null when Edamam answers %i', async (status) => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) })
 
       const res = await request(app)
         .post('/api/nutrition/details')
@@ -106,6 +103,20 @@ describe('POST /api/nutrition/details', () => {
 
       expect(res.status).toBe(200)
       expect(res.body).toBeNull()
+    })
+
+    // Bad or revoked keys, Edamam's own rate limit, an outage: a failure, not an
+    // answer, so the client can tell the author and retry later (DV-20).
+    it.each([401, 403, 429, 500, 503])('returns 502 when Edamam fails with %i', async (status) => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) })
+
+      const res = await request(app)
+        .post('/api/nutrition/details')
+        .set(AUTH_HEADER)
+        .send({ ingr: ['2 cups flour'] })
+
+      expect(res.status).toBe(502)
+      expect(res.body).toEqual({ error: 'Nutrition lookup failed' })
     })
 
     it('returns a generic 500 (not the raw error) when fetch throws', async () => {
