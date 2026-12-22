@@ -3076,3 +3076,13 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   ReportControl gives each its own toast. The new tests failed on `development` first. On dev, `development` took both
   over-limit reports and the branch refused them. Codex at high found nothing. Not released yet. It also filed DV-20's
   nutrition half, DV-27 and DV-P3 in `BACKLOG.md` ("Fix plan leftovers").
+- **2026-12-21**: DV-20's nutrition half, as two PRs per CONVENTIONS. [#506](https://github.com/jclind/prepify/pull/506) (server): the
+  nutrition proxy answers Edamam's "can't compute" statuses (404, 422, 555) with 200 `null` and any other Edamam error
+  with `502 UPSTREAM_FAILED`, reported to Sentry, and the schema accepts `nutritionData.outdated: true`.
+  [#505](https://github.com/jclind/prepify/pull/505) (client): a recipe that saves without fresh nutrition facts gets a notice after the usual toast
+  (today's lookup limit, or a failed lookup), and an edit looks nutrition up again when the facts are missing or
+  outdated. A failed ingredient edit keeps the old facts marked outdated, and an edit that leaves nothing measured
+  saves no facts. The client files `UPSTREAM_FAILED` as Sentry `kind: 'upstream'`, outside the outage monitor.
+  Reviewed by Codex (2 rounds) and Neon (2 adversarial rounds, 12 findings, 10 fixed). Checked live on dev twice
+  with placeholder Edamam keys and a seeded quota. Not released yet. Kept as is (Jesse): an ingredient edit
+  Edamam can't compute keeps the old facts, filed in `BACKLOG.md`.
