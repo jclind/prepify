@@ -172,6 +172,12 @@ const NUTRITION_DATA = shape(
     totalNutrients: nutrientMap('Nutrients'),
     totalDaily: nutrientMap('Nutrients'),
     totalNutrientsKCal: nutrientMap('Nutrients'),
+    // Set by the client when an ingredient edit kept these facts because the
+    // fresh lookup failed, so its next edit looks them up again (DV-20).
+    outdated: (v) => {
+      if (v !== true) fail('Nutrition outdated must be true when present')
+      return v
+    },
   },
   'Nutrition data',
   true
