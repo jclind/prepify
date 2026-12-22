@@ -194,6 +194,15 @@ describe('RecipeAPI.addRecipe — why nutrition is missing (DV-20)', () => {
     expect(httpPost.mock.calls[0][1].nutritionData).toBeNull()
   })
 
+  it.each([
+    ['the per-minute limit', 429, 'RATE_LIMITED'],
+    ['an Edamam failure', 502, 'UPSTREAM_FAILED'],
+  ])('reports %s as failed, not the daily limit', async (_case, status, code) => {
+    nutritionPost.mockRejectedValue({ isAxiosError: true, response: { status, data: { code } } })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'failed' })
+  })
+
   it("reports nothing when Edamam answers that it can't compute nutrition", async () => {
     nutritionPost.mockResolvedValue({ data: null })
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
@@ -348,6 +357,45 @@ describe('RecipeAPI.editRecipe', () => {
     await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
     expect(nutritionPost).toHaveBeenCalledTimes(1)
     expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'fresh' })
+  })
+
+  it('keeps the outdated mark when the retry fails again', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { code: 'DAILY_QUOTA_EXCEEDED' } },
+    })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig', outdated: true })
+    expect(result).toMatchObject({ nutritionProblem: 'daily-limit' })
+  })
+
+  it('saves no facts when the edit leaves no measured ingredient', async () => {
+    // The old facts describe ingredients that are gone, and there's nothing to
+    // look up for the new ones.
+    httpPut.mockResolvedValue({ data: {} })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Salt',
+            quantity: null,
+            unit: null,
+            originalIngredientString: 'Salt to taste',
+          },
+        },
+      ],
+    })
+    const result = await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(httpPut.mock.calls[0][1].nutritionData).toBeNull()
+    expect(result).not.toHaveProperty('nutritionProblem')
   })
 
   it("clears the outdated mark when the retry gets Edamam's can't-compute answer", async () => {

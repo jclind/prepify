@@ -449,9 +449,13 @@ class RecipeAPIClass {
 
       let nutritionData = originalRecipe.nutritionData
       let nutritionProblem: NutritionProblem | undefined
-      // A recipe with missing or outdated nutrition facts also looks them up
-      // again, so an author told the lookup failed can fix it with a plain edit.
-      if (
+      // No measured ingredient is left, so there's nothing to look up, and the
+      // old facts describe ingredients that are gone. Otherwise a recipe with
+      // missing or outdated facts also looks them up again, so an author told
+      // the lookup failed can fix it with a plain edit.
+      if (ingredientsChanged && newIngredients.length === 0) {
+        nutritionData = null
+      } else if (
         ingredientsChanged ||
         !originalRecipe.nutritionData ||
         originalRecipe.nutritionData.outdated
