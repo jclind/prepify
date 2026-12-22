@@ -11,6 +11,10 @@ import { http } from 'src/api/http-common'
 // report for the same target (server/routes/reports.js). createReport lets this
 // propagate so the UI can show "already reported" rather than a generic error.
 export const ALREADY_REPORTED_CODE = 'ALREADY_REPORTED'
+// The 409 when the target already has the server's ceiling of open reports from
+// other people, and the 429 when the caller has filed the day's limit.
+export const ALREADY_UNDER_REVIEW_CODE = 'ALREADY_UNDER_REVIEW'
+export const REPORT_DAILY_LIMIT_CODE = 'REPORT_DAILY_LIMIT'
 
 // Client for the reporting + moderation endpoints (server/routes/reports.js,
 // plus the admin takedown endpoints on recipes/reviews). Reporting is open to

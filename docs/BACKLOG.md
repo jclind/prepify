@@ -876,6 +876,14 @@ hygiene, and the U3 watch items all verified sound — details in the session tr
   reads as if a durable throttle exists when it doesn't. One-file client change for (B); a small server +
   client change for (A).
 
+### Fix plan leftovers (filed 2026-12-18 from [#464](https://github.com/jclind/prepify/pull/464))
+
+Code the 2026-11-06 fix plan left open. None blocks anything.
+
+- `[ ]` **DV-20, nutrition half: the daily-quota 429 is swallowed.** `getRecipeNutrition` (`src/api/recipes.ts`) catches every error and returns `null`, so past the nutrition daily limit (`DAILY_QUOTA_EXCEEDED`, `server/util/paidQuota.js`) a recipe saves without nutrition and the author isn't told why. The ingredient half was fixed in [#402](https://github.com/jclind/prepify/pull/402). Low.
+- `[ ]` **DV-27: create still sends `authorUsername`.** `addRecipe` (`src/api/recipes.ts`) fetches the handle and posts it, but the server stamps `authorUsername` from `req.uid` and drops the client's (`server/util/recipeFields.js`). One wasted lookup per create. Low.
+- `[ ]` **DV-P3: a missing username shows a generic create error.** When `AuthAPI.getUsername()` returns nothing, `addRecipe` throws `'User does not exist'` and the form shows its generic failure, not a prompt to pick a username. Username onboarding runs on auth changes, not route changes (`src/context/AuthContext.tsx`). Low.
+
 ## UX / visual polish
 
 - `[x]` **A stuck draft delete leaves Create Recipe busy after the recipe is published** *(fixed 2026-12-17: `submit` no longer waits for the delete)* *(filed 2026-12-16, found by Codex reviewing [#493](https://github.com/jclind/prepify/pull/493))* — `submit` in `src/pages/AddRecipe/useRecipeForm.ts` awaits `clearDraft()` before it shows "Recipe published" and opens the recipe. If that DELETE never answers, the recipe exists but the page stays busy and locked, and publishing the draft again after a reload makes a second copy. Rare. **Fix:** don't wait for the delete, or put a time limit on it.
@@ -1391,6 +1399,8 @@ findings table.)*
   no runtime exploit path here. Fix requires `firebase-admin@14.x` (**breaking major**). Schedule it; not
   urgent. (Root/frontend `npm audit` shows 1 high = `undici`, but it's **dev-only/transitive** — `npm audit
   --omit=dev` at root = 0; the deployed bundle is clean.) Low. *(surfaced 2026-06-26 in the security sweep.)*
+
+- `[x]` **Report flooding: no daily cap and no per-target ceiling** *(DV-26 of the 2026-11-06 fix plan, M7 in `SECURITY_AUDIT_2026-07-11.md`; fixed 2026-12-18 on `fix/report-caps`)*. `POST /reports` had only the in-memory 10-a-minute `reportLimiter`, so one account could file about 600 reports an hour, and a swarm of new accounts could pile onto one target. It now caps each account at 20 reports in 24 hours (`429 REPORT_DAILY_LIMIT`, counted from the `reports` collection) and stops at 10 open user reports per target (`409 ALREADY_UNDER_REVIEW`, nothing stored). ReportControl gives each its own toast.
 
 ## Features
 
