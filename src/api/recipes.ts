@@ -306,11 +306,13 @@ class RecipeAPIClass {
     const copies = RECIPE_IMAGE_VARIANT_WIDTHS.map(w =>
       recipeImageVariantUrl(imageUrl, w)
     ).filter((url): url is string => url !== null)
-    const storage = getStorage()
     // ref(storage, url) resolves the object from its download URL, so we don't
     // need to thread the original StorageReference through the submit flow.
+    // The async callback turns a synchronous throw from getStorage or ref (an
+    // unrecognized URL) into a rejection, so it can't escape the caller's catch
+    // and hide the server's error.
     const results = await Promise.allSettled(
-      [imageUrl, ...copies].map(url => deleteObject(ref(storage, url)))
+      [imageUrl, ...copies].map(async url => deleteObject(ref(getStorage(), url)))
     )
     results.forEach((result, i) => {
       if (result.status === 'fulfilled') return

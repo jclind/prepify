@@ -343,6 +343,43 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     expect(cleanupErrors(quiet)).toEqual([])
   })
 
+  it('logs a copy that fails for any other reason', async () => {
+    refused()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'storage/unauthorized' }))
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(cleanupErrors(logged)).toHaveLength(1)
+  })
+
+  it('logs an upload that was already gone', async () => {
+    refused()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject).mockRejectedValueOnce(
+      Object.assign(new Error('gone'), { code: 'storage/object-not-found' })
+    )
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(cleanupErrors(logged)).toHaveLength(1)
+  })
+
+  // Neon: a synchronous throw from ref() used to escape addRecipe's catch,
+  // hiding the server's error and leaving the form busy.
+  it("still returns the server's error when ref() throws", async () => {
+    refused()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(ref).mockImplementation((_s: unknown, url?: string) => {
+      if (typeof url === 'string' && url.includes('_400x400')) throw new Error('storage/invalid-url')
+      return { path: url } as never
+    })
+    try {
+      const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+      expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+    } finally {
+      vi.mocked(ref).mockImplementation(((_s: unknown, path: string) => ({ path })) as never)
+    }
+  })
+
   it('still deletes the copies when the upload delete fails, and logs it', async () => {
     refused()
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
