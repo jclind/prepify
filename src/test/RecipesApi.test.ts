@@ -39,7 +39,7 @@ vi.mock('src/api/http-common', () => ({
 import RecipeAPI, { OFFLINE_SAVE_MESSAGES } from 'src/api/recipes'
 import AuthAPI from 'src/api/auth'
 import { parseIngredientString, type ParsedIngredient } from '@jclind/ingredient-parser'
-import { deleteObject, ref, uploadBytes } from 'firebase/storage'
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import type {
   IngredientsType,
   RecipeEditFormType,
@@ -288,6 +288,69 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
       message: 'Failed to create recipe. Please try again.',
     })
     expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The image function writes three resized copies beside each upload; a save the
+// server refuses removes them with the upload.
+describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
+  const STORED =
+    'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fu1%2Fabc?alt=media&token=t'
+  const copy = (size: string) =>
+    `https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fu1%2Fabc_${size}?alt=media`
+  const refused = () =>
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: { status: 422, data: { error: 'Moderation block' } },
+      })
+    )
+  const deletedUrls = () =>
+    vi.mocked(deleteObject).mock.calls.map(([r]) => (r as unknown as { path: string }).path)
+
+  beforeEach(() => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    nutritionPost.mockResolvedValue({ data: null })
+    vi.mocked(deleteObject).mockClear()
+    vi.mocked(getDownloadURL).mockResolvedValueOnce(STORED)
+    vi.stubEnv('VITE_CYPRESS', 'false')
+  })
+  const cleanupErrors = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter(([msg]) => msg === 'Failed to clean up orphaned recipe image:')
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    vi.mocked(deleteObject).mockReset()
+    vi.mocked(deleteObject).mockResolvedValue(undefined)
+  })
+
+  it('deletes the upload and its three copies', async () => {
+    refused()
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(deletedUrls()).toEqual([STORED, copy('400x400'), copy('800x800'), copy('1600x1600')])
+  })
+
+  it("stays quiet about a copy the image function hasn't written", async () => {
+    refused()
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(Object.assign(new Error('gone'), { code: 'storage/object-not-found' }))
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+    expect(deletedUrls()).toHaveLength(4)
+    expect(cleanupErrors(quiet)).toEqual([])
+  })
+
+  it('still deletes the copies when the upload delete fails, and logs it', async () => {
+    refused()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject).mockRejectedValueOnce(new Error('storage down'))
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+    expect(deletedUrls()).toHaveLength(4)
+    expect(cleanupErrors(logged)).toHaveLength(1)
   })
 })
 

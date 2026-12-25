@@ -9,6 +9,10 @@ import {
 } from 'firebase/storage'
 import { calculateServingPrice } from 'src/util/calculateServingPrice'
 import {
+  RECIPE_IMAGE_VARIANT_WIDTHS,
+  recipeImageVariantUrl,
+} from 'src/util/recipeImageVariants'
+import {
   AccountTabCounts,
   IngredientsType,
   LabelType,
@@ -296,16 +300,28 @@ class RecipeAPIClass {
     // Cypress E2E short-circuits uploadRecipeImage (no real object is written) and
     // hands back a fake URL that isn't a valid Storage ref — nothing to delete.
     if (import.meta.env.VITE_CYPRESS === 'true') return
-    try {
-      // ref(storage, url) resolves the object from its download URL, so we don't
-      // need to thread the original StorageReference through the submit flow.
-      await deleteObject(ref(getStorage(), imageUrl))
-    } catch (err) {
+    // The image function may already have written its resized copies beside
+    // the upload, and storage.rules leaves anything there readable to anyone,
+    // so they go too. A copy it hasn't written (or skipped) isn't an error.
+    const copies = RECIPE_IMAGE_VARIANT_WIDTHS.map(w =>
+      recipeImageVariantUrl(imageUrl, w)
+    ).filter((url): url is string => url !== null)
+    const storage = getStorage()
+    // ref(storage, url) resolves the object from its download URL, so we don't
+    // need to thread the original StorageReference through the submit flow.
+    const results = await Promise.allSettled(
+      [imageUrl, ...copies].map(url => deleteObject(ref(storage, url)))
+    )
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled') return
+      const notFound =
+        (result.reason as { code?: string } | null)?.code === 'storage/object-not-found'
+      if (i > 0 && notFound) return
       // The recipe submit already failed and its error is what the user needs to
       // see; a leftover image is a minor storage leak, so swallow this rather than
       // mask the real failure.
-      console.error('Failed to clean up orphaned recipe image:', err)
-    }
+      console.error('Failed to clean up orphaned recipe image:', result.reason)
+    })
   }
 
   // The editable subset of a recipe document, assembled from the form data plus
