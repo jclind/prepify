@@ -9,6 +9,7 @@ const { profileWriteLimiter } = require('../middleware/writeLimiter')
 const { recordAudit } = require('../util/auditLog')
 const {
   deleteRecipeImage,
+  deleteRecipeImageFolder,
   deleteProfilePhoto,
   deleteApprovedPhoto,
   deleteApprovedPhotos,
@@ -618,11 +619,14 @@ router.post('/deleteAccount', verifyToken, requireRecentSignIn, asyncHandler(asy
     }
   }
 
-  // D5: drop the user's recipe images and profile photo from Storage. Both
-  // helpers never throw — an orphaned blob beats a failed account delete.
+  // D5: drop the user's recipe images and profile photo from Storage. These
+  // helpers never throw — an orphaned blob beats a failed account delete. The
+  // folder sweep also takes uploads no recipe points at, like the leftovers of
+  // a save the server refused.
   for (const recipe of ownRecipes) {
     await deleteRecipeImage(recipe.recipeImage, uid)
   }
+  await deleteRecipeImageFolder(uid, ownRecipes.map((r) => r.recipeImage))
   await deleteProfilePhoto(uid)
   await deleteApprovedPhotos(uid, profile?.publicPhotoURL)
 

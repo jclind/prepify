@@ -99,7 +99,7 @@ const storageInstance = {
   bucket: jest.fn(() => ({
     file: jest.fn(path => ({
       name: path,
-      delete: () => deleteFile(path),
+      delete: (...args) => deleteFile(path, ...args),
       copy: dest => copyFile(path, dest.name),
       save: (data, options) => saveFile(path, data, options),
       setMetadata: metadata => setFileMetadata(path, metadata),
