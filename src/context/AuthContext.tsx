@@ -391,6 +391,9 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   // own check.
   // The user object, not the uid: signing in again gets a new one, and a new check.
   const usernameSettledForRef = useRef<typeof user>(null)
+  // Set when a full round of attempts failed for this user, so later pages
+  // check once instead of three times while the API is down.
+  const usernameFailedForRef = useRef<typeof user>(null)
   useEffect(() => {
     if (loading || !user || !user.uid) return
     // The login and signup pages are about to send the user on, and checking from
@@ -399,7 +402,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     if (usernameSettledForRef.current === user) return
 
     let cancelled = false
-    const MAX_ATTEMPTS = 3
+    const MAX_ATTEMPTS = usernameFailedForRef.current === user ? 1 : 3
     const BASE_DELAY_MS = 500
     const delay = (ms: number) =>
       new Promise(resolve => setTimeout(resolve, ms))
@@ -419,8 +422,11 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         } catch (err) {
           if (cancelled) return
           if (attempt === MAX_ATTEMPTS) {
+            // Not settled: the next page tries again. Settling here let an
+            // account with no username reach Create Recipe after a short API
+            // outage (DV-P3).
             console.error('Failed to verify username on auth load:', err)
-            usernameSettledForRef.current = user
+            usernameFailedForRef.current = user
             return
           }
           // Exponential backoff: 500ms, then 1000ms.

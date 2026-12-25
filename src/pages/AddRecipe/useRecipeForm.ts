@@ -49,6 +49,14 @@ import {
 
 export type { TimeVal }
 
+// A publish the server refused because the account has no username (DV-P3).
+// The first sends the user to pick one, the second keeps them on the form
+// because their recipe couldn't be saved as a draft to come back to.
+export const USERNAME_REQUIRED_MESSAGE =
+  "Pick a username to publish your recipe. When you're back, add the photo again."
+export const USERNAME_REQUIRED_UNSAVED_MESSAGE =
+  "Your draft couldn't be saved. Keep this tab open, pick a username in a new tab, then publish again."
+
 // Same auth-expiry message on both the update and publish paths below.
 const SESSION_EXPIRED =
   'Your session has expired — please sign in again and retry.'
@@ -479,7 +487,7 @@ export function useRecipeForm(
   // an existing draft is unaffected.
   const canCreateDraft = hasDraftableContent(draftContent)
 
-  const { status: draftStatus, clearDraft } = useDraftAutosave({
+  const { status: draftStatus, clearDraft, saveAndGetId } = useDraftAutosave({
     content: draftContent,
     enabled: !isEditMode && hydrated,
     isSignedIn,
@@ -512,10 +520,14 @@ export function useRecipeForm(
     onSavedOnLeave: () => toast.success('Draft saved.'),
   })
 
+  // Set when the form sends the user to another page. A draft created on the
+  // way out must not pull them back by writing its id into this page's URL.
+  const leavingRef = useRef(false)
+
   // Reflect the active draft id in the URL (replace) so a refresh resumes the
   // same draft rather than starting a second one.
   useEffect(() => {
-    if (isEditMode || !draftId) return
+    if (isEditMode || !draftId || leavingRef.current) return
     if (searchParams.get('draftId') === draftId) return
     const next = new URLSearchParams(searchParams)
     next.set('draftId', draftId)
@@ -678,6 +690,29 @@ export function useRecipeForm(
       const result = await RecipeAPI.addRecipe(recipeData, setLoadingProgress)
       if (result.status === 'auth-error') {
         toast.error(SESSION_EXPIRED)
+      } else if (result.status === 'username-required') {
+        // Only an account whose onboarding check never got an answer gets here.
+        // Save the draft first and link back to it: the draftId in this render
+        // can predate a draft autosave created while the publish ran. The
+        // username page sends the user back. Drafts don't keep the photo. If
+        // the draft can't be saved, leaving would lose the recipe, so stay.
+        const savedDraftId = await saveAndGetId()
+        if (savedDraftId) {
+          toast(USERNAME_REQUIRED_MESSAGE, { duration: 7000 })
+          leavingRef.current = true
+          navigate('/create-username', {
+            replace: true,
+            state: {
+              from: {
+                pathname: '/add-recipe',
+                search: `?draftId=${savedDraftId}`,
+                hash: '',
+              },
+            },
+          })
+        } else {
+          toast.error(USERNAME_REQUIRED_UNSAVED_MESSAGE, { duration: 12000 })
+        }
       } else if (result.status === 'success') {
         // Recipe is saved — remove the now-redundant draft (and stop autosave
         // from recreating it on unmount) before navigating away. Only when the
