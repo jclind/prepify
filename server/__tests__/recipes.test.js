@@ -383,6 +383,8 @@ describe('POST /addRecipe', () => {
     const noHandle = await request(server).post('/api/addRecipe').set(AUTH_HEADER).send(validBody())
     expect(noHandle.status).toBe(400)
     expect(noHandle.body.error).toMatch(/set a username/i)
+    // The form sends the user to pick one on this code (DV-P3).
+    expect(noHandle.body.code).toBe('USERNAME_REQUIRED')
   })
 
   it('ignores client-forged status, featured, rating, createdAt, and editedAt', async () => {

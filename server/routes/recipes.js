@@ -634,7 +634,11 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // attributed and can't have completed onboarding.
   const authorDoc = await db.collection('usernames').findOne({ _id: uid })
   if (!authorDoc) {
-    return res.status(400).json({ error: 'You must set a username before publishing a recipe' })
+    return res.status(400).json({
+      error: 'You must set a username before publishing a recipe',
+      // The create form sends the user to pick one on this code.
+      code: 'USERNAME_REQUIRED',
+    })
   }
   if (!(await chargePaidQuota(req, res, RECIPE_CREATE_QUOTA))) return
 
