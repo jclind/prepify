@@ -3093,3 +3093,11 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   retries, so a save now stops at once with an offline message when the browser is offline, and upload retries stop
   after 30 seconds. Codex at high found nothing; Neon's 4 items: 3 fixed, and the resized image copies a rejected
   save leaves in Storage (older than this change) filed in `BACKLOG.md`. Checked live on dev. Not released yet.
+- **2026-12-24**: DV-P3, as two PRs per CONVENTIONS. [#508](https://github.com/jclind/prepify/pull/508) (server) tags the
+  no-username create `400` with `code: 'USERNAME_REQUIRED'`. [#509](https://github.com/jclind/prepify/pull/509) (client): on that
+  code the form saves the draft and sends the user to `/create-username`, then back to the draft (the photo has to be
+  added again). If the draft can't be saved, the user stays on the form with an error toast. A failed onboarding
+  check no longer stops the username checks for the session; later pages try once each. Codex found a stale draft id
+  in the return path, Neon found 5 more (draft lost on a failed save, tripled requests in an outage, history push,
+  test gaps, docs), all fixed. The live run on dev caught one more, the URL sync pulling the user back to the form,
+  also fixed. Not released yet.
