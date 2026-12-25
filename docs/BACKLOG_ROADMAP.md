@@ -3111,3 +3111,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Neon found 7, 6 fixed (the concurrent-save race left, API-only and own recipes only). Checked live on dev with
   copies written under the function's names: every delete left 0 of 4 files. Filed: the function can write copies
   after the cleanup ran. Not released yet.
+- **2026-12-25** — 1.2.24 on `development`: [#504](https://github.com/jclind/prepify/pull/504) caps reports per account and per target,
+  [#505](https://github.com/jclind/prepify/pull/505) and [#506](https://github.com/jclind/prepify/pull/506) tell the author when a recipe saves without fresh nutrition facts,
+  [#507](https://github.com/jclind/prepify/pull/507) a publish skips the username lookup and stops at once offline, [#508](https://github.com/jclind/prepify/pull/508) and
+  [#509](https://github.com/jclind/prepify/pull/509) send an author with no username to pick one and back to the draft, and [#510](https://github.com/jclind/prepify/pull/510) and
+  [#511](https://github.com/jclind/prepify/pull/511) delete a photo's resized copies with it.
