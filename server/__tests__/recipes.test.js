@@ -791,7 +791,8 @@ describe('DELETE /deleteRecipe', () => {
     const other = await db.collection('userRecipeData').findOne({ _id: OTHER_UID })
     expect(other.savedRecipes).toEqual([{ recipeId: KEEP_ID, dateSaved: '3000' }])
     expect(other.madeRecipes).toHaveLength(0)
-    expect(admin.__deleteFile).toHaveBeenCalledTimes(1)
+    // The photo and the image function's three resized copies.
+    expect(admin.__deleteFile).toHaveBeenCalledTimes(4)
   })
 
   it('does not delete a Storage file outside the owner’s prefix (Storage prefix IDOR)', async () => {

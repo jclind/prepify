@@ -507,9 +507,19 @@ describe('POST /deleteAccount', () => {
     })
 
     it("deletes the departing user's recipe images and profile photo from Storage (D5)", async () => {
+      admin.__deleteFiles.mockClear()
       await seedCascade()
       await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
-      expect(admin.__deleteFile).toHaveBeenCalledTimes(2)
+      const deleted = admin.__deleteFile.mock.calls.map(([p]) => p)
+      expect(deleted).toEqual([
+        `recipeImages/${TEST_UID}/owned.jpg`,
+        `recipeImages/${TEST_UID}/owned_400x400.webp`,
+        `recipeImages/${TEST_UID}/owned_800x800.webp`,
+        `recipeImages/${TEST_UID}/owned_1600x1600.webp`,
+        `profilePhotos/${TEST_UID}`,
+      ])
+      // The whole folder goes too, so a save the server refused leaves nothing.
+      expect(admin.__deleteFiles).toHaveBeenCalledWith({ prefix: `recipeImages/${TEST_UID}/` })
     })
 
     it('anonymizes reports the departing user filed, preserving the record (D6)', async () => {

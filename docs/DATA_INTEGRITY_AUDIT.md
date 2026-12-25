@@ -209,6 +209,15 @@ account delete.
 **Touches:** `server/routes/auth.js` (deleteAccount); `server/util/firebaseStorage.js`
 (`deleteProfilePhoto` by-path helper).
 
+**Follow-up (2026-12-25):** the image function (`functions/`) writes `_400x400`, `_800x800` and
+`_1600x1600` copies beside each recipe upload, and `deleteRecipeImage` used to delete only the
+original, so a recipe delete, a replaced photo and an account delete all left the copies readable.
+`deleteRecipeImage` now deletes the copies too, named by `recipeImageCopyPaths` (the function's
+`resizedPath` rule). The account cascade also sweeps the whole `recipeImages/{uid}/` folder
+(`deleteRecipeImageFolder`), which takes uploads no recipe points at, like a save the server
+refused. The `auth.test.js` cascade test now lists the five paths deleted and the folder sweep. The function isn't deployed yet (no copies in the dev bucket on
+2026-12-25), so this readies the cleanup for the I1 rollout; the folder sweep already helps today.
+
 ---
 
 ## D6 — the delete-account cascade re-implements recipe teardown instead of reusing the thorough one `[x]` **(unifies D2 / D5 for the account path)**
