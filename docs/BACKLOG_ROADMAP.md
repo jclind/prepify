@@ -3101,3 +3101,13 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   in the return path, Neon found 5 more (draft lost on a failed save, tripled requests in an outage, history push,
   test gaps, docs), all fixed. The live run on dev caught one more, the URL sync pulling the user back to the form,
   also fixed. Not released yet.
+- **2026-12-25**: The resized image copies, as two PRs per CONVENTIONS. [#510](https://github.com/jclind/prepify/pull/510)
+  (server): a recipe delete, a replaced photo and an account delete now remove the `_400x400`, `_800x800` and
+  `_1600x1600` copies with the original, and an account delete sweeps the user's whole `recipeImages/{uid}/` folder.
+  A recipe delete no longer deletes a photo (or a copy of it) that another of the author's recipes still uses, and a
+  Storage error can't turn a finished delete into a 500. [#511](https://github.com/jclind/prepify/pull/511) (client): the cleanup
+  after a refused save deletes the copies too, and a cleanup throw can't hide the server's error. The image function
+  isn't deployed yet, so nothing had leaked; this readies cleanup for the I1 rollout. Codex at high found nothing;
+  Neon found 7, 6 fixed (the concurrent-save race left, API-only and own recipes only). Checked live on dev with
+  copies written under the function's names: every delete left 0 of 4 files. Filed: the function can write copies
+  after the cleanup ran. Not released yet.
