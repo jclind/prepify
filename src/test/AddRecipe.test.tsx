@@ -6,10 +6,13 @@ import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import AddRecipe from 'src/pages/AddRecipe/AddRecipe'
-import { USERNAME_REQUIRED_MESSAGE } from 'src/pages/AddRecipe/useRecipeForm'
+import {
+  USERNAME_REQUIRED_MESSAGE,
+  USERNAME_REQUIRED_UNSAVED_MESSAGE,
+} from 'src/pages/AddRecipe/useRecipeForm'
 import RecipeAPI from 'src/api/recipes'
 
-const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet } =
+const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet, draftUpdate } =
   vi.hoisted(() => ({
     navigateFn: vi.fn(),
     toastSuccess: vi.fn(),
@@ -18,6 +21,7 @@ const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelet
     // "ingredients still loading" notices.
     toastBase: vi.fn(),
     draftCreate: vi.fn(),
+    draftUpdate: vi.fn(),
     draftDelete: vi.fn(),
     draftGet: vi.fn(),
   }))
@@ -56,7 +60,7 @@ vi.mock('src/context/AuthContext', () => ({
 vi.mock('src/api/drafts', () => ({
   default: {
     createDraft: draftCreate,
-    updateDraft: vi.fn().mockResolvedValue(null),
+    updateDraft: draftUpdate,
     deleteDraft: draftDelete,
     getDraft: draftGet,
     listDrafts: vi.fn().mockResolvedValue([]),
@@ -262,6 +266,8 @@ describe('AddRecipe form', () => {
     toastBase.mockReset()
     draftCreate.mockReset()
     draftCreate.mockResolvedValue(null)
+    draftUpdate.mockReset()
+    draftUpdate.mockResolvedValue(null)
     draftDelete.mockReset()
     draftDelete.mockResolvedValue(undefined)
     draftGet.mockReset()
@@ -405,6 +411,7 @@ describe('AddRecipe form', () => {
   it('sends an author with no username to pick one, then back to the draft', async () => {
     const user = userEvent.setup()
     mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    draftUpdate.mockResolvedValue({ _id: 'd1', updatedAt: '2' })
     draftGet.mockResolvedValue({
       _id: 'd1',
       userId: 'u1',
@@ -421,11 +428,56 @@ describe('AddRecipe form', () => {
     await user.click(screen.getByText('Create Recipe'))
     await waitFor(() =>
       expect(navigateFn).toHaveBeenCalledWith('/create-username', {
+        replace: true,
         state: { from: { pathname: '/add-recipe', search: '?draftId=d1', hash: '' } },
       })
     )
     expect(toastBase).toHaveBeenCalledWith(USERNAME_REQUIRED_MESSAGE, expect.anything())
     expect(toastError).not.toHaveBeenCalled()
+  })
+
+  // Codex on DV-P3: a draft created after Publish was clicked still gets linked.
+  it('links back to a draft first saved during the refused publish', async () => {
+    const user = userEvent.setup()
+    draftCreate.mockResolvedValue({ _id: 'd2', userId: 'u1', createdAt: '1', updatedAt: '1' })
+    mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    renderAddRecipe({ initialEntries: ['/add-recipe'] })
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    expect(draftCreate).not.toHaveBeenCalled()
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() =>
+      expect(navigateFn).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: { pathname: '/add-recipe', search: '?draftId=d2', hash: '' } },
+      })
+    )
+    expect(draftCreate).toHaveBeenCalledTimes(1)
+  })
+
+  // Neon on DV-P3: leaving without a saved draft would lose the recipe.
+  it('stays on the form when the draft for a refused publish cannot be saved', async () => {
+    const user = userEvent.setup()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    draftCreate.mockRejectedValue(new Error('drafts down'))
+    mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    renderAddRecipe({ initialEntries: ['/add-recipe'] })
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        USERNAME_REQUIRED_UNSAVED_MESSAGE,
+        expect.anything()
+      )
+    )
+    expect(navigateFn).not.toHaveBeenCalled()
+    expect(screen.getByText('Create Recipe').closest('button')).not.toBeDisabled()
+    consoleError.mockRestore()
   })
 
   // DV-20: the recipe saved without nutrition facts, so the author hears why

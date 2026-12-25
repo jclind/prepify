@@ -154,6 +154,10 @@ type DraftAutosave = {
   // recipe is published so the now-redundant draft is cleaned up and the
   // unmount flush can't recreate it.
   clearDraft: () => Promise<void>
+  // Saves anything pending and returns the draft's id once everything on
+  // screen is in it, or null if it couldn't be saved within `timeoutMs`. For a
+  // caller about to leave the page with a link back to the draft.
+  saveAndGetId: (timeoutMs?: number) => Promise<string | null>
 }
 
 export function useDraftAutosave({
@@ -492,5 +496,30 @@ export function useDraftAutosave({
     }
   }
 
-  return { status, clearDraft }
+  // Saves anything not yet saved and returns the draft's id, for a caller that
+  // is about to leave and needs a link back to the draft. Null unless the draft
+  // holds everything on screen: the save failed, was refused (draft limit, an
+  // edit conflict, signed out), or is still running after `timeoutMs`. Waits
+  // out a save already in flight.
+  const saveAndGetId = async (timeoutMs = 5000): Promise<string | null> => {
+    const deadline = Date.now() + timeoutMs
+    const save = async () => {
+      while (Date.now() < deadline) {
+        if (!inFlightRef.current) {
+          await saveNow()
+          if (!inFlightRef.current) return
+        }
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+    }
+    await Promise.race([
+      save(),
+      new Promise(resolve => setTimeout(resolve, timeoutMs)),
+    ])
+    const id = draftIdRef.current
+    const allSaved = JSON.stringify(contentRef.current) === lastSavedRef.current
+    return id && allSaved && !inFlightRef.current ? id : null
+  }
+
+  return { status, clearDraft, saveAndGetId }
 }
