@@ -277,14 +277,12 @@ regression, the orphan just isn't removed).
 > deployed to `prepify-9b974` on 2026-08-21, so X3's orphan cleanup is live on prod. Checked:
 > commit `b5dabc5`; `storage.rules:35-43`.
 
-**Known limitation — resize variants aren't cleaned up.** `deleteRecipeImage` removes
-only the original object (by its download URL). If the I1 resize function has
-already generated its `{uuid}_{w}x{w}` variants beside the original by the time the
-create/edit fails, those variants are left orphaned. In practice this is near-impossible
-today: variant emission is gated off (`VITE_IMAGE_VARIANTS_ENABLED` unset), and even once live the failure window
-between upload and the async variant generation is short. If variant orphans ever show
-up, extend `deleteRecipeImage` to also delete the derived keys (see
-`RECIPE_IMAGE_VARIANT_WIDTHS` in `src/util/recipeImageVariants.ts`).
+**Variant cleanup (2026-12-25).** Both `deleteRecipeImage`s (the client's, after a refused
+save, and the server's, on a recipe delete or a replaced photo) delete the `{uuid}_{w}x{w}`
+variants with the original, and an account delete sweeps the whole `recipeImages/{uid}/`
+folder. Keep their size lists in step with `imageSizes` in `functions/src/resize.ts`. One gap
+remains (filed in `BACKLOG.md`): a variant the function writes after the cleanup ran, because the
+resize was still in flight, stays behind.
 
 ### 1. Deploy the rules
 

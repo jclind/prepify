@@ -92,6 +92,12 @@ describe('never deletes', () => {
     expect(deleted()).toEqual([])
   })
 
+  it("a file whose resized copy another of the author's recipes uses", async () => {
+    await seedRecipe({ _id: 'recipe-2', title: 'Twin', userId: UID, recipeImage: url('old_400x400') })
+    expect((await edit({ recipeImage: url('new') })).status).toBe(200)
+    expect(deleted()).toEqual([])
+  })
+
   it("a file outside the author's own folder", async () => {
     const legacy = 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2Fphoto.jpg?alt=media'
     await getDB().collection('recipes').updateOne({ _id: ID }, { $set: { recipeImage: legacy } })

@@ -519,7 +519,30 @@ describe('POST /deleteAccount', () => {
         `profilePhotos/${TEST_UID}`,
       ])
       // The whole folder goes too, so a save the server refused leaves nothing.
-      expect(admin.__deleteFiles).toHaveBeenCalledWith({ prefix: `recipeImages/${TEST_UID}/` })
+      expect(admin.__deleteFiles).toHaveBeenCalledWith({ prefix: `recipeImages/${TEST_UID}/`, force: true })
+    })
+
+    // A photo in another of this project's buckets (prod's images are in the
+    // old appspot.com one) gets that bucket swept too.
+    it("sweeps the folder in each recipe photo's bucket, not only FIREBASE_STORAGE_BUCKET", async () => {
+      const ORIGINAL_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT
+      process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({ project_id: 'prepify-test' })
+      try {
+        admin.__deleteFiles.mockClear()
+        admin.__storageInstance.bucket.mockClear()
+        await seedCascade()
+        await getDB().collection('recipes').updateOne(
+          { _id: 'owned' },
+          { $set: { recipeImage: `https://firebasestorage.googleapis.com/v0/b/prepify-test.appspot.com/o/recipeImages%2F${TEST_UID}%2Fowned?alt=media&token=t` } }
+        )
+        await request(app).post('/api/deleteAccount').set(AUTH_HEADER)
+        const folderSweeps = admin.__deleteFiles.mock.calls.filter(([o]) => o.prefix === `recipeImages/${TEST_UID}/`)
+        expect(folderSweeps).toHaveLength(2)
+        expect(admin.__storageInstance.bucket.mock.calls.map(([b]) => b)).toContain('prepify-test.appspot.com')
+      } finally {
+        if (ORIGINAL_ACCOUNT === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT
+        else process.env.FIREBASE_SERVICE_ACCOUNT = ORIGINAL_ACCOUNT
+      }
     })
 
     it('anonymizes reports the departing user filed, preserving the record (D6)', async () => {

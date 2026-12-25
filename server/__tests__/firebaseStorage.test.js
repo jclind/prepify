@@ -38,6 +38,19 @@ describe('deleteRecipeImage', () => {
     expect(deleted()).toEqual(WITH_COPIES)
   })
 
+  it('returns false, without throwing, for a stored URL with a malformed escape', async () => {
+    const bad = `https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2F${OWNER}%2F%E0%A4%A?alt=media`
+    await expect(deleteRecipeImage(bad, OWNER)).resolves.toBe(false)
+    expect(admin.__deleteFile).not.toHaveBeenCalled()
+  })
+
+  it('returns false, without throwing, when the SDK throws before any request', async () => {
+    admin.__storageInstance.bucket.mockImplementationOnce(() => {
+      throw new Error('no bucket')
+    })
+    await expect(deleteRecipeImage(ownUrl(), OWNER)).resolves.toBe(false)
+  })
+
   it('returns true when only a copy fails to delete', async () => {
     admin.__deleteFile
       .mockResolvedValueOnce([{}])
@@ -106,9 +119,10 @@ describe('deleteRecipeImageFolder', () => {
   it("sweeps the user's folder in FIREBASE_STORAGE_BUCKET and in each recipe photo's bucket", async () => {
     await deleteRecipeImageFolder(UID, [imageIn('test-bucket'), imageIn('prepify-test.appspot.com')])
     expect(sweptBuckets()).toEqual(['test-bucket', 'prepify-test.appspot.com'])
+    // force: one file failing doesn't stop the rest of the folder.
     expect(admin.__deleteFiles.mock.calls).toEqual([
-      [{ prefix: `recipeImages/${UID}/` }],
-      [{ prefix: `recipeImages/${UID}/` }],
+      [{ prefix: `recipeImages/${UID}/`, force: true }],
+      [{ prefix: `recipeImages/${UID}/`, force: true }],
     ])
   })
 
@@ -126,8 +140,15 @@ describe('deleteRecipeImageFolder', () => {
     expect(admin.__deleteFiles).not.toHaveBeenCalled()
   })
 
-  it('never throws when the sweep fails', async () => {
-    admin.__deleteFiles.mockRejectedValueOnce(new Error('storage down'))
-    await expect(deleteRecipeImageFolder(UID)).resolves.toBeUndefined()
+  it('never throws when the sweep fails, and still sweeps the next bucket', async () => {
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+    // With force, the SDK rejects with the list of per-file errors.
+    admin.__deleteFiles.mockRejectedValueOnce([new Error('file a'), new Error('file b')])
+    await expect(
+      deleteRecipeImageFolder(UID, [imageIn('prepify-test.appspot.com')])
+    ).resolves.toBeUndefined()
+    expect(admin.__deleteFiles).toHaveBeenCalledTimes(2)
+    expect(logged).toHaveBeenCalledWith('Failed to delete recipe images from storage:', 'file a; file b')
+    logged.mockRestore()
   })
 })

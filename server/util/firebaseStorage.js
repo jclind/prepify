@@ -148,30 +148,37 @@ function recipeImageCopyPaths(path) {
 // this project's bucket, is deleted. Anything else (another user's image, an avatar, a legacy flat
 // `recipeImages/{filename}` path) is left in place: an orphan beats a wrong delete.
 async function deleteRecipeImage(url, ownerUid) {
-  const parsed = parseStorageUrl(url)
-  if (!parsed) return false
-  if (!isAllowedBucket(parsed.bucket) || !isOwnRecipeImagePath(parsed.path, ownerUid)) {
-    console.warn('Skipped deleting a recipe image outside the owner\'s prefix:', parsed.bucket, parsed.path)
-    return false
-  }
-  const bucket = getStorage().bucket(parsed.bucket)
-  // The copies go even when the original is already gone. A copy the function
-  // never wrote (an upload it skipped, or one it hasn't reached yet) is not
-  // an error.
-  const [original, ...copies] = await Promise.allSettled([
-    bucket.file(parsed.path).delete(),
-    ...recipeImageCopyPaths(parsed.path).map(p => bucket.file(p).delete({ ignoreNotFound: true })),
-  ])
-  for (const copy of copies) {
-    if (copy.status === 'rejected') {
-      console.error('Failed to delete a resized recipe image copy:', copy.reason?.message)
+  try {
+    const parsed = parseStorageUrl(url)
+    if (!parsed) return false
+    if (!isAllowedBucket(parsed.bucket) || !isOwnRecipeImagePath(parsed.path, ownerUid)) {
+      console.warn('Skipped deleting a recipe image outside the owner\'s prefix:', parsed.bucket, parsed.path)
+      return false
     }
-  }
-  if (original.status === 'rejected') {
-    console.error('Failed to delete recipe image from storage:', original.reason?.message)
+    const bucket = getStorage().bucket(parsed.bucket)
+    // The copies go even when the original is already gone. A copy the function
+    // never wrote (an upload it skipped, or one it hasn't reached yet) is not
+    // an error.
+    const [original, ...copies] = await Promise.allSettled([
+      bucket.file(parsed.path).delete(),
+      ...recipeImageCopyPaths(parsed.path).map(p => bucket.file(p).delete({ ignoreNotFound: true })),
+    ])
+    for (const copy of copies) {
+      if (copy.status === 'rejected') {
+        console.error('Failed to delete a resized recipe image copy:', copy.reason?.message)
+      }
+    }
+    if (original.status === 'rejected') {
+      console.error('Failed to delete recipe image from storage:', original.reason?.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    // A malformed escape in a stored URL (URIError from parseStorageUrl), or
+    // the SDK throwing before a request goes out.
+    console.error('Failed to delete recipe image from storage:', err.message)
     return false
   }
-  return true
 }
 
 // Best-effort sweep of everything under a user's `recipeImages/{uid}/` folder,
@@ -189,9 +196,12 @@ async function deleteRecipeImageFolder(uid, recipeImageUrls = []) {
   for (const bucket of buckets) {
     if (!bucket || !isAllowedBucket(bucket)) continue
     try {
-      await getStorage().bucket(bucket).deleteFiles({ prefix: `recipeImages/${uid}/` })
+      // force: keep deleting after one file fails, instead of stopping there.
+      await getStorage().bucket(bucket).deleteFiles({ prefix: `recipeImages/${uid}/`, force: true })
     } catch (err) {
-      console.error('Failed to delete recipe images from storage:', err.message)
+      // With force, the SDK rejects with the list of per-file errors.
+      const errors = Array.isArray(err) ? err : [err]
+      console.error('Failed to delete recipe images from storage:', errors.map(e => e?.message).join('; '))
     }
   }
 }
