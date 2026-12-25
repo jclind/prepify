@@ -50,6 +50,8 @@ import {
 export type { TimeVal }
 
 // Same auth-expiry message on both the update and publish paths below.
+export const USERNAME_REQUIRED_MESSAGE =
+  "Pick a username to publish your recipe. When you're back, add the photo again."
 const SESSION_EXPIRED =
   'Your session has expired — please sign in again and retry.'
 
@@ -678,6 +680,20 @@ export function useRecipeForm(
       const result = await RecipeAPI.addRecipe(recipeData, setLoadingProgress)
       if (result.status === 'auth-error') {
         toast.error(SESSION_EXPIRED)
+      } else if (result.status === 'username-required') {
+        // Only an account whose onboarding check never got an answer gets here.
+        // Leaving the page saves the draft, and the username page sends the
+        // user back to it. Drafts don't keep the photo.
+        toast(USERNAME_REQUIRED_MESSAGE, { duration: 7000 })
+        navigate('/create-username', {
+          state: {
+            from: {
+              pathname: '/add-recipe',
+              search: draftId ? `?draftId=${draftId}` : '',
+              hash: '',
+            },
+          },
+        })
       } else if (result.status === 'success') {
         // Recipe is saved — remove the now-redundant draft (and stop autosave
         // from recreating it on unmount) before navigating away. Only when the

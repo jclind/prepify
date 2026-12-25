@@ -419,8 +419,10 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
         } catch (err) {
           if (cancelled) return
           if (attempt === MAX_ATTEMPTS) {
+            // Not settled: the next page tries again. Settling here let an
+            // account with no username reach Create Recipe after a short API
+            // outage (DV-P3).
             console.error('Failed to verify username on auth load:', err)
-            usernameSettledForRef.current = user
             return
           }
           // Exponential backoff: 500ms, then 1000ms.

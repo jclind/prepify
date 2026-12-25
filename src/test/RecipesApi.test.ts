@@ -138,6 +138,27 @@ describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', 
     expect(httpPost.mock.calls[0][1]).not.toHaveProperty('authorUsername')
   })
 
+  it('returns username-required on the USERNAME_REQUIRED code, and removes the upload', async () => {
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: {
+          status: 400,
+          data: {
+            error: 'You must set a username before publishing a recipe',
+            code: 'USERNAME_REQUIRED',
+          },
+        },
+      })
+    )
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result).toEqual({ status: 'username-required' })
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+
+  // A server from before the code: the message still reaches the user.
   it("shows the server's message when the account has no username, and removes the upload", async () => {
     httpPost.mockRejectedValue(
       Object.assign(new Error('rejected'), {

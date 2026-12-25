@@ -49,6 +49,9 @@ export const INGREDIENT_RATE_LIMIT_CODE = 'RATE_LIMITED'
 // The other 429: server/util/paidQuota.js, when lookups are used up for the day.
 // A minute's wait doesn't help with that one.
 export const INGREDIENT_DAILY_LIMIT_CODE = 'DAILY_QUOTA_EXCEEDED'
+
+// POST /api/addRecipe from an account with no username.
+export const USERNAME_REQUIRED_CODE = 'USERNAME_REQUIRED'
 // Fallback wait when the server didn't send a usable Retry-After header
 // (shouldn't happen — express-rate-limit sets it whenever standardHeaders is
 // on — but a stale proxy/CDN could strip it).
@@ -92,6 +95,7 @@ export type AddRecipeResult =
       nutritionProblem?: NutritionProblem
     }
   | { status: 'auth-error' }
+  | { status: 'username-required' }
   | { status: 'error'; message: string }
 
 type GetAllRecipesParams = {
@@ -407,6 +411,9 @@ class RecipeAPIClass {
       await this.deleteRecipeImage(uploadedImageUrl)
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
+        if (error.response?.data?.code === USERNAME_REQUIRED_CODE) {
+          return { status: 'username-required' }
+        }
         // Surface the server's reason (e.g. a 422 moderation block) so the user
         // sees why the recipe was rejected instead of a generic "try again".
         const message =

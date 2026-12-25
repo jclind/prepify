@@ -6,6 +6,7 @@ import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import AddRecipe from 'src/pages/AddRecipe/AddRecipe'
+import { USERNAME_REQUIRED_MESSAGE } from 'src/pages/AddRecipe/useRecipeForm'
 import RecipeAPI from 'src/api/recipes'
 
 const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet } =
@@ -398,6 +399,33 @@ describe('AddRecipe form', () => {
       expect.stringMatching(/pending review/i),
       expect.anything()
     )
+  })
+
+  // DV-P3: an account with no username is sent to pick one, then back to its draft.
+  it('sends an author with no username to pick one, then back to the draft', async () => {
+    const user = userEvent.setup()
+    mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    draftGet.mockResolvedValue({
+      _id: 'd1',
+      userId: 'u1',
+      createdAt: '1',
+      updatedAt: '1',
+      title: '',
+    })
+    renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
+    await waitFor(() => expect(draftGet).toHaveBeenCalled())
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() =>
+      expect(navigateFn).toHaveBeenCalledWith('/create-username', {
+        state: { from: { pathname: '/add-recipe', search: '?draftId=d1', hash: '' } },
+      })
+    )
+    expect(toastBase).toHaveBeenCalledWith(USERNAME_REQUIRED_MESSAGE, expect.anything())
+    expect(toastError).not.toHaveBeenCalled()
   })
 
   // DV-20: the recipe saved without nutrition facts, so the author hears why

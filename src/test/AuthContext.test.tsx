@@ -519,6 +519,24 @@ describe('AuthContext: the username step (CR-P7)', () => {
     expect(navigateMock).not.toHaveBeenCalled()
   })
 
+  it('checks again on the next page, when the first check failed (DV-P3)', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getUsername.mockRejectedValue(new Error('API down'))
+    renderAt('/recipes')
+    await waitFor(() => expect(consoleError).toHaveBeenCalled(), { timeout: 4000 })
+    expect(navigateMock).not.toHaveBeenCalled()
+
+    getUsername.mockResolvedValue(null)
+    fireEvent.click(await screen.findByText('about'))
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: expect.objectContaining({ pathname: '/about' }) },
+      })
+    )
+    consoleError.mockRestore()
+  })
+
   it('checks again after signing in again, when the first check failed', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     getUsername.mockRejectedValue(new Error('API down'))
