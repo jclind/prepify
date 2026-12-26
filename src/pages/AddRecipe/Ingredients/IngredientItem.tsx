@@ -8,7 +8,7 @@ import RecipeAPI, {
   INGREDIENT_DAILY_LIMIT_CODE,
   INGREDIENT_RATE_LIMIT_CODE,
 } from 'src/api/recipes'
-import { IngredientsType } from 'types'
+import { IngredientData, IngredientsType } from 'types'
 import FormInput from 'src/Components/Form/FormInput'
 import {
   IngredientEnrichTimeoutError,
@@ -125,6 +125,12 @@ export const parseAuthorPrice = (raw: string): number | null => {
   const cents = Math.round(Number(text) * 100)
   return cents <= MAX_AUTHOR_PRICE_CENTS ? cents : null
 }
+
+// Data savePrice made for a row the lookup never answered: a name and the typed
+// price, with nothing a lookup returns. Clearing that price puts the row back to
+// having no data, so its retry comes back.
+const onlyNamed = ({ imagePath, possibleUnits, category }: IngredientData): boolean =>
+  !imagePath && !possibleUnits && !category
 
 const IngredientItem: FC<IngredientItemProps> = ({
   ingredients,
@@ -346,8 +352,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
   // Writes the author's price onto the row, or clears it when the field is
   // left empty. A parser price is never overwritten here: the button only
-  // exists on 'none' and 'author' rows. A row with no lookup data gets just the
-  // typed price, which settles it: the error state and its retry go away.
+  // exists on 'none' and 'author' rows. A row with no lookup data gets just a
+  // name and the typed price, which settles it: the error state and its retry go
+  // away.
   //
   // Text that isn't a price keeps the field open on Enter, so the author can
   // fix it. On blur it closes without saving instead: pulling focus back would
@@ -387,7 +394,8 @@ const IngredientItem: FC<IngredientItemProps> = ({
           item.ingredientData
         if (cents === null) {
           // Clearing only undoes an author price. Leave anything else alone.
-          return priceBasis === 'author' ? { ...item, ingredientData: rest } : item
+          if (priceBasis !== 'author') return item
+          return { ...item, ingredientData: onlyNamed(rest) ? null : rest }
         }
         return {
           ...item,
@@ -400,7 +408,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
         }
       })
     )
+    const data = 'ingredientData' in ingredient ? ingredient.ingredientData : null
     if (cents !== null) setItemStatus(id, null)
+    else if (data?.priceBasis === 'author' && onlyNamed(data)) setItemStatus(id, 'error')
     closePriceEditor()
   }
 
@@ -424,6 +434,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
   const isParsed = 'parsedIngredient' in ingredient
   const price = priceDisplay(ingredient)
+  // An errored row that still has data is one whose edit timed out: the data is
+  // for the old text, so only the retry shows until that's settled.
+  const canPrice = !errored || (isParsed && !ingredient.ingredientData)
   const ingredientLine = isParsed ? ingredient.parsedIngredient.originalIngredientString : ''
 
   return (
@@ -473,7 +486,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         </button>
       )}
 
-      {!isEditing && isParsed && errored && !loading && (
+      {!isEditing && isParsed && errored && !loading && !isPricing && (
         <button
           type='button'
           className='ingr-retry'
@@ -497,7 +510,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         </button>
       )}
 
-      {!isEditing && isParsed && isPricing && (
+      {!isEditing && isParsed && canPrice && isPricing && (
         <span className='ingr-price-edit'>
           <span className='currency' aria-hidden='true'>
             $
@@ -527,6 +540,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
       {!isEditing &&
         isParsed &&
+        canPrice &&
         !isPricing &&
         !loading &&
         (price.kind === 'none' || price.kind === 'author') && (

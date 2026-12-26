@@ -115,8 +115,11 @@ http.interceptors.response.use(
           : 'Your account is suspended.'
       toast.error(data.reason ? `${base} ${data.reason}` : base)
     }
-    if (isUnreachableError(error) && Date.now() >= offlineSaveToastUntil) {
-      const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    // Only while still offline: once they're back, a server that can't be
+    // reached is news.
+    const offlineSaveShowing = offline && Date.now() < offlineSaveToastUntil
+    if (isUnreachableError(error) && !offlineSaveShowing) {
       toast.error(offline ? OFFLINE_MESSAGE : API_UNREACHABLE_MESSAGE, {
         id: API_UNREACHABLE_TOAST_ID,
         duration: UNREACHABLE_TOAST_MS,

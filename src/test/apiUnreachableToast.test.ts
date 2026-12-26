@@ -77,6 +77,12 @@ describe('unreachable-server notice', () => {
         expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID })
       )
 
+      // Back online with the server down is a different problem, so it's said.
+      vi.stubGlobal('navigator', { ...navigator, onLine: true })
+      await expect(http.get('api/recipes')).rejects.toThrow()
+      expect(mockToastError).toHaveBeenLastCalledWith(API_UNREACHABLE_MESSAGE, expect.anything())
+
+      vi.stubGlobal('navigator', { ...navigator, onLine: false })
       vi.advanceTimersByTime(8000)
       await expect(http.post('api/drafts')).rejects.toThrow()
       expect(mockToastError).toHaveBeenLastCalledWith(OFFLINE_MESSAGE, expect.anything())
