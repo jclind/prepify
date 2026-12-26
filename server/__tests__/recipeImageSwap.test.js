@@ -36,6 +36,8 @@ const edit = (body = {}) =>
     })
 const stored = () => getDB().collection('recipes').findOne({ _id: ID })
 const deleted = () => admin.__deleteFile.mock.calls.map(([p]) => p)
+// A deleted photo takes the image function's three resized copies with it.
+const withCopies = name => [path(name), ...['400x400', '800x800', '1600x1600'].map(size => path(`${name}_${size}`))]
 
 beforeEach(async () => {
   await getDB().collection('recipes').deleteMany({})
@@ -48,11 +50,11 @@ beforeEach(async () => {
 })
 
 describe('replacing a recipe photo', () => {
-  it('deletes the old file and only that one', async () => {
+  it('deletes the old file and its copies, and nothing else', async () => {
     const res = await edit({ recipeImage: url('new') })
     expect(res.status).toBe(200)
     expect((await stored()).recipeImage).toBe(url('new'))
-    expect(deleted()).toEqual([path('old')])
+    expect(deleted()).toEqual(withCopies('old'))
   })
 
   it('still saves when the delete fails', async () => {
@@ -86,6 +88,12 @@ describe('never deletes', () => {
     ['another URL for the file', url('old', '?token=z')],
   ])("a file another of the author's recipes uses, by %s", async (_name, recipeImage) => {
     await seedRecipe({ _id: 'recipe-2', title: 'Twin', userId: UID, recipeImage })
+    expect((await edit({ recipeImage: url('new') })).status).toBe(200)
+    expect(deleted()).toEqual([])
+  })
+
+  it("a file whose resized copy another of the author's recipes uses", async () => {
+    await seedRecipe({ _id: 'recipe-2', title: 'Twin', userId: UID, recipeImage: url('old_400x400') })
     expect((await edit({ recipeImage: url('new') })).status).toBe(200)
     expect(deleted()).toEqual([])
   })
@@ -132,7 +140,7 @@ describe('an edit from a tab that still has the old photo', () => {
     await edit({ recipeImage: url('new') })
     expect(late.status).toBe(200)
     expect(await stored()).toMatchObject({ title: 'Fixed typo', recipeImage: url('new') })
-    expect(deleted()).toEqual([path('old')])
+    expect(deleted()).toEqual(withCopies('old'))
   })
 
   it('is refused, not applied, when the photo is replaced while it is being checked', async () => {
@@ -144,7 +152,7 @@ describe('an edit from a tab that still has the old photo', () => {
     expect(res.status).toBe(409)
     expect(res.body.code).toBe('EDIT_CONFLICT')
     expect(await stored()).toMatchObject({ title: 'Updated Title', recipeImage: url('new') })
-    expect(deleted()).toEqual([path('old')])
+    expect(deleted()).toEqual(withCopies('old'))
   })
 
   it('still answers 404 when the recipe is deleted while it is being checked', async () => {

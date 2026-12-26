@@ -256,6 +256,10 @@ interface NutrientInfo {
 }
 
 export interface NutritionDataType {
+  // Set when an ingredient edit kept these facts because the fresh lookup
+  // failed, so they describe the old ingredients. The next edit looks them up
+  // again (DV-20).
+  outdated?: true
   uri: string
   yield: number
   calories: number

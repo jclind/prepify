@@ -139,6 +139,8 @@ Neither handler loads the recipe it's rating. Consequences, all live-confirmed:
 
 > **[Reconciled 2026-12-15]:** The 2026-09-23 note overstates. Only the dedupe from M7's fix list has landed. `reportLimiter` still allows 10 reports a minute per account (`server/routes/reports.js:48`), and there is no per-target ceiling, so one account can still put 10 distinct targets in the queue each minute. The bug-report channel is still `optionalAuth` with an IP-keyed limiter and no content moderation; since [#447](https://github.com/jclind/prepify/pull/447) (1.2.17) it sends at most one admin alert email per 15 minutes. Checked: `server/routes/reports.js`, `server/routes/bugReports.js`.
 
+> **[Updated 2026-12-18]:** The report half of M7 is now covered. `POST /reports` also caps each account at 20 reports in 24 hours (`REPORT_DAILY_LIMIT`, counted from the collection, so a restart doesn't reset it) and stops taking reports on a target that has 10 open ones from users (`ALREADY_UNDER_REVIEW`). The bug-report channel is unchanged.
+
 ---
 
 ## LOW (17 — grouped)

@@ -16,7 +16,8 @@ import sharp from 'sharp'
 
 // Prepify's settings, copied from extensions/storage-resize-images.env.
 // IMG_SIZES must stay in step with RECIPE_IMAGE_VARIANT_WIDTHS in
-// src/util/recipeImageVariants.ts.
+// src/util/recipeImageVariants.ts and RECIPE_IMAGE_COPY_SIZES in
+// server/util/firebaseStorage.js, which delete the copies with the original.
 export const config = {
   includePathList: ['/recipeImages'],
   imageSizes: ['400x400', '800x800', '1600x1600'],

@@ -9,6 +9,10 @@ import {
 } from 'firebase/storage'
 import { calculateServingPrice } from 'src/util/calculateServingPrice'
 import {
+  RECIPE_IMAGE_VARIANT_WIDTHS,
+  recipeImageVariantUrl,
+} from 'src/util/recipeImageVariants'
+import {
   AccountTabCounts,
   IngredientsType,
   LabelType,
@@ -31,6 +35,15 @@ import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
 import { http } from 'src/api/http-common'
 import { v4 as uuidv4 } from 'uuid'
 
+const UPLOAD_RETRY_LIMIT_MS = 30_000
+
+export const OFFLINE_SAVE_MESSAGES = {
+  add: "You appear to be offline, so the recipe wasn't published. Reconnect and try again.",
+  edit: "You appear to be offline, so your changes weren't saved. Reconnect and try again.",
+} as const
+
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
 export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 
 // Matches the code server/middleware/writeLimiter.js's makeUserLimiter carries
@@ -40,6 +53,9 @@ export const INGREDIENT_RATE_LIMIT_CODE = 'RATE_LIMITED'
 // The other 429: server/util/paidQuota.js, when lookups are used up for the day.
 // A minute's wait doesn't help with that one.
 export const INGREDIENT_DAILY_LIMIT_CODE = 'DAILY_QUOTA_EXCEEDED'
+
+// POST /api/addRecipe from an account with no username.
+export const USERNAME_REQUIRED_CODE = 'USERNAME_REQUIRED'
 // Fallback wait when the server didn't send a usable Retry-After header
 // (shouldn't happen — express-rate-limit sets it whenever standardHeaders is
 // on — but a stale proxy/CDN could strip it).
@@ -55,8 +71,19 @@ const coerceRating = (r: unknown): number | null => {
   return Number.isNaN(n) ? null : n
 }
 
+// Why a save went through without fresh nutrition facts (DV-20). 'daily-limit'
+// is the nutrition proxy's DAILY_QUOTA_EXCEEDED 429, and 'failed' is anything
+// else that kept the lookup from answering. There's no value for Edamam
+// answering that it can't compute nutrition for these ingredients: the server
+// sends that as a 200 with null, and trying again won't change it.
+export type NutritionProblem = 'daily-limit' | 'failed'
+type NutritionLookup = {
+  nutritionData: NutritionDataType | null
+  problem?: NutritionProblem
+}
+
 type EditRecipeResult =
-  | { status: 'success'; recipe: RecipeType }
+  | { status: 'success'; recipe: RecipeType; nutritionProblem?: NutritionProblem }
   | { status: 'auth-error' }
   | { status: 'error'; message: string }
 
@@ -65,8 +92,14 @@ type EditRecipeResult =
 // medium-confidence hold (status: 'success', pendingReview: true) where the recipe
 // saved but is withheld from public reads until an admin clears it.
 export type AddRecipeResult =
-  | { status: 'success'; id: string; pendingReview: boolean }
+  | {
+      status: 'success'
+      id: string
+      pendingReview: boolean
+      nutritionProblem?: NutritionProblem
+    }
   | { status: 'auth-error' }
+  | { status: 'username-required' }
   | { status: 'error'; message: string }
 
 type GetAllRecipesParams = {
@@ -239,6 +272,11 @@ class RecipeAPIClass {
         throw new Error('Must be signed in to upload a recipe image')
       }
       const storage = getStorage()
+      // Firebase retries a failed upload for up to 10 minutes by default, with
+      // the whole form locked. Stop retrying after 30 seconds. This only ends
+      // the retries: an upload that's still sending on a slow connection
+      // finishes.
+      storage.maxUploadRetryTime = UPLOAD_RETRY_LIMIT_MS
 
       const recipeImagesRef = ref(storage, `recipeImages/${uid}/${uuidv4()}`)
       setProgress(40)
@@ -262,21 +300,35 @@ class RecipeAPIClass {
     // Cypress E2E short-circuits uploadRecipeImage (no real object is written) and
     // hands back a fake URL that isn't a valid Storage ref — nothing to delete.
     if (import.meta.env.VITE_CYPRESS === 'true') return
-    try {
-      // ref(storage, url) resolves the object from its download URL, so we don't
-      // need to thread the original StorageReference through the submit flow.
-      await deleteObject(ref(getStorage(), imageUrl))
-    } catch (err) {
+    // The image function may already have written its resized copies beside
+    // the upload, and storage.rules leaves anything there readable to anyone,
+    // so they go too. A copy it hasn't written (or skipped) isn't an error.
+    const copies = RECIPE_IMAGE_VARIANT_WIDTHS.map(w =>
+      recipeImageVariantUrl(imageUrl, w)
+    ).filter((url): url is string => url !== null)
+    // ref(storage, url) resolves the object from its download URL, so we don't
+    // need to thread the original StorageReference through the submit flow.
+    // The async callback turns a synchronous throw from getStorage or ref (an
+    // unrecognized URL) into a rejection, so it can't escape the caller's catch
+    // and hide the server's error.
+    const results = await Promise.allSettled(
+      [imageUrl, ...copies].map(async url => deleteObject(ref(getStorage(), url)))
+    )
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled') return
+      const notFound =
+        (result.reason as { code?: string } | null)?.code === 'storage/object-not-found'
+      if (i > 0 && notFound) return
       // The recipe submit already failed and its error is what the user needs to
       // see; a leftover image is a minor storage leak, so swallow this rather than
       // mask the real failure.
-      console.error('Failed to clean up orphaned recipe image:', err)
-    }
+      console.error('Failed to clean up orphaned recipe image:', result.reason)
+    })
   }
 
   // The editable subset of a recipe document, assembled from the form data plus
-  // the values computed at submit time. addRecipe layers creation-only fields
-  // (authorUsername, rating, counters…) on top; editRecipe sends it as-is. Single
+  // the values computed at submit time. addRecipe and editRecipe both send it
+  // as-is; the server stamps the author, rating, counters and timestamps. Single
   // source for the field list so the two paths can't drift.
   private buildEditableRecipeFields(
     data: RecipeFormType | RecipeEditFormType,
@@ -316,10 +368,11 @@ class RecipeAPIClass {
     // Track the image uploaded in this submit so we can delete it if the server
     // rejects the recipe after the upload (create always uploads a fresh object).
     let uploadedImageUrl = ''
+    // The image upload is the first network call, and Firebase retries it
+    // instead of failing, so say so up front when the browser knows it's offline.
+    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add }
     try {
       setProgress(10)
-      const authorUsername: string | null = await AuthAPI.getUsername()
-      if (!authorUsername) throw Error('User does not exist')
       const recipeImage: string = await this.uploadRecipeImage(
         recipeData.recipeImage,
         setProgress
@@ -333,14 +386,15 @@ class RecipeAPIClass {
       const totalTime: number = recipeData.prepTime + (recipeData.cookTime ?? 0)
       // Diet labels now come from the form (recipeData.nutritionLabels); Edamam
       // only supplies the numeric nutrition facts.
-      const nutritionData = await this.getRecipeNutrition(recipeData.ingredients)
-      // The create body carries only what the server actually reads on create
-      // (CREATABLE_RECIPE_FIELDS = editable content + authorUsername). Everything
-      // else on a recipe is server-authoritative and stamped server-side, so we
-      // don't send it: _id, the createdAt/editedAt timestamps (a client clock
-      // must not dictate the "Newest"-sort position), the zeroed rating, and the
-      // view/save/made counters. The server ignores any of these it receives —
-      // omitting them keeps the payload honest about what's authoritative.
+      const { nutritionData, problem: nutritionProblem } = await this.getRecipeNutrition(
+        recipeData.ingredients
+      )
+      // The create body carries only what the server reads on create
+      // (CREATABLE_RECIPE_FIELDS, the editable content). The server stamps the
+      // rest and ignores any of it the client sends: _id, authorUsername (from
+      // the caller's own account, and a 400 if it has none), the createdAt and
+      // editedAt timestamps (a client clock must not set the "Newest" order),
+      // the zeroed rating, and the view, save and made counters.
       const returnRecipeData: Omit<
         RecipeType,
         | '_id'
@@ -350,15 +404,13 @@ class RecipeAPIClass {
         | 'views'
         | 'numTimesSaved'
         | 'numTimesMade'
-      > = {
-        ...this.buildEditableRecipeFields(recipeData, {
-          recipeImage,
-          nutritionData,
-          servingPrice,
-          totalTime,
-        }),
-        authorUsername,
-      }
+        | 'authorUsername'
+      > = this.buildEditableRecipeFields(recipeData, {
+        recipeImage,
+        nutritionData,
+        servingPrice,
+        totalTime,
+      })
       setProgress(90)
       const result = await http.post<{ _id: string; pendingReview?: boolean }>(
         'api/addRecipe',
@@ -368,6 +420,7 @@ class RecipeAPIClass {
         status: 'success',
         id: result.data._id,
         pendingReview: !!result.data.pendingReview,
+        ...(nutritionProblem && { nutritionProblem }),
       }
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)
@@ -376,6 +429,9 @@ class RecipeAPIClass {
       await this.deleteRecipeImage(uploadedImageUrl)
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
+        if (error.response?.data?.code === USERNAME_REQUIRED_CODE) {
+          return { status: 'username-required' }
+        }
         // Surface the server's reason (e.g. a 422 moderation block) so the user
         // sees why the recipe was rejected instead of a generic "try again".
         const message =
@@ -396,6 +452,7 @@ class RecipeAPIClass {
     // Only a *newly* uploaded image is eligible for cleanup on failure — never the
     // recipe's existing stored image, which stays live when the edit is reused.
     let uploadedImageUrl = ''
+    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit }
     try {
       setProgress(10)
       // Image: only upload when the user picked a new file. Otherwise the recipe
@@ -429,17 +486,35 @@ class RecipeAPIClass {
         newIngredients.some((ingr, i) => ingr !== oldIngredients[i])
 
       let nutritionData = originalRecipe.nutritionData
-      if (ingredientsChanged) {
+      let nutritionProblem: NutritionProblem | undefined
+      // No measured ingredient is left, so there's nothing to look up, and the
+      // old facts describe ingredients that are gone. Otherwise a recipe with
+      // missing or outdated facts also looks them up again, so an author told
+      // the lookup failed can fix it with a plain edit.
+      if (ingredientsChanged && newIngredients.length === 0) {
+        nutritionData = null
+      } else if (
+        ingredientsChanged ||
+        !originalRecipe.nutritionData ||
+        originalRecipe.nutritionData.outdated
+      ) {
         // getRecipeNutrition soft-fails to null when Edamam is unreachable. Only
         // overwrite when it actually returned data — otherwise a transient lookup
         // failure during an ingredient edit would erase the recipe's existing
-        // nutrition facts for all viewers.
-        const freshNutritionData = await this.getRecipeNutrition(
-          recipeData.ingredients
-        )
-        if (freshNutritionData) {
-          nutritionData = freshNutritionData
+        // nutrition facts for all viewers. Facts kept that way describe the old
+        // ingredients, so they're marked outdated for the next edit to retry.
+        const fresh = await this.getRecipeNutrition(recipeData.ingredients)
+        if (fresh.nutritionData) {
+          nutritionData = fresh.nutritionData
+        } else if (fresh.problem && nutritionData) {
+          nutritionData = { ...nutritionData, outdated: true }
+        } else if (nutritionData?.outdated) {
+          // Edamam answered that it can't compute these ingredients. Another try
+          // would get the same answer, so stop retrying (and paying) on each edit.
+          const { outdated: _dropped, ...rest } = nutritionData
+          nutritionData = rest
         }
+        nutritionProblem = fresh.problem
       }
       setProgress(90)
       // Only the editable fields are sent; the server whitelists these and never
@@ -454,7 +529,11 @@ class RecipeAPIClass {
         `api/editRecipe?recipeId=${recipeId}`,
         payload
       )
-      return { status: 'success', recipe: res.data }
+      return {
+        status: 'success',
+        recipe: res.data,
+        ...(nutritionProblem && { nutritionProblem }),
+      }
     } catch (error: unknown) {
       console.error('editRecipe failed:', error)
       // If the edit failed after uploading a new image, that new object is orphaned
@@ -506,23 +585,29 @@ class RecipeAPIClass {
   // the Edamam app id/key server-side — they no longer ship in the client bundle.
   // Diet/health labels are no longer derived here — authors set those manually on
   // the form. Soft-fails to null so a lookup outage never blocks recipe
-  // creation/editing.
-  async getRecipeNutrition(
-    ingrArr: IngredientsType[]
-  ): Promise<NutritionDataType | null> {
+  // creation/editing, and says why in `problem` so the form can tell the author.
+  // The daily-limit code is the same one the ingredient lookup gets, from the
+  // shared paidQuota.js.
+  async getRecipeNutrition(ingrArr: IngredientsType[]): Promise<NutritionLookup> {
+    const ingr = this.buildNutritionIngredients(ingrArr)
+    // No row has a quantity, so there's nothing to look up. The server would
+    // refuse an empty list with a 400, which isn't a problem worth telling the
+    // author about.
+    if (ingr.length === 0) return { nutritionData: null }
     try {
-      const ingrData: { title: string; ingr: string[] } = {
+      const nutritionResultRes = await http.post('api/nutrition/details', {
         title: 'recipe 1',
-        ingr: this.buildNutritionIngredients(ingrArr),
-      }
-      const nutritionResultRes = await http.post('api/nutrition/details', ingrData)
-
-      const nutritionResult: NutritionDataType = nutritionResultRes.data
-
-      return nutritionResult ?? null
+        ingr,
+      })
+      const nutritionResult: NutritionDataType | null = nutritionResultRes.data
+      return { nutritionData: nutritionResult ?? null }
     } catch (error: unknown) {
       console.error('getRecipeNutrition failed:', error)
-      return null
+      const dailyLimit =
+        axios.isAxiosError(error) &&
+        error.response?.status === 429 &&
+        error.response.data?.code === INGREDIENT_DAILY_LIMIT_CODE
+      return { nutritionData: null, problem: dailyLimit ? 'daily-limit' : 'failed' }
     }
   }
 

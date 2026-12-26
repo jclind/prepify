@@ -36,10 +36,10 @@ vi.mock('src/api/http-common', () => ({
 }))
 
 // Import after mocks are in place.
-import RecipeAPI from 'src/api/recipes'
+import RecipeAPI, { OFFLINE_SAVE_MESSAGES } from 'src/api/recipes'
 import AuthAPI from 'src/api/auth'
 import { parseIngredientString, type ParsedIngredient } from '@jclind/ingredient-parser'
-import { deleteObject, ref, uploadBytes } from 'firebase/storage'
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import type {
   IngredientsType,
   RecipeEditFormType,
@@ -94,7 +94,12 @@ describe('RecipeAPI.addRecipe — nutrition soft-fail (High #4)', () => {
 
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
 
-    expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
+    expect(result).toEqual({
+      status: 'success',
+      id: 'srv-1',
+      pendingReview: false,
+      nutritionProblem: 'failed',
+    })
     // The recipe POST fires even though nutrition failed
     expect(httpPost).toHaveBeenCalledTimes(1)
     expect(httpPost.mock.calls[0][0]).toBe('api/addRecipe')
@@ -105,6 +110,125 @@ describe('RecipeAPI.addRecipe — nutrition soft-fail (High #4)', () => {
     const submittedRecipe = httpPost.mock.calls[0][1]
     expect(submittedRecipe.nutritionData).toBeNull()
     expect(submittedRecipe.nutritionLabels).toEqual(['VEGAN'])
+  })
+})
+
+// DV-27: the server stamps the author's handle from the signed-in account and
+// ignores any the client sends, so create neither looks it up nor sends it.
+describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    vi.mocked(AuthAPI.getUsername).mockClear()
+    vi.mocked(deleteObject).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+    nutritionPost.mockResolvedValue({ data: null })
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('does not fetch the username or send authorUsername', async () => {
+    httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result.status).toBe('success')
+    expect(AuthAPI.getUsername).not.toHaveBeenCalled()
+    expect(httpPost.mock.calls[0][1]).not.toHaveProperty('authorUsername')
+  })
+
+  it('returns username-required on the USERNAME_REQUIRED code, and removes the upload', async () => {
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: {
+          status: 400,
+          data: {
+            error: 'You must set a username before publishing a recipe',
+            code: 'USERNAME_REQUIRED',
+          },
+        },
+      })
+    )
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result).toEqual({ status: 'username-required' })
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+
+  // A server from before the code: the message still reaches the user.
+  it("shows the server's message when the account has no username, and removes the upload", async () => {
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: {
+          status: 400,
+          data: { error: 'You must set a username before publishing a recipe' },
+        },
+      })
+    )
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result).toEqual({
+      status: 'error',
+      message: 'You must set a username before publishing a recipe',
+    })
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Neon on #507: with no username lookup first, the image upload is the first
+// network call, and Firebase retries a failed upload for 10 minutes by default.
+describe('RecipeAPI save while offline', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    httpPut.mockReset()
+    nutritionPost.mockReset()
+    vi.mocked(uploadBytes).mockClear()
+    vi.mocked(ref).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('stops a create before the upload when the browser is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add })
+    expect(uploadBytes).not.toHaveBeenCalled()
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(httpPost).not.toHaveBeenCalled()
+  })
+
+  it('stops an edit before anything runs when the browser is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+    const result = await RecipeAPI.editRecipe(
+      'recipe-1',
+      { ...makeFormData(), recipeImage: undefined },
+      { _id: 'recipe-1', recipeImage: 'https://cdn/x.jpg', ingredients: [] } as unknown as RecipeType,
+      () => {}
+    )
+
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit })
+    expect(httpPut).not.toHaveBeenCalled()
+  })
+
+  it('caps upload retries at 30 seconds', async () => {
+    nutritionPost.mockResolvedValue({ data: null })
+    httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
+
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    const storage = vi.mocked(ref).mock.calls[0][0] as { maxUploadRetryTime?: number }
+    expect(storage.maxUploadRetryTime).toBe(30_000)
   })
 })
 
@@ -164,6 +288,162 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
       message: 'Failed to create recipe. Please try again.',
     })
     expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The image function writes three resized copies beside each upload; a save the
+// server refuses removes them with the upload.
+describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
+  const STORED =
+    'https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fu1%2Fabc?alt=media&token=t'
+  const copy = (size: string) =>
+    `https://firebasestorage.googleapis.com/v0/b/b1/o/recipeImages%2Fu1%2Fabc_${size}?alt=media`
+  const refused = () =>
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: { status: 422, data: { error: 'Moderation block' } },
+      })
+    )
+  const deletedUrls = () =>
+    vi.mocked(deleteObject).mock.calls.map(([r]) => (r as unknown as { path: string }).path)
+
+  beforeEach(() => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    nutritionPost.mockResolvedValue({ data: null })
+    vi.mocked(deleteObject).mockClear()
+    vi.mocked(getDownloadURL).mockResolvedValueOnce(STORED)
+    vi.stubEnv('VITE_CYPRESS', 'false')
+  })
+  const cleanupErrors = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter(([msg]) => msg === 'Failed to clean up orphaned recipe image:')
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    vi.mocked(deleteObject).mockReset()
+    vi.mocked(deleteObject).mockResolvedValue(undefined)
+  })
+
+  it('deletes the upload and its three copies', async () => {
+    refused()
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(deletedUrls()).toEqual([STORED, copy('400x400'), copy('800x800'), copy('1600x1600')])
+  })
+
+  it("stays quiet about a copy the image function hasn't written", async () => {
+    refused()
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(Object.assign(new Error('gone'), { code: 'storage/object-not-found' }))
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+    expect(deletedUrls()).toHaveLength(4)
+    expect(cleanupErrors(quiet)).toEqual([])
+  })
+
+  it('logs a copy that fails for any other reason', async () => {
+    refused()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'storage/unauthorized' }))
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(cleanupErrors(logged)).toHaveLength(1)
+  })
+
+  it('logs an upload that was already gone', async () => {
+    refused()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject).mockRejectedValueOnce(
+      Object.assign(new Error('gone'), { code: 'storage/object-not-found' })
+    )
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(cleanupErrors(logged)).toHaveLength(1)
+  })
+
+  // Neon: a synchronous throw from ref() used to escape addRecipe's catch,
+  // hiding the server's error and leaving the form busy.
+  it("still returns the server's error when ref() throws", async () => {
+    refused()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(ref).mockImplementation((_s: unknown, url?: string) => {
+      if (typeof url === 'string' && url.includes('_400x400')) throw new Error('storage/invalid-url')
+      return { path: url } as never
+    })
+    try {
+      const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+      expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+    } finally {
+      vi.mocked(ref).mockImplementation(((_s: unknown, path: string) => ({ path })) as never)
+    }
+  })
+
+  it('still deletes the copies when the upload delete fails, and logs it', async () => {
+    refused()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(deleteObject).mockRejectedValueOnce(new Error('storage down'))
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+    expect(deletedUrls()).toHaveLength(4)
+    expect(cleanupErrors(logged)).toHaveLength(1)
+  })
+})
+
+// DV-20: the recipe still saves without nutrition, but the result says why, so
+// the form can tell the author instead of publishing silently without it.
+describe('RecipeAPI.addRecipe — why nutrition is missing (DV-20)', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    nutritionPost.mockReset()
+    httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
+  })
+
+  it('reports the daily nutrition limit', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 429,
+        data: { error: 'Daily limit reached.', code: 'DAILY_QUOTA_EXCEEDED' },
+      },
+    })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'daily-limit' })
+    expect(httpPost.mock.calls[0][1].nutritionData).toBeNull()
+  })
+
+  it.each([
+    ['the per-minute limit', 429, 'RATE_LIMITED'],
+    ['an Edamam failure', 502, 'UPSTREAM_FAILED'],
+  ])('reports %s as failed, not the daily limit', async (_case, status, code) => {
+    nutritionPost.mockRejectedValue({ isAxiosError: true, response: { status, data: { code } } })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'failed' })
+  })
+
+  it("reports nothing when Edamam answers that it can't compute nutrition", async () => {
+    nutritionPost.mockResolvedValue({ data: null })
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
+  })
+
+  it('skips the lookup, and reports nothing, when no ingredient has a quantity', async () => {
+    const form = makeFormData()
+    form.ingredients = [
+      {
+        ...form.ingredients[0],
+        parsedIngredient: {
+          ...(form.ingredients[0] as { parsedIngredient: ParsedIngredient }).parsedIngredient,
+          quantity: null,
+          unit: null,
+          originalIngredientString: 'Salt to taste',
+        },
+      },
+    ]
+    const result = await RecipeAPI.addRecipe(form, () => {})
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
   })
 })
 
@@ -253,6 +533,122 @@ describe('RecipeAPI.editRecipe', () => {
     expect(payload.nutritionLabels).toEqual(['Vegan'])
   })
 
+  it('looks nutrition up again for a recipe that has none, even with the same ingredients', async () => {
+    nutritionPost.mockResolvedValue({ data: { uri: 'fresh' } })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = { ...makeOriginal(), nutritionData: null }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(nutritionPost).toHaveBeenCalledTimes(1)
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'fresh' })
+    expect(result).not.toHaveProperty('nutritionProblem')
+  })
+
+  it('keeps the old nutrition and reports the daily limit when an ingredient edit hits it', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { code: 'DAILY_QUOTA_EXCEEDED' } },
+    })
+    httpPut.mockResolvedValue({ data: { _id: 'recipe-1' } })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Sugar',
+            originalIngredientString: '2 cups sugar',
+          },
+        },
+      ],
+    })
+    const result = await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig', outdated: true })
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'daily-limit' })
+  })
+
+  it('looks nutrition up again for outdated facts, even with the same ingredients', async () => {
+    nutritionPost.mockResolvedValue({ data: { uri: 'fresh' } })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(nutritionPost).toHaveBeenCalledTimes(1)
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'fresh' })
+  })
+
+  it('keeps the outdated mark when the retry fails again', async () => {
+    nutritionPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { code: 'DAILY_QUOTA_EXCEEDED' } },
+    })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig', outdated: true })
+    expect(result).toMatchObject({ nutritionProblem: 'daily-limit' })
+  })
+
+  it('saves no facts when the edit leaves no measured ingredient', async () => {
+    // The old facts describe ingredients that are gone, and there's nothing to
+    // look up for the new ones.
+    httpPut.mockResolvedValue({ data: {} })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Salt',
+            quantity: null,
+            unit: null,
+            originalIngredientString: 'Salt to taste',
+          },
+        },
+      ],
+    })
+    const result = await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(nutritionPost).not.toHaveBeenCalled()
+    expect(httpPut.mock.calls[0][1].nutritionData).toBeNull()
+    expect(result).not.toHaveProperty('nutritionProblem')
+  })
+
+  it("clears the outdated mark when the retry gets Edamam's can't-compute answer", async () => {
+    // Otherwise the mark stays and every later edit makes another paid lookup.
+    nutritionPost.mockResolvedValue({ data: null })
+    httpPut.mockResolvedValue({ data: {} })
+    const original = {
+      ...makeOriginal(),
+      nutritionData: { uri: 'orig', outdated: true } as unknown as RecipeType['nutritionData'],
+    }
+    const result = await RecipeAPI.editRecipe('recipe-1', makeEditData(), original, () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig' })
+    expect(result).not.toHaveProperty('nutritionProblem')
+  })
+
+  it("doesn't mark kept facts outdated when Edamam answers it can't compute the new ones", async () => {
+    nutritionPost.mockResolvedValue({ data: null })
+    httpPut.mockResolvedValue({ data: {} })
+    const changed = makeEditData({
+      ingredients: [
+        {
+          ...sharedIngredient(),
+          parsedIngredient: {
+            ...sharedIngredient().parsedIngredient,
+            ingredient: 'Sugar',
+            originalIngredientString: '2 cups sugar',
+          },
+        },
+      ],
+    })
+    await RecipeAPI.editRecipe('recipe-1', changed, makeOriginal(), () => {})
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ uri: 'orig' })
+  })
+
   it('recomputes nutrition when the ingredients change', async () => {
     nutritionPost.mockResolvedValue({
       data: { uri: 'new', dietLabels: [], healthLabels: [] },
@@ -319,8 +715,9 @@ describe('RecipeAPI.editRecipe', () => {
     })
     const payload = httpPut.mock.calls[0][1]
     // The soft-fail must NOT erase the recipe's stored numeric nutrition; diet
-    // labels are form-driven and pass through regardless.
-    expect(payload.nutritionData).toEqual({ uri: 'orig' })
+    // labels are form-driven and pass through regardless. The kept facts are
+    // marked outdated, since they're for the old ingredients.
+    expect(payload.nutritionData).toEqual({ uri: 'orig', outdated: true })
     expect(payload.nutritionLabels).toEqual(['Vegan'])
   })
 

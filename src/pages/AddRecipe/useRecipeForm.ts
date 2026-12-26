@@ -26,7 +26,7 @@ import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { checkAchievements } from 'src/util/gamificationQuery'
 import { isStep, numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
-import RecipeAPI from 'src/api/recipes'
+import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
 import { useAuth } from 'src/context/AuthContext'
 import {
@@ -49,6 +49,14 @@ import {
 
 export type { TimeVal }
 
+// A publish the server refused because the account has no username (DV-P3).
+// The first sends the user to pick one, the second keeps them on the form
+// because their recipe couldn't be saved as a draft to come back to.
+export const USERNAME_REQUIRED_MESSAGE =
+  "Pick a username to publish your recipe. When you're back, add the photo again."
+export const USERNAME_REQUIRED_UNSAVED_MESSAGE =
+  "Your draft couldn't be saved. Keep this tab open, pick a username in a new tab, then publish again."
+
 // Same auth-expiry message on both the update and publish paths below.
 const SESSION_EXPIRED =
   'Your session has expired — please sign in again and retry.'
@@ -61,6 +69,26 @@ const notifyPendingReview = () =>
     'Your recipe was submitted and is pending review. It will appear publicly once approved.',
     { icon: React.createElement(ClockIcon), duration: 7000 }
   )
+
+// DV-20: the recipe saved, but without fresh nutrition facts. Shown after the
+// usual toast so the author knows why the facts are missing and how to add them.
+const NUTRITION_NOTICES: Record<'add' | 'edit', Record<NutritionProblem, string>> = {
+  add: {
+    'daily-limit':
+      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
+    failed: "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
+  },
+  edit: {
+    'daily-limit':
+      "Nutrition facts weren't updated. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to update them.",
+    failed: "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
+  },
+}
+const notifyNutritionProblem = (mode: 'add' | 'edit', problem?: NutritionProblem) => {
+  if (!problem) return
+  // A plain toast, which gets the info icon.
+  toast(NUTRITION_NOTICES[mode][problem], { duration: 7000 })
+}
 
 // ─── Form-field state (useReducer) ──────────────────────────────────────────
 // The recipe payload the user is building. Ancillary UI/status state (loading,
@@ -459,7 +487,7 @@ export function useRecipeForm(
   // an existing draft is unaffected.
   const canCreateDraft = hasDraftableContent(draftContent)
 
-  const { status: draftStatus, clearDraft } = useDraftAutosave({
+  const { status: draftStatus, clearDraft, saveAndGetId } = useDraftAutosave({
     content: draftContent,
     enabled: !isEditMode && hydrated,
     isSignedIn,
@@ -492,10 +520,14 @@ export function useRecipeForm(
     onSavedOnLeave: () => toast.success('Draft saved.'),
   })
 
+  // Set when the form sends the user to another page. A draft created on the
+  // way out must not pull them back by writing its id into this page's URL.
+  const leavingRef = useRef(false)
+
   // Reflect the active draft id in the URL (replace) so a refresh resumes the
   // same draft rather than starting a second one.
   useEffect(() => {
-    if (isEditMode || !draftId) return
+    if (isEditMode || !draftId || leavingRef.current) return
     if (searchParams.get('draftId') === draftId) return
     const next = new URLSearchParams(searchParams)
     next.set('draftId', draftId)
@@ -644,6 +676,11 @@ export function useRecipeForm(
         } else {
           toast.success('Recipe updated.')
         }
+        // "Added" when the recipe had no facts to update.
+        notifyNutritionProblem(
+          initialRecipe.nutritionData ? 'edit' : 'add',
+          result.nutritionProblem
+        )
         navigate(`/recipes/${initialRecipe._id}`)
       } else {
         toast.error(result.message)
@@ -653,6 +690,29 @@ export function useRecipeForm(
       const result = await RecipeAPI.addRecipe(recipeData, setLoadingProgress)
       if (result.status === 'auth-error') {
         toast.error(SESSION_EXPIRED)
+      } else if (result.status === 'username-required') {
+        // Only an account whose onboarding check never got an answer gets here.
+        // Save the draft first and link back to it: the draftId in this render
+        // can predate a draft autosave created while the publish ran. The
+        // username page sends the user back. Drafts don't keep the photo. If
+        // the draft can't be saved, leaving would lose the recipe, so stay.
+        const savedDraftId = await saveAndGetId()
+        if (savedDraftId) {
+          toast(USERNAME_REQUIRED_MESSAGE, { duration: 7000 })
+          leavingRef.current = true
+          navigate('/create-username', {
+            replace: true,
+            state: {
+              from: {
+                pathname: '/add-recipe',
+                search: `?draftId=${savedDraftId}`,
+                hash: '',
+              },
+            },
+          })
+        } else {
+          toast.error(USERNAME_REQUIRED_UNSAVED_MESSAGE, { duration: 12000 })
+        }
       } else if (result.status === 'success') {
         // Recipe is saved — remove the now-redundant draft (and stop autosave
         // from recreating it on unmount) before navigating away. Only when the
@@ -672,6 +732,7 @@ export function useRecipeForm(
           // Only a public recipe counts, so a held one has nothing to check.
           void checkAchievements(queryClient, uid)
         }
+        notifyNutritionProblem('add', result.nutritionProblem)
         navigate(`/recipes/${result.id}`)
       } else {
         toast.error(result.message)

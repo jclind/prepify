@@ -6,9 +6,13 @@ import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import AddRecipe from 'src/pages/AddRecipe/AddRecipe'
+import {
+  USERNAME_REQUIRED_MESSAGE,
+  USERNAME_REQUIRED_UNSAVED_MESSAGE,
+} from 'src/pages/AddRecipe/useRecipeForm'
 import RecipeAPI from 'src/api/recipes'
 
-const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet } =
+const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelete, draftGet, draftUpdate } =
   vi.hoisted(() => ({
     navigateFn: vi.fn(),
     toastSuccess: vi.fn(),
@@ -17,6 +21,7 @@ const { navigateFn, toastSuccess, toastError, toastBase, draftCreate, draftDelet
     // "ingredients still loading" notices.
     toastBase: vi.fn(),
     draftCreate: vi.fn(),
+    draftUpdate: vi.fn(),
     draftDelete: vi.fn(),
     draftGet: vi.fn(),
   }))
@@ -55,7 +60,7 @@ vi.mock('src/context/AuthContext', () => ({
 vi.mock('src/api/drafts', () => ({
   default: {
     createDraft: draftCreate,
-    updateDraft: vi.fn().mockResolvedValue(null),
+    updateDraft: draftUpdate,
     deleteDraft: draftDelete,
     getDraft: draftGet,
     listDrafts: vi.fn().mockResolvedValue([]),
@@ -254,12 +259,15 @@ describe('AddRecipe form', () => {
 
   beforeEach(() => {
     mockAddRecipe.mockReset()
+    ;(RecipeAPI.editRecipe as ReturnType<typeof vi.fn>).mockReset()
     navigateFn.mockReset()
     toastSuccess.mockReset()
     toastError.mockReset()
     toastBase.mockReset()
     draftCreate.mockReset()
     draftCreate.mockResolvedValue(null)
+    draftUpdate.mockReset()
+    draftUpdate.mockResolvedValue(null)
     draftDelete.mockReset()
     draftDelete.mockResolvedValue(undefined)
     draftGet.mockReset()
@@ -395,6 +403,196 @@ describe('AddRecipe form', () => {
     expect(toastSuccess).not.toHaveBeenCalledWith('Recipe published.')
     expect(toastBase).toHaveBeenCalledWith(
       expect.stringMatching(/pending review/i),
+      expect.anything()
+    )
+  })
+
+  // DV-P3: an account with no username is sent to pick one, then back to its draft.
+  it('sends an author with no username to pick one, then back to the draft', async () => {
+    const user = userEvent.setup()
+    mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    draftUpdate.mockResolvedValue({ _id: 'd1', updatedAt: '2' })
+    draftGet.mockResolvedValue({
+      _id: 'd1',
+      userId: 'u1',
+      createdAt: '1',
+      updatedAt: '1',
+      title: '',
+    })
+    renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
+    await waitFor(() => expect(draftGet).toHaveBeenCalled())
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() =>
+      expect(navigateFn).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: { pathname: '/add-recipe', search: '?draftId=d1', hash: '' } },
+      })
+    )
+    expect(toastBase).toHaveBeenCalledWith(USERNAME_REQUIRED_MESSAGE, expect.anything())
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  // Codex on DV-P3: a draft created after Publish was clicked still gets linked.
+  it('links back to a draft first saved during the refused publish', async () => {
+    const user = userEvent.setup()
+    draftCreate.mockResolvedValue({ _id: 'd2', userId: 'u1', createdAt: '1', updatedAt: '1' })
+    mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    renderAddRecipe({ initialEntries: ['/add-recipe'] })
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    expect(draftCreate).not.toHaveBeenCalled()
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() =>
+      expect(navigateFn).toHaveBeenCalledWith('/create-username', {
+        replace: true,
+        state: { from: { pathname: '/add-recipe', search: '?draftId=d2', hash: '' } },
+      })
+    )
+    expect(draftCreate).toHaveBeenCalledTimes(1)
+  })
+
+  // Neon on DV-P3: leaving without a saved draft would lose the recipe.
+  it('stays on the form when the draft for a refused publish cannot be saved', async () => {
+    const user = userEvent.setup()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    draftCreate.mockRejectedValue(new Error('drafts down'))
+    mockAddRecipe.mockResolvedValue({ status: 'username-required' })
+    renderAddRecipe({ initialEntries: ['/add-recipe'] })
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        USERNAME_REQUIRED_UNSAVED_MESSAGE,
+        expect.anything()
+      )
+    )
+    expect(navigateFn).not.toHaveBeenCalled()
+    expect(screen.getByText('Create Recipe').closest('button')).not.toBeDisabled()
+    consoleError.mockRestore()
+  })
+
+  // DV-20: the recipe saved without nutrition facts, so the author hears why
+  // right after the usual toast.
+  it('tells the author when the daily nutrition limit left a new recipe without nutrition facts', async () => {
+    const user = userEvent.setup()
+    mockAddRecipe.mockResolvedValue({
+      status: 'success',
+      id: 'new-1',
+      pendingReview: false,
+      nutritionProblem: 'daily-limit',
+    })
+    renderAddRecipe()
+    await fillAllFields(user)
+    await waitFor(() =>
+      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+    )
+    await user.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
+    expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
+    expect(toastBase).toHaveBeenCalledWith(
+      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
+      expect.anything()
+    )
+  })
+
+  it('tells the author when an edit could not update nutrition facts', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe({
+      initialRecipe: {
+        _id: 'r0',
+        title: 'Salad',
+        recipeImage: 'https://img.test/r0.png',
+        description: 'Toss and serve',
+        servings: 2,
+        prepTime: 5,
+        cookTime: 0,
+        fridgeLife: 0,
+        freezerLife: 0,
+        ingredients: [
+          {
+            id: 'row-ok',
+            parsedIngredient: {
+              ingredient: 'greens',
+              quantity: 1,
+              unit: 'cup',
+              comment: null,
+              originalIngredientString: '1 cup greens',
+            },
+            ingredientData: { totalPriceUSACents: 120, imagePath: '' },
+          },
+        ],
+        instructions: [{ id: 's1', content: 'Toss', index: 1 }],
+        cuisine: '',
+        mealTypes: ['lunch'],
+        nutritionLabels: [],
+        nutritionData: { uri: 'kept' },
+      },
+    })
+    const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+    editRecipe.mockResolvedValue({
+      status: 'success',
+      recipe: { _id: 'r0', status: 'published' },
+      nutritionProblem: 'failed',
+    })
+    await user.click(screen.getByText('Save Changes'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
+    expect(toastBase).toHaveBeenCalledWith(
+      "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
+      expect.anything()
+    )
+  })
+
+  it('says "added", not "updated", when the edited recipe had no nutrition facts', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe({
+      initialRecipe: {
+        _id: 'r0',
+        title: 'Salad',
+        recipeImage: 'https://img.test/r0.png',
+        description: 'Toss and serve',
+        servings: 2,
+        prepTime: 5,
+        cookTime: 0,
+        fridgeLife: 0,
+        freezerLife: 0,
+        ingredients: [
+          {
+            id: 'row-ok',
+            parsedIngredient: {
+              ingredient: 'greens',
+              quantity: 1,
+              unit: 'cup',
+              comment: null,
+              originalIngredientString: '1 cup greens',
+            },
+            ingredientData: { totalPriceUSACents: 120, imagePath: '' },
+          },
+        ],
+        instructions: [{ id: 's1', content: 'Toss', index: 1 }],
+        cuisine: '',
+        mealTypes: ['lunch'],
+        nutritionLabels: [],
+      },
+    })
+    const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
+    editRecipe.mockResolvedValue({
+      status: 'success',
+      recipe: { _id: 'r0', status: 'published' },
+      nutritionProblem: 'daily-limit',
+    })
+    await user.click(screen.getByText('Save Changes'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
+    expect(toastBase).toHaveBeenCalledWith(
+      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
       expect.anything()
     )
   })

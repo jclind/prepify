@@ -165,6 +165,8 @@ describe('Add Recipe', () => {
       expect(body.mealTypes).to.have.members(fullRecipeScenario.mealTypes)
       // 1800 is the calories value in nutrition-result.json.
       expect(body.nutritionData).to.have.property('calories', 1800)
+      // The server stamps the author from the signed-in account (DV-27).
+      expect(body).not.to.have.property('authorUsername')
     })
     cy.url({ timeout: 10000 }).should('include', '/recipes/cy-recipe-1')
   })

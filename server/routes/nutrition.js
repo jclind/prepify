@@ -29,6 +29,11 @@ const nutritionLimiter = makeUserLimiter({
 // use while still bounding a single rogue account hard. Charged in the handler
 // after validation and the key check, so a request that never reaches Edamam
 // isn't counted (review fix 1e).
+// Edamam's "can't compute nutrition for these ingredients" statuses, per its
+// nutrition-details docs: 404 couldn't retrieve, 422 couldn't parse, 555
+// insufficient quality.
+const EDAMAM_NO_ANSWER = new Set([404, 422, 555])
+
 const NUTRITION_QUOTA = {
   surface: 'nutrition',
   perUserDaily: 150,
@@ -93,14 +98,29 @@ router.post('/details', verifyToken, requireActive, nutritionLimiter, asyncHandl
       signal: AbortSignal.timeout(10000),
     })
 
-    // Edamam answers 404/555 when it can't compute nutrition for the given
-    // ingredients — an expected outcome, not a server fault. Treat any non-2xx
-    // as a soft failure: respond 200 with null so the client's existing
-    // null-guard keeps the recipe save working without nutrition data, and the
-    // http-common 5xx→Sentry reporter isn't tripped by routine "no data" cases.
+    // Edamam answers 404, 422, or 555 when it can't compute nutrition for the
+    // given ingredients. That's an expected outcome, not a fault: respond 200
+    // with null so the recipe saves without nutrition and the http-common
+    // 5xx→Sentry reporter isn't tripped by routine "no data" cases. Any other
+    // non-2xx (bad or revoked keys, Edamam's own 429, an outage) is a failure,
+    // so it's a 502: the client tells the author and retries on a later edit
+    // (DV-20), and Sentry sees it.
     if (!edamamRes.ok) {
-      console.warn('[nutrition/details] Edamam returned', edamamRes.status)
-      return res.json(null)
+      if (EDAMAM_NO_ANSWER.has(edamamRes.status)) {
+        console.warn('[nutrition/details] Edamam returned', edamamRes.status)
+        return res.json(null)
+      }
+      console.error('[nutrition/details] Edamam failed with', edamamRes.status)
+      // This route answers for itself, so app.js's Sentry backstop never sees
+      // it. The code tells the client's reporter this is Edamam failing, not
+      // visitors failing to reach the API.
+      Sentry.captureMessage(`Edamam failed with ${edamamRes.status}`, {
+        level: 'error',
+        tags: { edamam_status: edamamRes.status },
+      })
+      return res
+        .status(502)
+        .json({ error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' })
     }
 
     const data = await edamamRes.json()

@@ -383,6 +383,8 @@ describe('POST /addRecipe', () => {
     const noHandle = await request(server).post('/api/addRecipe').set(AUTH_HEADER).send(validBody())
     expect(noHandle.status).toBe(400)
     expect(noHandle.body.error).toMatch(/set a username/i)
+    // The form sends the user to pick one on this code (DV-P3).
+    expect(noHandle.body.code).toBe('USERNAME_REQUIRED')
   })
 
   it('ignores client-forged status, featured, rating, createdAt, and editedAt', async () => {
@@ -789,7 +791,8 @@ describe('DELETE /deleteRecipe', () => {
     const other = await db.collection('userRecipeData').findOne({ _id: OTHER_UID })
     expect(other.savedRecipes).toEqual([{ recipeId: KEEP_ID, dateSaved: '3000' }])
     expect(other.madeRecipes).toHaveLength(0)
-    expect(admin.__deleteFile).toHaveBeenCalledTimes(1)
+    // The photo and the image function's three resized copies.
+    expect(admin.__deleteFile).toHaveBeenCalledTimes(4)
   })
 
   it('does not delete a Storage file outside the owner’s prefix (Storage prefix IDOR)', async () => {
@@ -802,6 +805,16 @@ describe('DELETE /deleteRecipe', () => {
     const res = await request(server).delete(`/api/deleteRecipe?recipeId=${RECIPE_ID}`).set(AUTH_HEADER)
     expect(res.status).toBe(200)
     expect(await db.collection('recipes').findOne({ _id: RECIPE_ID })).toBeNull()
+    expect(admin.__deleteFile).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the same photo', BASE_RECIPE.recipeImage],
+    ['one of its resized copies', 'https://firebasestorage.googleapis.com/v0/b/test-bucket/o/recipeImages%2Ftest-uid%2Ftuscan_400x400.webp?alt=media'],
+  ])('keeps the photo while another of the author’s recipes uses %s', async (_label, recipeImage) => {
+    await seedRecipe({ ...BASE_RECIPE, _id: 'recipe-twin', userId: TEST_UID, recipeImage })
+    const res = await request(server).delete(`/api/deleteRecipe?recipeId=${RECIPE_ID}`).set(AUTH_HEADER)
+    expect(res.status).toBe(200)
     expect(admin.__deleteFile).not.toHaveBeenCalled()
   })
 

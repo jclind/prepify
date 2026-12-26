@@ -113,9 +113,33 @@ function profilePhotoUrlError(url, uid) {
   return ownUploadUrlError(url, path => isOwnProfilePhotoPath(path, uid), 'photoURL')
 }
 
-// Best-effort deletion of a recipe's image from Firebase Storage. Never throws:
-// an orphaned image is undesirable but must not fail (or roll back) the recipe
-// deletion it accompanies. Returns true only when a file was actually deleted.
+// The sizes the image function (functions/src/resize.ts, `imageSizes`) writes
+// beside each recipe upload. Keep in step with that list.
+const RECIPE_IMAGE_COPY_SIZES = ['400x400', '800x800', '1600x1600']
+// Extensions the function swaps for `.webp` in a copy's name. Same list as
+// supportedExtensions in functions/src/resize.ts.
+const RESIZER_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.gif', '.avif', '.jfif']
+
+// Paths of the resized copies the image function writes for `path`, by its
+// resizedPath() rule: `{uuid}` gets `{uuid}_400x400`, and `photo.jpg` gets
+// `photo_400x400.webp`.
+function recipeImageCopyPaths(path) {
+  const slash = path.lastIndexOf('/')
+  const dir = path.slice(0, slash + 1)
+  const file = path.slice(slash + 1)
+  const dot = file.lastIndexOf('.')
+  const ext = dot > 0 ? file.slice(dot) : ''
+  return RECIPE_IMAGE_COPY_SIZES.map(size =>
+    RESIZER_EXTENSIONS.includes(ext.toLowerCase())
+      ? `${dir}${file.slice(0, dot)}_${size}.webp`
+      : `${dir}${file}_${size}`
+  )
+}
+
+// Best-effort deletion of a recipe's image from Firebase Storage, along with
+// its resized copies. Never throws: an orphaned image is undesirable but must
+// not fail (or roll back) the recipe deletion it accompanies. Returns true only
+// when the original was actually deleted.
 //
 // `recipeImage` is client-supplied and the Admin SDK ignores storage.rules, so
 // the URL alone can't be trusted: a user could point their recipe at someone
@@ -124,18 +148,61 @@ function profilePhotoUrlError(url, uid) {
 // this project's bucket, is deleted. Anything else (another user's image, an avatar, a legacy flat
 // `recipeImages/{filename}` path) is left in place: an orphan beats a wrong delete.
 async function deleteRecipeImage(url, ownerUid) {
-  const parsed = parseStorageUrl(url)
-  if (!parsed) return false
-  if (!isAllowedBucket(parsed.bucket) || !isOwnRecipeImagePath(parsed.path, ownerUid)) {
-    console.warn('Skipped deleting a recipe image outside the owner\'s prefix:', parsed.bucket, parsed.path)
-    return false
-  }
   try {
-    await getStorage().bucket(parsed.bucket).file(parsed.path).delete()
+    const parsed = parseStorageUrl(url)
+    if (!parsed) return false
+    if (!isAllowedBucket(parsed.bucket) || !isOwnRecipeImagePath(parsed.path, ownerUid)) {
+      console.warn('Skipped deleting a recipe image outside the owner\'s prefix:', parsed.bucket, parsed.path)
+      return false
+    }
+    const bucket = getStorage().bucket(parsed.bucket)
+    // The copies go even when the original is already gone. A copy the function
+    // never wrote (an upload it skipped, or one it hasn't reached yet) is not
+    // an error.
+    const [original, ...copies] = await Promise.allSettled([
+      bucket.file(parsed.path).delete(),
+      ...recipeImageCopyPaths(parsed.path).map(p => bucket.file(p).delete({ ignoreNotFound: true })),
+    ])
+    for (const copy of copies) {
+      if (copy.status === 'rejected') {
+        console.error('Failed to delete a resized recipe image copy:', copy.reason?.message)
+      }
+    }
+    if (original.status === 'rejected') {
+      console.error('Failed to delete recipe image from storage:', original.reason?.message)
+      return false
+    }
     return true
   } catch (err) {
+    // A malformed escape in a stored URL (URIError from parseStorageUrl), or
+    // the SDK throwing before a request goes out.
     console.error('Failed to delete recipe image from storage:', err.message)
     return false
+  }
+}
+
+// Best-effort sweep of everything under a user's `recipeImages/{uid}/` folder,
+// for account deletion: their recipes' photos and copies, plus anything a
+// failed save or an older cleanup left behind. `recipeImageUrls` (their
+// recipes' photos) name their buckets; FIREBASE_STORAGE_BUCKET is swept too.
+// Never throws.
+async function deleteRecipeImageFolder(uid, recipeImageUrls = []) {
+  if (typeof uid !== 'string' || !uid || uid.includes('/')) return
+  const buckets = new Set([process.env.FIREBASE_STORAGE_BUCKET])
+  for (const url of recipeImageUrls) {
+    const key = storageObjectKey(url)
+    if (key) buckets.add(key.slice(0, key.indexOf('/')))
+  }
+  for (const bucket of buckets) {
+    if (!bucket || !isAllowedBucket(bucket)) continue
+    try {
+      // force: keep deleting after one file fails, instead of stopping there.
+      await getStorage().bucket(bucket).deleteFiles({ prefix: `recipeImages/${uid}/`, force: true })
+    } catch (err) {
+      // With force, the SDK rejects with the list of per-file errors.
+      const errors = Array.isArray(err) ? err : [err]
+      console.error('Failed to delete recipe images from storage:', errors.map(e => e?.message).join('; '))
+    }
   }
 }
 
@@ -273,6 +340,8 @@ module.exports = {
   recipeImageUrlError,
   profilePhotoUrlError,
   deleteRecipeImage,
+  recipeImageCopyPaths,
+  deleteRecipeImageFolder,
   storageObjectKey,
   deleteProfilePhoto,
   copyProfilePhoto,

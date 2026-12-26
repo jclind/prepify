@@ -26,6 +26,7 @@ const {
   deleteRecipeImage,
   recipeImageUrlError,
   storageObjectKey,
+  recipeImageCopyPaths,
 } = require('../util/firebaseStorage')
 const { teardownRecipeDocs } = require('../util/teardownRecipe')
 const { facetsCache } = require('../util/facetsCache')
@@ -634,7 +635,11 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // attributed and can't have completed onboarding.
   const authorDoc = await db.collection('usernames').findOne({ _id: uid })
   if (!authorDoc) {
-    return res.status(400).json({ error: 'You must set a username before publishing a recipe' })
+    return res.status(400).json({
+      error: 'You must set a username before publishing a recipe',
+      // The create form sends the user to pick one on this code.
+      code: 'USERNAME_REQUIRED',
+    })
   }
   if (!(await chargePaidQuota(req, res, RECIPE_CREATE_QUOTA))) return
 
@@ -707,20 +712,27 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   res.status(201).json({ _id: newId, pendingReview })
 }))
 
-// Delete the photo an edit replaced, so it doesn't stay in Storage with nothing
-// pointing at it. Best-effort, after the edit has committed. Kept when any of the
-// author's recipes still uses the file.
-async function deleteReplacedImage(db, { userId, recipeImage }) {
+// Delete a photo nothing points at any more (the one an edit replaced, or a
+// deleted recipe's), along with its resized copies. Best-effort, after the
+// write has committed. Kept when any of the author's recipes still uses the
+// file or one of its copies, since a recipe saved through the API can point at
+// a copy.
+async function deleteImageIfUnused(db, { userId, recipeImage }) {
   try {
     const key = storageObjectKey(recipeImage)
+    if (!key) return
+    const slash = key.indexOf('/')
+    const bucket = key.slice(0, slash)
+    const path = key.slice(slash + 1)
+    const family = new Set([key, ...recipeImageCopyPaths(path).map(p => `${bucket}/${p}`)])
     const recipes = await db
       .collection('recipes')
       .find({ userId }, { projection: { recipeImage: 1 } })
       .toArray()
-    if (recipes.some(r => storageObjectKey(r.recipeImage) === key)) return
+    if (recipes.some(r => family.has(storageObjectKey(r.recipeImage)))) return
     await deleteRecipeImage(recipeImage, userId)
   } catch (err) {
-    console.error('Failed to clean up a replaced recipe image:', err.message)
+    console.error('Failed to clean up an unused recipe image:', err.message)
   }
 }
 
@@ -865,7 +877,7 @@ router.put('/editRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     if (held) updated.status = 'pending_review'
   }
   // After the hold, so a slow delete can't leave flagged content public.
-  if (replacesImage) await deleteReplacedImage(db, recipe)
+  if (replacesImage) await deleteImageIfUnused(db, recipe)
   // The client puts this response straight into its recipe cache, so it carries
   // the same author handle and photo GET /getRecipe does (D7).
   res.json(await withAuthorIdentity(db, updated, req))
@@ -905,8 +917,9 @@ router.delete('/deleteRecipe', verifyToken, asyncHandler(async (req, res) => {
   facetsCache.invalidate()
 
   // External side effect — runs after the transaction commits and never
-  // fails the request (an orphaned image is preferable to a 500 here).
-  await deleteRecipeImage(recipe.recipeImage, recipe.userId)
+  // fails the request (an orphaned image is preferable to a 500 here). Another
+  // of the author's recipes can share the photo, so it stays while one does.
+  await deleteImageIfUnused(db, recipe)
 
   res.json({ deleted: true })
 }))
