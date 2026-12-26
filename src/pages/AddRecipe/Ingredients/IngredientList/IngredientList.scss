@@ -211,15 +211,17 @@
       }
     }
 
-    // Shown in place of the price when enrichment failed/timed out: the row is
-    // kept (the parsed ingredient is still usable) but flagged, with a one-tap
-    // retry. The warning icon swaps to the retry icon on hover/focus.
+    // Shown beside the price when enrichment failed, timed out, or found
+    // nothing: the row is kept (the parsed ingredient is still usable) but
+    // flagged, with a one-tap retry. The warning icon swaps to the retry icon on
+    // hover/focus.
     .ingr-retry {
       flex: none;
       display: grid;
       place-items: center;
-      min-width: 56px;
+      width: 30px;
       height: 30px;
+      padding: 0;
       border: none;
       background: none;
       cursor: pointer;
@@ -267,6 +269,13 @@
     // shouting; pairs with the retry control above.
     &.errored {
       background: rgba(s.$error-red, 0.06);
+      // This row holds a retry and a price. On a phone the placeholder basket
+      // gives up its space, or the name breaks mid-word.
+      @include s.below(s.$bp-sm) {
+        .img-container:has(.no-img) {
+          display: none;
+        }
+      }
     }
 
     .ingr-remove {

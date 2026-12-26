@@ -50,8 +50,7 @@ const UnpricedIngredientsModal: FC<UnpricedIngredientsModalProps> = ({
     onAfterClose={onAfterClose}
   >
     The cost per serving leaves these out, so it will look lower than it is.
-    Select "add price" on a row to fill one in. A row whose lookup failed needs a
-    retry first.
+    Select "add price" on a row to fill one in.
   </PublishWarningModal>
 )
 

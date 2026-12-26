@@ -636,6 +636,23 @@ describe('AddRecipe form', () => {
       expect(navigateFn).not.toHaveBeenCalled()
     })
 
+    it('shows an offline publish in the shared connection notice', async () => {
+      const user = userEvent.setup()
+      mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Not published.', offline: true })
+      renderAddRecipe()
+      await fillAllFields(user)
+      await waitFor(() =>
+        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+      )
+      await user.click(screen.getByText('Create Recipe'))
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith(
+          'Not published.',
+          expect.objectContaining({ id: 'api-unreachable' })
+        )
+      )
+    })
+
     it('does not navigate when addRecipe returns null', async () => {
       const user = userEvent.setup()
       mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Failed to create recipe. Please try again.' })

@@ -28,6 +28,7 @@ import { isStep, numberSteps } from 'src/util/numberSteps'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
+import { toastOfflineSave } from 'src/api/http-common'
 import { useAuth } from 'src/context/AuthContext'
 import {
   useDraftAutosave,
@@ -683,7 +684,8 @@ export function useRecipeForm(
         )
         navigate(`/recipes/${initialRecipe._id}`)
       } else {
-        toast.error(result.message)
+        if (result.offline) toastOfflineSave(result.message)
+        else toast.error(result.message)
       }
     } else {
       const recipeData: RecipeFormType = { ...formData, recipeImage: recipeImage! }
@@ -735,7 +737,8 @@ export function useRecipeForm(
         notifyNutritionProblem('add', result.nutritionProblem)
         navigate(`/recipes/${result.id}`)
       } else {
-        toast.error(result.message)
+        if (result.offline) toastOfflineSave(result.message)
+        else toast.error(result.message)
       }
     }
     setAddRecipeLoading(false)

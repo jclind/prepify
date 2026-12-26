@@ -98,8 +98,10 @@ const errorVariant = (original: string) => ({
 
 // Mirrors the real wiring: the enrichment-status map is owned by useRecipeForm
 // and passed down, so the wrapper hosts it the same way.
+let currentRows: any[] = []
 const Wrapper = () => {
   const [ingredients, setIngredients] = useState<any[]>([])
+  currentRows = ingredients
   const [statusById, setStatusById] = useState<Record<string, IngredientStatus>>(
     {}
   )
@@ -398,6 +400,79 @@ describe('IngredientsContainer — author-entered price', () => {
     const subtotal = document.querySelector('.ingredients-subtotal')
     expect(subtotal?.textContent).toContain('$1.25')
     expect(subtotal?.textContent).not.toContain('partial')
+  })
+
+  const addNotFound = async () => {
+    const user = userEvent.setup()
+    mockGetIngredientData.mockResolvedValue(errorVariant('1 tbsp chamomile'))
+    render(<Wrapper />)
+    await addIngredient(user, '1 tbsp chamomile')
+    const button = await screen.findByRole('button', {
+      name: 'Add a price for 1 tbsp chamomile',
+    })
+    return { user, button }
+  }
+
+  it('prices a row whose lookup found nothing, which settles the row', async () => {
+    const { user, button } = await addNotFound()
+    expect(screen.getByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    await user.click(button)
+    await user.type(
+      screen.getByRole('textbox', { name: 'Price in dollars for 1 tbsp chamomile' }),
+      '0.40{enter}'
+    )
+
+    await waitFor(() => expect(rowPriceText()).toBe('$0.40'))
+    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(document.querySelector('.ingredient-row.errored')).toBeNull()
+    // What gets saved: the server needs a name, and drops a price it can't read.
+    expect(currentRows).toEqual([
+      {
+        id: expect.any(String),
+        parsedIngredient: expect.objectContaining({
+          originalIngredientString: '1 tbsp chamomile',
+        }),
+        ingredientData: {
+          name: 'flour',
+          totalPriceUSACents: 40,
+          priceBasis: 'author',
+          priceConfidence: 'high',
+        },
+      },
+    ])
+    expect(document.querySelector('.ingredients-subtotal')?.textContent).not.toContain('partial')
+  })
+
+  it('brings the retry back when a not-found row has its price cleared', async () => {
+    const { user, button } = await addNotFound()
+    await user.click(button)
+    await user.keyboard('0.40{enter}')
+    await user.click(await screen.findByRole('button', { name: /\$0\.40 for 1 tbsp chamomile/ }))
+    await user.clear(screen.getByRole('textbox', { name: /Price in dollars/ }))
+    await user.keyboard('{enter}')
+
+    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    expect(rowPriceText()).toBe('add price')
+    expect(currentRows[0].ingredientData).toBeNull()
+  })
+
+  it('offers only the retry when an edit times out on a row that has data', async () => {
+    const { user } = await addUnpriced()
+    mockWithTimeout.mockRejectedValueOnce(new IngredientEnrichTimeoutError(12_000))
+    await user.click(document.querySelector('.item-btn') as HTMLElement)
+    await user.keyboard(' and more{enter}')
+
+    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add a price/ })).toBeNull()
+  })
+
+  it('leaves the row errored when the price field closes empty', async () => {
+    const { user, button } = await addNotFound()
+    await user.click(button)
+    await user.keyboard('{enter}')
+
+    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    expect(rowPriceText()).toBe('add price')
   })
 })
 
