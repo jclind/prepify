@@ -52,7 +52,7 @@ type IngredientItemProps = {
 //                so the row can say why the number is 0, since $0.00 next to
 //                "salt and pepper" otherwise reads as broken.
 //   'author'   — a price the recipe author typed for a row the parser
-//                couldn't price. Renders like 'exact', and stays a button so
+//                couldn't price or couldn't find. Renders like 'exact', and stays a button so
 //                the author can change it.
 //   'none'     — no price at all. Since @jclind/ingredient-parser 2.1.0 the
 //                parser declines rather than guessing when a measure can't be
@@ -60,7 +60,8 @@ type IngredientItemProps = {
 //                copy. It matters because calculateServingPrice skips these
 //                rows silently, so the per-serving total understates until the
 //                author supplies a price, which the row's "add price" button
-//                lets them do.
+//                lets them do. A row whose lookup failed or found nothing
+//                lands here too, and shows the button beside its retry.
 //
 // 'free' and 'none' are the pair most easily confused, and the subtotal chip
 // depends on keeping them apart: a free row is priced and must not mark the
@@ -345,7 +346,8 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
   // Writes the author's price onto the row, or clears it when the field is
   // left empty. A parser price is never overwritten here: the button only
-  // exists on 'none' and 'author' rows.
+  // exists on 'none' and 'author' rows. A row with no lookup data gets just the
+  // typed price, which settles it: the error state and its retry go away.
   //
   // Text that isn't a price keeps the field open on Enter, so the author can
   // fix it. On blur it closes without saving instead: pulling focus back would
@@ -366,8 +368,20 @@ const IngredientItem: FC<IngredientItemProps> = ({
     }
     setIngredients(prev =>
       prev.map(item => {
-        if (item.id !== id || !('parsedIngredient' in item) || !item.ingredientData) {
-          return item
+        if (item.id !== id || !('parsedIngredient' in item)) return item
+        const { ingredient: name, originalIngredientString } = item.parsedIngredient
+        if (!item.ingredientData) {
+          if (cents === null) return item
+          return {
+            id: item.id,
+            parsedIngredient: item.parsedIngredient,
+            ingredientData: {
+              name: name || originalIngredientString,
+              totalPriceUSACents: cents,
+              priceBasis: 'author',
+              priceConfidence: 'high',
+            },
+          }
         }
         const { totalPriceUSACents, priceBasis, priceConfidence, ...rest } =
           item.ingredientData
@@ -386,6 +400,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         }
       })
     )
+    if (cents !== null) setItemStatus(id, null)
     closePriceEditor()
   }
 
@@ -482,7 +497,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         </button>
       )}
 
-      {!isEditing && isParsed && !errored && isPricing && (
+      {!isEditing && isParsed && isPricing && (
         <span className='ingr-price-edit'>
           <span className='currency' aria-hidden='true'>
             $
@@ -512,7 +527,6 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
       {!isEditing &&
         isParsed &&
-        !errored &&
         !isPricing &&
         !loading &&
         (price.kind === 'none' || price.kind === 'author') && (

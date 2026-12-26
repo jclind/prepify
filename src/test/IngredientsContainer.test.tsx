@@ -399,6 +399,41 @@ describe('IngredientsContainer — author-entered price', () => {
     expect(subtotal?.textContent).toContain('$1.25')
     expect(subtotal?.textContent).not.toContain('partial')
   })
+
+  const addNotFound = async () => {
+    const user = userEvent.setup()
+    mockGetIngredientData.mockResolvedValue(errorVariant('1 tbsp chamomile'))
+    render(<Wrapper />)
+    await addIngredient(user, '1 tbsp chamomile')
+    const button = await screen.findByRole('button', {
+      name: 'Add a price for 1 tbsp chamomile',
+    })
+    return { user, button }
+  }
+
+  it('prices a row whose lookup found nothing, which settles the row', async () => {
+    const { user, button } = await addNotFound()
+    expect(screen.getByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    await user.click(button)
+    await user.type(
+      screen.getByRole('textbox', { name: 'Price in dollars for 1 tbsp chamomile' }),
+      '0.40{enter}'
+    )
+
+    await waitFor(() => expect(rowPriceText()).toBe('$0.40'))
+    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(document.querySelector('.ingredient-row.errored')).toBeNull()
+    expect(document.querySelector('.ingredients-subtotal')?.textContent).not.toContain('partial')
+  })
+
+  it('leaves the row errored when the price field closes empty', async () => {
+    const { user, button } = await addNotFound()
+    await user.click(button)
+    await user.keyboard('{enter}')
+
+    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    expect(rowPriceText()).toBe('add price')
+  })
 })
 
 describe('parseAuthorPrice', () => {

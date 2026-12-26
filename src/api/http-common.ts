@@ -77,7 +77,20 @@ export const API_UNREACHABLE_TOAST_ID = 'api-unreachable'
 export const API_UNREACHABLE_MESSAGE =
   'Could not reach Prepify. Check your connection, or try a different network.'
 export const OFFLINE_MESSAGE =
-  'You appear to be offline. Recipes will load once you reconnect.'
+  'You appear to be offline. Check your connection and try again.'
+const UNREACHABLE_TOAST_MS = 8000
+
+// A save the user asked for, stopped because they're offline. It takes the
+// shared notice's place and holds it, so a background request that fails around
+// the same time (draft autosave) can't add a second alert or replace this one.
+let offlineSaveToastUntil = 0
+export function toastOfflineSave(message: string): void {
+  offlineSaveToastUntil = Date.now() + UNREACHABLE_TOAST_MS
+  toast.error(message, {
+    id: API_UNREACHABLE_TOAST_ID,
+    duration: UNREACHABLE_TOAST_MS,
+  })
+}
 
 // Only a request axios actually sent counts. The response interceptor also
 // receives failures from the request interceptor (say, a sign-in token that
@@ -102,11 +115,11 @@ http.interceptors.response.use(
           : 'Your account is suspended.'
       toast.error(data.reason ? `${base} ${data.reason}` : base)
     }
-    if (isUnreachableError(error)) {
+    if (isUnreachableError(error) && Date.now() >= offlineSaveToastUntil) {
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false
       toast.error(offline ? OFFLINE_MESSAGE : API_UNREACHABLE_MESSAGE, {
         id: API_UNREACHABLE_TOAST_ID,
-        duration: 8000,
+        duration: UNREACHABLE_TOAST_MS,
       })
     }
     // Report server faults (5xx) and network failures (no response) to Sentry

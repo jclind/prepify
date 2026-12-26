@@ -201,7 +201,7 @@ describe('RecipeAPI save while offline', () => {
 
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
 
-    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add })
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add, offline: true })
     expect(uploadBytes).not.toHaveBeenCalled()
     expect(nutritionPost).not.toHaveBeenCalled()
     expect(httpPost).not.toHaveBeenCalled()
@@ -217,7 +217,7 @@ describe('RecipeAPI save while offline', () => {
       () => {}
     )
 
-    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit })
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, offline: true })
     expect(httpPut).not.toHaveBeenCalled()
   })
 
