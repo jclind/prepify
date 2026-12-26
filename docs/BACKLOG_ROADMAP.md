@@ -3117,3 +3117,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#509](https://github.com/jclind/prepify/pull/509) send an author with no username to pick one and back to the draft, and [#510](https://github.com/jclind/prepify/pull/510) and
   [#511](https://github.com/jclind/prepify/pull/511) delete a photo's resized copies with it.
   Released in [#513](https://github.com/jclind/prepify/pull/513); `/version` showed `942d050`.
+- **2026-12-26** — 1.2.25 on `development`: [#514](https://github.com/jclind/prepify/pull/514), from Jesse's 1.2.24 smoke test. A row whose lookup failed or found
+  nothing (`1 tablespoon chamomile`) gets the "add price" button beside its retry, and an offline publish shows one alert
+  instead of two. Codex found 1 issue and Neon 7, one in common, all fixed. Checked live on dev before and after.
