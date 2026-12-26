@@ -3116,3 +3116,4 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#507](https://github.com/jclind/prepify/pull/507) a publish skips the username lookup and stops at once offline, [#508](https://github.com/jclind/prepify/pull/508) and
   [#509](https://github.com/jclind/prepify/pull/509) send an author with no username to pick one and back to the draft, and [#510](https://github.com/jclind/prepify/pull/510) and
   [#511](https://github.com/jclind/prepify/pull/511) delete a photo's resized copies with it.
+  Released in [#513](https://github.com/jclind/prepify/pull/513); `/version` showed `942d050`.
