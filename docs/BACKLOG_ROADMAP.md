@@ -3120,3 +3120,4 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2026-12-26** — 1.2.25 on `development`: [#514](https://github.com/jclind/prepify/pull/514), from Jesse's 1.2.24 smoke test. A row whose lookup failed or found
   nothing (`1 tablespoon chamomile`) gets the "add price" button beside its retry, and an offline publish shows one alert
   instead of two. Codex found 1 issue and Neon 7, one in common, all fixed. Checked live on dev before and after.
+  Released in [#516](https://github.com/jclind/prepify/pull/516); `/version` showed `cd9c5fa`.
