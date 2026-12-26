@@ -6,6 +6,7 @@ import {
   API_UNREACHABLE_MESSAGE,
   API_UNREACHABLE_TOAST_ID,
   OFFLINE_MESSAGE,
+  toastOfflineSave,
 } from 'src/api/http-common'
 
 vi.mock('react-hot-toast', () => ({
@@ -60,6 +61,34 @@ describe('unreachable-server notice', () => {
     http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
     await expect(http.get('api/recipes')).rejects.toThrow()
     expect(mockToastError).toHaveBeenCalledWith(OFFLINE_MESSAGE, expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID }))
+  })
+
+  it('keeps one alert when a background request fails after an offline save', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('navigator', { ...navigator, onLine: false })
+      http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
+      toastOfflineSave("The recipe wasn't published.")
+      await expect(http.post('api/drafts')).rejects.toThrow()
+      expect(mockToastError).toHaveBeenCalledTimes(1)
+      // The shared id, so it also replaces a notice already on screen.
+      expect(mockToastError).toHaveBeenCalledWith(
+        "The recipe wasn't published.",
+        expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID })
+      )
+
+      // Back online with the server down is a different problem, so it's said.
+      vi.stubGlobal('navigator', { ...navigator, onLine: true })
+      await expect(http.get('api/recipes')).rejects.toThrow()
+      expect(mockToastError).toHaveBeenLastCalledWith(API_UNREACHABLE_MESSAGE, expect.anything())
+
+      vi.stubGlobal('navigator', { ...navigator, onLine: false })
+      vi.advanceTimersByTime(8000)
+      await expect(http.post('api/drafts')).rejects.toThrow()
+      expect(mockToastError).toHaveBeenLastCalledWith(OFFLINE_MESSAGE, expect.anything())
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('stays quiet for a cancelled request', async () => {

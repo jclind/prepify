@@ -85,7 +85,7 @@ type NutritionLookup = {
 type EditRecipeResult =
   | { status: 'success'; recipe: RecipeType; nutritionProblem?: NutritionProblem }
   | { status: 'auth-error' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; offline?: true }
 
 // addRecipe mirrors EditRecipeResult so the create path can surface the same
 // things an edit can: a server moderation block (status: 'error', message) and a
@@ -100,7 +100,7 @@ export type AddRecipeResult =
     }
   | { status: 'auth-error' }
   | { status: 'username-required' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; offline?: true }
 
 type GetAllRecipesParams = {
   page?: number
@@ -370,7 +370,9 @@ class RecipeAPIClass {
     let uploadedImageUrl = ''
     // The image upload is the first network call, and Firebase retries it
     // instead of failing, so say so up front when the browser knows it's offline.
-    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add }
+    if (isOffline()) {
+      return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add, offline: true }
+    }
     try {
       setProgress(10)
       const recipeImage: string = await this.uploadRecipeImage(
@@ -452,7 +454,9 @@ class RecipeAPIClass {
     // Only a *newly* uploaded image is eligible for cleanup on failure — never the
     // recipe's existing stored image, which stays live when the edit is reused.
     let uploadedImageUrl = ''
-    if (isOffline()) return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit }
+    if (isOffline()) {
+      return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, offline: true }
+    }
     try {
       setProgress(10)
       // Image: only upload when the user picked a new file. Otherwise the recipe

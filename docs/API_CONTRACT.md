@@ -85,7 +85,8 @@ Full lists live in each section's `#### DRIFT` subsection. The load-bearing ones
   2. A request that got no response (`isUnreachableError`: an axios error with no `response` that
      wasn't canceled) toasts "You appear to be offline..." when `navigator.onLine === false`, else
      "Could not reach Prepify...". The fixed toast id `api-unreachable` keeps a page of failed calls
-     to one toast.
+     to one toast. A recipe save stopped for being offline (`toastOfflineSave`) takes the same id and
+     holds it for 8 seconds while the browser stays offline, so a failed draft autosave can't add a second alert.
   3. Sentry, when enabled: a 5xx or an unreachable request is captured with `kind: 'network'`. A
      failure that isn't an axios error (the request interceptor threw, for example a token refresh)
      is captured with `kind: 'request-setup'`. Canceled requests and 4xx are not reported.
@@ -766,7 +767,7 @@ None found. Client paths, methods, request bodies, and typed response shapes (`R
 > **[Reconciled 2026-12-15]:** Stale: the quota runs as middleware after parseLimiter. Truth: it is `chargePaidQuota(req, res, PARSE_QUOTA)` inside the handler, after both body checks (fix plan 1e), so a rejected body is never counted. The `ingredients` surface still fails open on a counter error (D3). Caps, message and env overrides are unchanged. Checked: server/routes/ingredients.js:109-114 and :176.
 - **Request:** JSON body `{ ingredientString: string }` — must be a non-empty string. Rejection: `400 {error: 'ingredientString must be a non-empty string'}` (falsy or non-string). A string longer than 200 characters (`INGREDIENT_MAX_LENGTH`, the same cap as a saved ingredient line) gets `400 {error: 'ingredientString cannot exceed 200 characters'}`. Both checks run before the daily quota is charged, so neither spends quota, and the over-long string never reaches the proxy, the `ingredientMisses` telemetry, or the logs (AC-P3).
 - **Response:**
-  - `200 { ingredientData: IngredientData | null }` — `null` is a *clean lookup miss* (no Spoonacular match), returned deliberately as 200 so the client renders its soft-fail row state. When non-null: `{ name: string, imagePath?: string, totalPriceUSACents?: number (integer), possibleUnits?: string[], category?: string }` — price/image keys are **omitted** (not null) when absent.
+  - `200 { ingredientData: IngredientData | null }` — `null` is a *clean lookup miss* (no Spoonacular match), returned deliberately as 200 so the client renders its soft-fail row state. The author can retry it or type a price; a typed price is saved as `ingredientData: { name, totalPriceUSACents, priceBasis: 'author', priceConfidence: 'high' }`, the fields a found-but-unpriced row also gets, beside its lookup data. When non-null: `{ name: string, imagePath?: string, totalPriceUSACents?: number (integer), possibleUnits?: string[], category?: string }` — price/image keys are **omitted** (not null) when absent.
 
 > **[Reconciled 2026-08-27]:** Stale: the shape omits the price-provenance fields. Truth: when a price is present the response also carries `priceBasis` ('gram' or 'unit-estimate') and `priceConfidence` ('high' or 'low'), flattened beside `totalPriceUSACents` and omitted together with the price when absent (`mapIngredientData`, ingredients.js:126-144); shipped in PR #327, commit 3bc67b1, merged 2026-08-25. Checked: server/routes/ingredients.js in this tree.
   - `400 {error}` — validation, above.
