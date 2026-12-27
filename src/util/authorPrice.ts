@@ -82,16 +82,21 @@ const singularForms = (word: string): string[] => [
   word.replace(/ves$/, 'f'),
 ]
 
-// "egg" and "eggs", "tomato" and "Tomatoes".
-const isSameWord = (a: string | null, b: string | null): boolean => {
-  const [x, y] = [a, b].map(word => (word ?? '').trim().toLowerCase())
-  return singularForms(x).includes(y) || singularForms(y).includes(x)
+// "egg" and "eggs", "tomato" and "Tomatoes", "fillet of salmon" and "fillets of
+// salmon".
+const isSameName = (a: string | null, b: string | null): boolean => {
+  const [x, y] = [a, b].map(name => (name ?? '').trim().toLowerCase().split(/\s+/))
+  return (
+    x.length === y.length &&
+    x.every((word, i) => singularForms(word).includes(y[i]) || singularForms(y[i]).includes(word))
+  )
 }
 
-// A size that opens or closes a comment: "5-pound", or "diced 400 g". One in the
-// middle is a preparation, like "cut into 1-inch pieces".
-const SIZE = String.raw`\d[\d\s./-]*(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|inch(?:es)?|cm)`
-const SIZE_RE = new RegExp(`^${SIZE}\\b|\\b${SIZE}$`, 'i')
+// A size that opens one of a comment's comma-separated parts or closes the
+// comment: "5-pound", "boneless, 8 oz, trimmed", "diced 400 g". Any other is a
+// preparation, like "cut into 1-inch pieces".
+const SIZE = String.raw`\d[\d\s./-]*(?:fl\.? oz|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|lit(?:er|re)s?|pt|pints?|qt|quarts?|gal|gallons?|inch(?:es)?|cm)`
+const SIZE_RE = new RegExp(`(?:^|, *)${SIZE}\\b|\\b${SIZE}$`, 'i')
 
 // What the name, unit and amount leave out but the price depends on: "fresh" or
 // "dried", "large", and the size of each can or steak. Beside a measured amount,
@@ -101,7 +106,7 @@ const variant = ({ unit, comment, originalIngredientString }: ParsedIngredient):
   const isMeasured = UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))
   const size = containerSize
     ? `${containerSize.value} ${containerSize.unit.name}`
-    : ((!isMeasured && comment?.match(SIZE_RE)?.[0]) || '').toLowerCase().replace(/[\s-]/g, '')
+    : ((!isMeasured && comment?.match(SIZE_RE)?.[0]) || '').toLowerCase().replace(/[\s,-]/g, '')
   return [...ingredient.descriptors.map(d => d.toLowerCase()).sort(), size].join()
 }
 
@@ -113,8 +118,8 @@ export const amountRatio = (
   after: ParsedIngredient
 ): number | null => {
   if (
-    !isSameWord(before.ingredient, after.ingredient) ||
-    !isSameWord(before.unit, after.unit) ||
+    !isSameName(before.ingredient, after.ingredient) ||
+    !isSameName(before.unit, after.unit) ||
     variant(before) !== variant(after)
   ) {
     return null

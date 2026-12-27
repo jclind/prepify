@@ -33,6 +33,8 @@ describe('amountRatio', () => {
     ['1 cup (120 g) flour', '2 cups (240 g) flour', 2],
     ['1 onion', '2 onions, cut into 1-inch pieces', 2],
     ['1 cup fresh basil', '2 cups fresh basil, chopped', 2],
+    ['1 fillet of salmon', '2 fillets of salmon', 2],
+    ['1 onion, cut into 1-inch pieces, rinsed', '2 onions, cut into 2-inch pieces, rinsed', 2],
   ])('%s to %s', (before, after, expected) => {
     expect(ratio(before, after)).toBeCloseTo(expected)
   })
@@ -48,6 +50,10 @@ describe('amountRatio', () => {
     ['1 (14 oz) can beans, drained', '1 (28 oz) can beans, drained'],
     ['1 5-pound chicken', '1 10-pound chicken'],
     ['1 steak, 8 oz', '1 steak, 12 oz'],
+    ['1 steak, boneless, 8 oz, trimmed', '1 steak, boneless, 16 oz, trimmed'],
+    ['1 bottle olive oil, 1 liter', '1 bottle olive oil, 2 liter'],
+    ['1 bottle olive oil, 1 l', '1 bottle olive oil, 2 l'],
+    ['1 bottle fish sauce, 8 fl oz', '1 bottle fish sauce, 16 fl oz'],
     ['1 cup fresh basil', '1 cup dried basil'],
     ['1 small egg', '1 large egg'],
   ])('%s to %s is not the same thing', (before, after) => {

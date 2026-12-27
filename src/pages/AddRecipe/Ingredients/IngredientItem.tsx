@@ -206,8 +206,17 @@ const IngredientItem: FC<IngredientItemProps> = ({
   // The text the field opened with. Leaving it alone keeps the row as it is, so
   // looking at an estimate doesn't turn it into the author's price.
   const priceOpenedWithRef = useRef('')
+  const priceButtonRef = useRef<HTMLButtonElement>(null)
+  // Set when a key closes the field. The input that had focus is gone then, and
+  // without this nothing has focus, so a screen reader loses its place. A click
+  // elsewhere keeps the focus it moved.
+  const refocusPriceRef = useRef(false)
   useEffect(() => {
-    if (!isPricing) return
+    if (!isPricing) {
+      if (refocusPriceRef.current) priceButtonRef.current?.focus()
+      refocusPriceRef.current = false
+      return
+    }
     priceInputRef.current?.focus()
     // Typing replaces the old price.
     priceInputRef.current?.select()
@@ -369,8 +378,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
     setIsPricing(true)
   }
 
-  const closePriceEditor = () => {
+  const closePriceEditor = (byKeyboard: boolean) => {
     priceClosedRef.current = true
+    refocusPriceRef.current = byKeyboard
     setIsPricing(false)
   }
 
@@ -384,18 +394,22 @@ const IngredientItem: FC<IngredientItemProps> = ({
     if (priceClosedRef.current || !ingredient || !('parsedIngredient' in ingredient)) return
     const id = ingredient.id
     const raw = priceVal.trim()
-    if (raw === priceOpenedWithRef.current) {
-      closePriceEditor()
+    const cents = raw === '' ? null : parseAuthorPrice(raw)
+    // "3" over "3.00" is no change either.
+    if (
+      raw === priceOpenedWithRef.current ||
+      (cents !== null && cents === parseAuthorPrice(priceOpenedWithRef.current))
+    ) {
+      closePriceEditor(!fromBlur)
       return
     }
-    const cents = raw === '' ? null : parseAuthorPrice(raw)
     if (raw !== '' && cents === null) {
       toast.error(
         fromBlur
           ? 'That price wasn\'t saved. Enter a price from $0 to $500, like 1.25.'
           : 'Enter a price from $0 to $500, like 1.25.'
       )
-      if (fromBlur) closePriceEditor()
+      if (fromBlur) closePriceEditor(false)
       return
     }
     const settle = (row: typeof ingredient) =>
@@ -406,7 +420,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
       )
     )
     setItemStatus(id, settle(ingredient).ingredientData ? null : 'error')
-    closePriceEditor()
+    closePriceEditor(!fromBlur)
   }
 
   // Wired to FormInput's onBlur. Genuine blur-away (clicking elsewhere while
@@ -528,7 +542,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
                 savePrice(false)
               } else if (e.key === 'Escape') {
                 e.preventDefault()
-                closePriceEditor()
+                closePriceEditor(true)
               }
             }}
             onBlur={() => savePrice(true)}
@@ -538,6 +552,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
       {!isEditing && isParsed && canPrice && !isPricing && !loading && (
         <button
+          ref={priceButtonRef}
           type='button'
           className={`ingr-price ${price.kind}`}
           title={price.title}
