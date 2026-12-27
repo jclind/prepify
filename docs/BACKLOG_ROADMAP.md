@@ -3124,3 +3124,4 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2026-12-27** — 1.2.26 on `development`: [#517](https://github.com/jclind/prepify/pull/517) (server) and [#518](https://github.com/jclind/prepify/pull/518) (form). An author can change the price of any
   ingredient. The estimate is saved beside the typed price, so clearing the field restores it. The price scales when only
   the amount changes. Codex found 5 issues, 4 fixed and 1 skipped. Checked live on dev.
+  Released in [#520](https://github.com/jclind/prepify/pull/520); `/version` showed `130d5eb`.
