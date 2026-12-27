@@ -3125,3 +3125,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   ingredient. The estimate is saved beside the typed price, so clearing the field restores it. The price scales when only
   the amount changes. Codex found 5 issues, 4 fixed and 1 skipped. Checked live on dev.
   Released in [#520](https://github.com/jclind/prepify/pull/520); `/version` showed `130d5eb`.
+- **2026-12-27** — 1.2.27 on `development`: [#521](https://github.com/jclind/prepify/pull/521), [#522](https://github.com/jclind/prepify/pull/522) and [#523](https://github.com/jclind/prepify/pull/523). A failed save no longer locks the form for 2 minutes or
+  deletes the photo of a recipe that was saved, a failed nutrition or ingredient lookup isn't filed as an API outage, and
+  four price field fixes. Neon reviewed 1.2.26 and, twice, 1.2.27; it found the photo bug and the price ones. Codex found
+  nothing. Checked live on dev, old code against new.
