@@ -29,7 +29,10 @@ describe('amountRatio', () => {
     ['1 tbsp oil', '1 tablespoon oil', 1],
     ['salt to taste', 'salt', 1],
     ['1 (14 oz) can beans', '2 14-oz cans beans', 2],
+    ['1 (14 oz) can beans', '1 14-oz can beans, drained', 1],
     ['1 cup (120 g) flour', '2 cups (240 g) flour', 2],
+    ['1 onion', '2 onions, cut into 1-inch pieces', 2],
+    ['1 cup fresh basil', '2 cups fresh basil, chopped', 2],
   ])('%s to %s', (before, after, expected) => {
     expect(ratio(before, after)).toBeCloseTo(expected)
   })
@@ -42,6 +45,11 @@ describe('amountRatio', () => {
     ['1 cup flour', 'flour'],
     ['flour', '1 flour'],
     ['2 (14 oz) cans beans', '2 (28 oz) cans beans'],
+    ['1 (14 oz) can beans, drained', '1 (28 oz) can beans, drained'],
+    ['1 5-pound chicken', '1 10-pound chicken'],
+    ['1 steak, 8 oz', '1 steak, 12 oz'],
+    ['1 cup fresh basil', '1 cup dried basil'],
+    ['1 small egg', '1 large egg'],
   ])('%s to %s is not the same thing', (before, after) => {
     expect(ratio(before, after)).toBeNull()
   })
@@ -75,11 +83,14 @@ describe('carryAuthorPrice', () => {
     })
   })
 
-  it('gives back the first price after scaling down and up', () => {
-    const cheap = withAuthorPrice(row('1 cup flour', null), 5)
-    const down = carryAuthorPrice(cheap, row('1/8 cup flour', null))
-    const back = carryAuthorPrice(down, row('1 cup flour', null))
-    expect(Math.round(dataOf(back)?.totalPriceUSACents ?? 0)).toBe(5)
+  it.each([
+    [234, '1000 g flour', '1 g flour'],
+    [50_000, '3 cups flour', '1 cup flour'],
+  ])('gives back %i cents after scaling down and up', (cents, line, less) => {
+    const down = carryAuthorPrice(withAuthorPrice(row(line, null), cents), row(less, null))
+    const back = carryAuthorPrice(down, row(line, null))
+    expect(dataOf(back)?.totalPriceUSACents).toBeCloseTo(cents, 1)
+    expect(dataOf(back)?.totalPriceUSACents).toBeLessThanOrEqual(50_000)
   })
 
   it('takes the lookup price when scaling passes the $500 the server allows', () => {

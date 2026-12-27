@@ -1,4 +1,4 @@
-import { UNITS } from '@jclind/ingredient-parser'
+import { parse, UNITS } from '@jclind/ingredient-parser'
 import { IngredientData, IngredientsType, ParsedIngredient, PriceEstimate } from 'types'
 import { priceCents } from 'src/util/ingredientPrice'
 
@@ -88,15 +88,21 @@ const isSameWord = (a: string | null, b: string | null): boolean => {
   return singularForms(x).includes(y) || singularForms(y).includes(x)
 }
 
-const SIZE_RE =
-  /^\d[\d\s./-]*(?:fl\.? ?oz|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|lit(?:er|re)s?|inch(?:es)?|cm)\b/i
+// A size that opens or closes a comment: "5-pound", or "diced 400 g". One in the
+// middle is a preparation, like "cut into 1-inch pieces".
+const SIZE = String.raw`\d[\d\s./-]*(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|inch(?:es)?|cm)`
+const SIZE_RE = new RegExp(`^${SIZE}\\b|\\b${SIZE}$`, 'i')
 
-// The size of each item, which the parser leaves in the comment: "14 oz" in
-// "2 (14 oz) cans beans". Beside a measured amount, like "1 cup (120 g) flour",
-// it only restates the amount, so there is none.
-const itemSize = ({ unit, comment }: ParsedIngredient): string => {
-  if (UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))) return ''
-  return (comment?.match(SIZE_RE)?.[0] ?? '').toLowerCase().replace(/[\s-]/g, '')
+// What the name, unit and amount leave out but the price depends on: "fresh" or
+// "dried", "large", and the size of each can or steak. Beside a measured amount,
+// as in "1 cup (120 g) flour", a size only restates it.
+const variant = ({ unit, comment, originalIngredientString }: ParsedIngredient): string => {
+  const { ingredient, containerSize } = parse(originalIngredientString)
+  const isMeasured = UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))
+  const size = containerSize
+    ? `${containerSize.value} ${containerSize.unit.name}`
+    : ((!isMeasured && comment?.match(SIZE_RE)?.[0]) || '').toLowerCase().replace(/[\s-]/g, '')
+  return [...ingredient.descriptors.map(d => d.toLowerCase()).sort(), size].join()
 }
 
 // How much more of the same ingredient `after` is than `before`, or null when
@@ -109,7 +115,7 @@ export const amountRatio = (
   if (
     !isSameWord(before.ingredient, after.ingredient) ||
     !isSameWord(before.unit, after.unit) ||
-    itemSize(before) !== itemSize(after)
+    variant(before) !== variant(after)
   ) {
     return null
   }
@@ -118,9 +124,8 @@ export const amountRatio = (
   return after.quantity / before.quantity
 }
 
-// Tiny amounts keep fractions of a cent, so 1 cup to 1/8 cup and back is the
-// price it was.
-const scale = (cents: number, ratio: number) => Number((cents * ratio).toFixed(2))
+// Keeps fractions of a cent, so scaling down and back up gives the price it was.
+const scale = (cents: number, ratio: number) => Number((cents * ratio).toFixed(6))
 
 // Carries a typed price from `before`, a row that was just looked up again, to
 // the result, scaled to the new amount. A different ingredient, unit or item
@@ -138,8 +143,10 @@ export const carryAuthorPrice = (
   if (data?.priceBasis !== 'author' || typed === null) return after
   const ratio = amountRatio(before.parsedIngredient, after.parsedIngredient)
   if (ratio === null) return after
-  const cents = scale(typed, ratio)
-  if (cents > MAX_AUTHOR_PRICE_CENTS) return after
+  const scaled = scale(typed, ratio)
+  if (Math.round(scaled) > MAX_AUTHOR_PRICE_CENTS) return after
+  // $500 scaled down and back can land a hair over what the server allows.
+  const cents = Math.min(scaled, MAX_AUTHOR_PRICE_CENTS)
   if (after.ingredientData) return withAuthorPrice(after, cents)
   const { estimate } = data
   const kept = estimate && {

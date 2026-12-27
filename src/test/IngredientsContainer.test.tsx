@@ -50,6 +50,7 @@ vi.mock('src/pages/AddRecipe/Dnd', () => ({
 // the optimistic row text is predictable.
 vi.mock('@jclind/ingredient-parser', () => ({
   UNITS: [],
+  parse: () => ({ ingredient: { descriptors: [] }, containerSize: null }),
   parseIngredientString: (val: string) => ({
     ingredient: 'flour',
     quantity: 2,
