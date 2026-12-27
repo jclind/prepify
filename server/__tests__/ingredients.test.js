@@ -121,11 +121,7 @@ describe('POST /api/ingredients/parse', () => {
   })
 
   it('returns a generic 500 when our own handling of the answer throws', async () => {
-    ingredientParser.mockResolvedValue({
-      get data() {
-        return { get name() { throw new Error('mapping bug') } }
-      },
-    })
+    ingredientParser.mockResolvedValue(undefined)
     const res = await request(app)
       .post('/api/ingredients/parse')
       .set(AUTH_HEADER)

@@ -182,7 +182,7 @@ router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(asy
     // fixed server-side — optionally overridable via INGREDIENT_PARSER_PROXY_URL,
     // otherwise the package default. We deliberately do NOT forward any
     // client-supplied options, so a caller can't redirect the proxy target.
-    const { data } = await withTimeout(
+    const lookup = await withTimeout(
       ingredientParser(ingredientString, {
         imageSize: '100x100',
         ...(process.env.INGREDIENT_PARSER_PROXY_URL
@@ -193,7 +193,7 @@ router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(asy
     )
     lookupAnswered = true
 
-    const ingredientData = mapIngredientData(data)
+    const ingredientData = mapIngredientData(lookup.data)
 
     // Soft-fail by design: a clean lookup miss (no Spoonacular match) returns 200
     // with `ingredientData: null`. Log it so we can see which strings miss in
