@@ -3129,3 +3129,4 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   deletes the photo of a recipe that was saved, a failed nutrition or ingredient lookup isn't filed as an API outage, and
   four price field fixes. Neon reviewed 1.2.26 and, twice, 1.2.27; it found the photo bug and the price ones. Codex found
   nothing. Checked live on dev, old code against new.
+  Released in [#525](https://github.com/jclind/prepify/pull/525); `/version` showed `cecd600`.
