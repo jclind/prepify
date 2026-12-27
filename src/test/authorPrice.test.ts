@@ -34,6 +34,8 @@ describe('amountRatio', () => {
     ['1 onion', '2 onions, cut into 1-inch pieces', 2],
     ['1 cup fresh basil', '2 cups fresh basil, chopped', 2],
     ['1 fillet of salmon', '2 fillets of salmon', 2],
+    ['1 carrot, peeled, 1-inch pieces', '2 carrots, peeled, 1/2-inch pieces', 2],
+    ['1 bottle fish sauce, 8 fl. oz', '2 bottles fish sauce, 8 fl oz', 2],
     ['1 onion, cut into 1-inch pieces, rinsed', '2 onions, cut into 2-inch pieces, rinsed', 2],
   ])('%s to %s', (before, after, expected) => {
     expect(ratio(before, after)).toBeCloseTo(expected)
@@ -52,6 +54,10 @@ describe('amountRatio', () => {
     ['1 steak, 8 oz', '1 steak, 12 oz'],
     ['1 steak, boneless, 8 oz, trimmed', '1 steak, boneless, 16 oz, trimmed'],
     ['1 bottle olive oil, 1 liter', '1 bottle olive oil, 2 liter'],
+    ['1 pork shoulder, trimmed, 1-inch cubes, 3 lb', '1 pork shoulder, trimmed, 1-inch cubes, 6 lb'],
+    ['1 steak, 1-inch thick, 8 oz', '1 steak, 1-inch thick, 16 oz'],
+    ['1 steak, 1.5 lb', '1 steak, 15 lb'],
+    ['1 tortilla, 8-inch', '1 tortilla, 12-inch'],
     ['1 bottle olive oil, 1 l', '1 bottle olive oil, 2 l'],
     ['1 bottle fish sauce, 8 fl oz', '1 bottle fish sauce, 16 fl oz'],
     ['1 cup fresh basil', '1 cup dried basil'],

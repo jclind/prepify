@@ -92,11 +92,20 @@ const isSameName = (a: string | null, b: string | null): boolean => {
   )
 }
 
-// A size that opens one of a comment's comma-separated parts or closes the
-// comment: "5-pound", "boneless, 8 oz, trimmed", "diced 400 g". Any other is a
-// preparation, like "cut into 1-inch pieces".
-const SIZE = String.raw`\d[\d\s./-]*(?:fl\.? oz|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|lit(?:er|re)s?|pt|pints?|qt|quarts?|gal|gallons?|inch(?:es)?|cm)`
-const SIZE_RE = new RegExp(`(?:^|, *)${SIZE}\\b|\\b${SIZE}$`, 'i')
+// The sizes in a comment: "5-pound", "boneless, 8 oz, trimmed", "diced 400 g".
+// Anywhere but the start or end, a length is how it's cut ("peeled, 1-inch
+// pieces"), so only a weight or volume that opens a comma-separated part counts.
+const AMOUNT = String.raw`\d[\d\s./-]*`
+const WEIGHT = String.raw`fl\.? oz|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|lit(?:er|re)s?|pt|pints?|qt|quarts?|gal|gallons?`
+const ANY_SIZE = `${AMOUNT}(?:${WEIGHT}|inch(?:es)?|cm)`
+const SIZES_RE = new RegExp(`^${ANY_SIZE}\\b|, *${AMOUNT}(?:${WEIGHT})\\b|\\b${ANY_SIZE}$`, 'gi')
+
+const notedSizes = (comment: string | null): string =>
+  (comment?.match(SIZES_RE) ?? [])
+    .join()
+    .toLowerCase()
+    .replace(/fl\./g, 'fl')
+    .replace(/[\s,-]/g, '')
 
 // What the name, unit and amount leave out but the price depends on: "fresh" or
 // "dried", "large", and the size of each can or steak. Beside a measured amount,
@@ -106,7 +115,9 @@ const variant = ({ unit, comment, originalIngredientString }: ParsedIngredient):
   const isMeasured = UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))
   const size = containerSize
     ? `${containerSize.value} ${containerSize.unit.name}`
-    : ((!isMeasured && comment?.match(SIZE_RE)?.[0]) || '').toLowerCase().replace(/[\s,-]/g, '')
+    : isMeasured
+      ? ''
+      : notedSizes(comment)
   return [...ingredient.descriptors.map(d => d.toLowerCase()).sort(), size].join()
 }
 
