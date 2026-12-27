@@ -164,24 +164,28 @@
       }
     }
 
-    // 'none' and 'author' render as buttons, since selecting either opens the
-    // price field. Strip the button chrome so they keep the span look above.
+    // Selecting a price opens its field. Strip the button chrome so it keeps the
+    // look above, with a dotted underline to say it can be changed.
     button.ingr-price {
       font-family: inherit;
       cursor: pointer;
       &.none:hover {
         border-color: s.$chip-warning-amber-text;
       }
-      &.author {
+      &:not(.none) {
         background: none;
         border: none;
         padding: 0;
-        text-decoration: underline dotted s.$gray-400;
-        text-underline-offset: 3px;
         &:hover {
           color: s.$primary-text;
-          text-decoration-color: currentColor;
         }
+      }
+      .value {
+        text-decoration: underline dotted s.$gray-400;
+        text-underline-offset: 3px;
+      }
+      &:hover .value {
+        text-decoration-color: currentColor;
       }
       &:focus-visible {
         @include s.outline();
@@ -193,12 +197,17 @@
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      width: 76px;
       font-weight: 700;
       color: s.$secondary-text;
+      .amount {
+        margin-right: 4px;
+        font-size: s.$text-sm;
+        font-weight: 500;
+        white-space: nowrap;
+      }
       .ingr-price-input {
-        width: 100%;
-        min-width: 0;
+        box-sizing: border-box;
+        width: 68px;
         font: inherit;
         font-size: s.$text-base;
         text-align: right;
@@ -207,6 +216,27 @@
         border-radius: s.$radius-xs;
         &:focus-visible {
           @include s.outline();
+        }
+      }
+      // Beside the field it would squeeze the ingredient's name on a phone, so
+      // it goes under the field, where the row already has the height.
+      @include s.below(s.$bp-sm) {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        width: 84px;
+        .amount {
+          order: 1;
+          flex: 0 0 100%;
+          margin: 0;
+          font-size: s.$text-caption;
+          line-height: 1.15;
+          text-align: right;
+          white-space: normal;
+        }
+        // Shares the first line with the dollar sign, however wide that is.
+        .ingr-price-input {
+          flex: 1 1 0;
+          width: 0;
         }
       }
     }

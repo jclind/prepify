@@ -24,7 +24,7 @@ export type ParsedIngredient = {
 // (2.2.0) means the parser decided the ingredient genuinely costs nothing, so
 // the 0 is an answer rather than a missing lookup: water and ice, and amounts
 // left to the cook like "salt and pepper to taste". 'author' is Prepify's own:
-// the recipe author typed the price because the parser couldn't produce one.
+// the recipe author typed the price.
 export type PriceBasis = 'gram' | 'unit-estimate' | 'free' | 'author'
 
 // 'high' only for mass measures, where unit → grams is exact and
@@ -32,6 +32,14 @@ export type PriceBasis = 'gram' | 'unit-estimate' | 'free' | 'author'
 // flour genuinely varies ±20%) and per-item multiplication is a guess, so both
 // are 'low' and the UI labels them as estimates.
 export type PriceConfidence = 'high' | 'low'
+
+// The lookup's price for a row whose author typed their own. Never counted in a
+// total. The edit form puts it back when the author clears theirs.
+export type PriceEstimate = {
+  totalPriceUSACents: number
+  priceBasis?: Exclude<PriceBasis, 'author'>
+  priceConfidence?: PriceConfidence
+}
 
 export interface IngredientData {
   // Fields the app reads/persists today.
@@ -41,6 +49,8 @@ export interface IngredientData {
   // Absent on rows enriched before 2026-08, and absent whenever the price is.
   priceBasis?: PriceBasis
   priceConfidence?: PriceConfidence
+  // Only beside a priceBasis of 'author'.
+  estimate?: PriceEstimate
   possibleUnits?: string[]
   category?: string
   // Tolerated extras: older recipe documents persisted the full v1 enrichment

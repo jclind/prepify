@@ -8,7 +8,7 @@ import RecipeAPI, {
   INGREDIENT_DAILY_LIMIT_CODE,
   INGREDIENT_RATE_LIMIT_CODE,
 } from 'src/api/recipes'
-import { IngredientData, IngredientsType } from 'types'
+import { IngredientsType, ParsedIngredient } from 'types'
 import FormInput from 'src/Components/Form/FormInput'
 import {
   IngredientEnrichTimeoutError,
@@ -19,6 +19,14 @@ import '../ListComponents/Item.scss'
 import { TailSpin } from 'react-loader-spinner'
 import { INGREDIENT_MAX_LENGTH, LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
 import { ingredientPriceCents, priceCents } from 'src/util/ingredientPrice'
+import {
+  carryAuthorPrice,
+  estimateOf,
+  parseAuthorPrice,
+  withAuthorPrice,
+  withoutAuthorPrice,
+} from 'src/util/authorPrice'
+import { formatIngredientQuantity } from 'src/util/formatQuantity'
 import IngredientItemText from 'src/Components/IngredientItemText/IngredientItemText'
 
 
@@ -51,9 +59,8 @@ type IngredientItemProps = {
 //                to 'exact', no badge and no styling of its own. It exists only
 //                so the row can say why the number is 0, since $0.00 next to
 //                "salt and pepper" otherwise reads as broken.
-//   'author'   — a price the recipe author typed for a row the parser
-//                couldn't price or couldn't find. Renders like 'exact', and stays a button so
-//                the author can change it.
+//   'author'   — a price the recipe author typed. Renders like 'exact'.
+//                Clearing it brings back the lookup's price, if there was one.
 //   'none'     — no price at all. Since @jclind/ingredient-parser 2.1.0 the
 //                parser declines rather than guessing when a measure can't be
 //                priced, which is why this is now common enough to deserve real
@@ -62,6 +69,8 @@ type IngredientItemProps = {
 //                author supplies a price, which the row's "add price" button
 //                lets them do. A row whose lookup failed or found nothing
 //                lands here too, and shows the button beside its retry.
+//
+// Every one of them is a button that opens the price field.
 //
 // 'free' and 'none' are the pair most easily confused, and the subtotal chip
 // depends on keeping them apart: a free row is priced and must not mark the
@@ -72,6 +81,15 @@ type IngredientItemProps = {
 // markers on the strength of a missing field.
 type PriceKind = 'exact' | 'estimate' | 'free' | 'author' | 'none'
 type PriceDisplay = { text: string; kind: PriceKind; title: string }
+
+const dollars = (cents: number) => (cents / 100).toFixed(2)
+
+const PRICE_KIND_NAMES: Record<Exclude<PriceKind, 'none'>, string> = {
+  exact: '',
+  estimate: ', an estimate',
+  free: ', a free ingredient',
+  author: ', a price you entered',
+}
 
 const priceDisplay = (ingredient?: IngredientsType): PriceDisplay => {
   const data =
@@ -87,7 +105,8 @@ const priceDisplay = (ingredient?: IngredientsType): PriceDisplay => {
     }
   }
 
-  const text = `$${(cents / 100).toFixed(2)}`
+  const text = `$${dollars(cents)}`
+  const change = 'Select it to enter your own price.'
   // Before the confidence check, though a free price is always 'high': the
   // basis is the more specific fact, and reading it first keeps the branch
   // true if the parser ever downgrades a free row's confidence.
@@ -95,11 +114,18 @@ const priceDisplay = (ingredient?: IngredientsType): PriceDisplay => {
     return {
       text,
       kind: 'free',
-      title: 'This ingredient is free, so it adds nothing to the cost.',
+      title: `This ingredient is free, so it adds nothing to the cost. ${change}`,
     }
   }
   if (data?.priceBasis === 'author') {
-    return { text, kind: 'author', title: 'You entered this price. Select it to change it.' }
+    const estimate = estimateOf(data)
+    return {
+      text,
+      kind: 'author',
+      title: estimate
+        ? `You entered this price. Select it to change it, or clear it to go back to our $${dollars(estimate.totalPriceUSACents)}.`
+        : 'You entered this price. Select it to change it.',
+    }
   }
   if (data?.priceConfidence === 'low') {
     return {
@@ -107,30 +133,24 @@ const priceDisplay = (ingredient?: IngredientsType): PriceDisplay => {
       kind: 'estimate',
       title:
         data.priceBasis === 'unit-estimate'
-          ? 'Estimated from a per-item price rather than a measured amount.'
-          : 'Estimated using an average density for this ingredient, so it can be off by roughly 20%.',
+          ? `Estimated from a per-item price rather than a measured amount. ${change}`
+          : `Estimated using an average density for this ingredient, so it can be off by roughly 20%. ${change}`,
     }
   }
-  return { text, kind: 'exact', title: '' }
+  return { text, kind: 'exact', title: change }
 }
 
-// server/util/recipeLimits.js rejects a row priced above this.
-const MAX_AUTHOR_PRICE_CENTS = 50_000
-
-// "1.25", "$1.25", ".4" and "3" are all fine. Returns whole cents, or null when
-// the text isn't a price in range.
-export const parseAuthorPrice = (raw: string): number | null => {
-  const text = raw.trim().replace(/^\$\s*/, '')
-  if (!/^(\d+\.?\d*|\.\d+)$/.test(text)) return null
-  const cents = Math.round(Number(text) * 100)
-  return cents <= MAX_AUTHOR_PRICE_CENTS ? cents : null
+// What the price field is for, shown beside it: "for 2 cups", "for all 3". It's
+// the cost of the row's amount, not of the bag it came from or of one egg. Empty
+// when the row has no amount.
+const priceFieldAmount = (parsed: ParsedIngredient): string => {
+  const { quantity, minQty, maxQty, unit, unitPlural } = parsed
+  const amount = formatIngredientQuantity(quantity, minQty, maxQty)
+  if (!amount) return ''
+  const isMany = Math.max(quantity ?? 0, maxQty ?? 0) > 1
+  if (unit) return `for ${amount} ${(isMany && unitPlural) || unit}`
+  return isMany ? `for all ${amount}` : `for ${amount}`
 }
-
-// Data savePrice made for a row the lookup never answered: a name and the typed
-// price, with nothing a lookup returns. Clearing that price puts the row back to
-// having no data, so its retry comes back.
-const onlyNamed = ({ imagePath, possibleUnits, category }: IngredientData): boolean =>
-  !imagePath && !possibleUnits && !category
 
 const IngredientItem: FC<IngredientItemProps> = ({
   ingredients,
@@ -183,8 +203,14 @@ const IngredientItem: FC<IngredientItemProps> = ({
   const [priceVal, setPriceVal] = useState('')
   const priceInputRef = useRef<HTMLInputElement>(null)
   const priceClosedRef = useRef(false)
+  // The text the field opened with. Leaving it alone keeps the row as it is, so
+  // looking at an estimate doesn't turn it into the author's price.
+  const priceOpenedWithRef = useRef('')
   useEffect(() => {
-    if (isPricing) priceInputRef.current?.focus()
+    if (!isPricing) return
+    priceInputRef.current?.focus()
+    // Typing replaces the old price.
+    priceInputRef.current?.select()
   }, [isPricing])
 
   // When enrichment last 429'd, hold retryAt (epoch ms) here so the retry
@@ -299,9 +325,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
             RecipeAPI.getIngredientData(value)
           )
           if (!isCurrent()) return
-          editIngredient(id, { ...ingredientDataRes })
-          const rowError =
-            'error' in ingredientDataRes ? ingredientDataRes.error : undefined
+          const settled = carryAuthorPrice(ingredient, ingredientDataRes)
+          editIngredient(id, settled)
+          const rowError = 'error' in settled ? settled.error : undefined
           setItemStatus(id, rowError ? 'error' : null)
           // Same honest-messaging branch as the add path: a 429 is a distinct,
           // expected condition, not a generic miss, so it gets its own toast
@@ -336,11 +362,9 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
   const openPriceEditor = () => {
     const cents = ingredient ? ingredientPriceCents(ingredient) : null
-    const isAuthor =
-      ingredient && 'ingredientData' in ingredient
-        ? ingredient.ingredientData?.priceBasis === 'author'
-        : false
-    setPriceVal(isAuthor && cents !== null ? (cents / 100).toFixed(2) : '')
+    const text = cents === null ? '' : dollars(cents)
+    setPriceVal(text)
+    priceOpenedWithRef.current = text
     priceClosedRef.current = false
     setIsPricing(true)
   }
@@ -350,19 +374,20 @@ const IngredientItem: FC<IngredientItemProps> = ({
     setIsPricing(false)
   }
 
-  // Writes the author's price onto the row, or clears it when the field is
-  // left empty. A parser price is never overwritten here: the button only
-  // exists on 'none' and 'author' rows. A row with no lookup data gets just a
-  // name and the typed price, which settles it: the error state and its retry go
-  // away.
+  // Writes the author's price onto the row. Left empty, it undoes the author's
+  // price instead, and an estimate they never touched stays.
   //
   // Text that isn't a price keeps the field open on Enter, so the author can
   // fix it. On blur it closes without saving instead: pulling focus back would
   // trap a keyboard user, since Tab would land right back in the field.
   const savePrice = (fromBlur: boolean) => {
-    if (priceClosedRef.current || !ingredient) return
+    if (priceClosedRef.current || !ingredient || !('parsedIngredient' in ingredient)) return
     const id = ingredient.id
     const raw = priceVal.trim()
+    if (raw === priceOpenedWithRef.current) {
+      closePriceEditor()
+      return
+    }
     const cents = raw === '' ? null : parseAuthorPrice(raw)
     if (raw !== '' && cents === null) {
       toast.error(
@@ -373,44 +398,14 @@ const IngredientItem: FC<IngredientItemProps> = ({
       if (fromBlur) closePriceEditor()
       return
     }
+    const settle = (row: typeof ingredient) =>
+      cents === null ? withoutAuthorPrice(row) : withAuthorPrice(row, cents)
     setIngredients(prev =>
-      prev.map(item => {
-        if (item.id !== id || !('parsedIngredient' in item)) return item
-        const { ingredient: name, originalIngredientString } = item.parsedIngredient
-        if (!item.ingredientData) {
-          if (cents === null) return item
-          return {
-            id: item.id,
-            parsedIngredient: item.parsedIngredient,
-            ingredientData: {
-              name: name || originalIngredientString,
-              totalPriceUSACents: cents,
-              priceBasis: 'author',
-              priceConfidence: 'high',
-            },
-          }
-        }
-        const { totalPriceUSACents, priceBasis, priceConfidence, ...rest } =
-          item.ingredientData
-        if (cents === null) {
-          // Clearing only undoes an author price. Leave anything else alone.
-          if (priceBasis !== 'author') return item
-          return { ...item, ingredientData: onlyNamed(rest) ? null : rest }
-        }
-        return {
-          ...item,
-          ingredientData: {
-            ...rest,
-            totalPriceUSACents: cents,
-            priceBasis: 'author',
-            priceConfidence: 'high',
-          },
-        }
-      })
+      prev.map(item =>
+        item.id === id && 'parsedIngredient' in item ? settle(item) : item
+      )
     )
-    const data = 'ingredientData' in ingredient ? ingredient.ingredientData : null
-    if (cents !== null) setItemStatus(id, null)
-    else if (data?.priceBasis === 'author' && onlyNamed(data)) setItemStatus(id, 'error')
+    setItemStatus(id, settle(ingredient).ingredientData ? null : 'error')
     closePriceEditor()
   }
 
@@ -438,6 +433,8 @@ const IngredientItem: FC<IngredientItemProps> = ({
   // for the old text, so only the retry shows until that's settled.
   const canPrice = !errored || (isParsed && !ingredient.ingredientData)
   const ingredientLine = isParsed ? ingredient.parsedIngredient.originalIngredientString : ''
+  const priceAmount = isParsed ? priceFieldAmount(ingredient.parsedIngredient) : ''
+  const estimate = isParsed ? estimateOf(ingredient.ingredientData) : undefined
 
   return (
     <div
@@ -512,6 +509,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
       {!isEditing && isParsed && canPrice && isPricing && (
         <span className='ingr-price-edit'>
+          {priceAmount && <span className='amount'>{priceAmount}</span>}
           <span className='currency' aria-hidden='true'>
             $
           </span>
@@ -521,7 +519,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
             inputMode='decimal'
             className='ingr-price-input'
             aria-label={`Price in dollars for ${ingredientLine}`}
-            placeholder='0.00'
+            placeholder={estimate ? dollars(estimate.totalPriceUSACents) : '0.00'}
             value={priceVal}
             onChange={e => setPriceVal(e.target.value)}
             onKeyDown={e => {
@@ -538,63 +536,32 @@ const IngredientItem: FC<IngredientItemProps> = ({
         </span>
       )}
 
-      {!isEditing &&
-        isParsed &&
-        canPrice &&
-        !isPricing &&
-        !loading &&
-        (price.kind === 'none' || price.kind === 'author') && (
-          <button
-            type='button'
-            className={`ingr-price ${price.kind}`}
-            title={price.title}
-            // The visible "add price" doesn't say which ingredient, and a list
-            // of identical button names is useless to a screen-reader user.
-            aria-label={
-              price.kind === 'none'
-                ? `Add a price for ${ingredientLine}`
-                : `${price.text} for ${ingredientLine}, a price you entered. Change it`
-            }
-            onClick={e => {
-              e.stopPropagation()
-              openPriceEditor()
-            }}
-          >
-            {price.text}
-          </button>
-        )}
-
-      {!isEditing &&
-        isParsed &&
-        !errored &&
-        !isPricing &&
-        (loading || (price.kind !== 'none' && price.kind !== 'author')) && (
-        <span
-          className={`ingr-price ${loading ? 'na' : price.kind}`}
-          title={loading ? undefined : price.title || undefined}
+      {!isEditing && isParsed && canPrice && !isPricing && !loading && (
+        <button
+          type='button'
+          className={`ingr-price ${price.kind}`}
+          title={price.title}
+          // The visible text doesn't say which ingredient, and a list of
+          // identical button names is useless to a screen-reader user. The title
+          // is read after this as the button's description.
+          aria-label={
+            price.kind === 'none'
+              ? `Add a price for ${ingredientLine}`
+              : `${price.text} for ${ingredientLine}${PRICE_KIND_NAMES[price.kind]}. Change it`
+          }
+          onClick={e => {
+            e.stopPropagation()
+            openPriceEditor()
+          }}
         >
-          {loading ? '' : price.text}
-          {/* Same reasoning as the estimate badge below: `title` alone is read
-              inconsistently, so a screen-reader user would hear "$0.00" and
-              nothing explaining it. No badge here, only the sentence. */}
-          {!loading && price.kind === 'free' && (
-            <span className='sr-only'>{price.title}</span>
-          )}
-          {!loading && price.kind === 'estimate' && (
-            <>
-              {/* The badge is decoration for this purpose: `aria-label` on a
-                  span with no role isn't honored, so it announced as the bare
-                  string "est" (or nothing) and the explanation in `title` is
-                  read inconsistently too. Hide the glyph, carry the real
-                  sentence in .sr-only — the same sentence sighted users get
-                  from the tooltip. */}
-              <span className='est' aria-hidden='true'>
-                est
-              </span>
-              <span className='sr-only'>{price.title}</span>
-            </>
-          )}
-        </span>
+          {price.kind === 'none' ? price.text : <span className='value'>{price.text}</span>}
+          {price.kind === 'estimate' && <span className='est'>est</span>}
+        </button>
+      )}
+
+      {/* Holds the price's place while the lookup runs. */}
+      {!isEditing && isParsed && !errored && !isPricing && loading && (
+        <span className='ingr-price na' />
       )}
 
       <button
