@@ -11,6 +11,7 @@ import AddLabel from 'src/pages/AddRecipe/AddLabel/AddLabel'
 import IngredientList from 'src/pages/AddRecipe/Ingredients/IngredientList/IngredientList'
 import IngredientsInput from 'src/pages/AddRecipe/Ingredients/IngredientsInput'
 import { AddBoxHandle } from 'src/pages/AddRecipe/leftoverText'
+import { carryAuthorPrice } from 'src/util/authorPrice'
 import { ingredientPriceCents } from 'src/util/ingredientPrice'
 import { isUnpricedIngredient } from 'src/util/unpricedIngredients'
 import {
@@ -66,8 +67,13 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
       setItemStatus(id, 'loading')
       const isCurrent = startLookup(id)
       try {
-        const enriched = await withTimeout(RecipeAPI.getIngredientData(rawValue))
+        const looked = await withTimeout(RecipeAPI.getIngredientData(rawValue))
         if (!isCurrent()) return
+        // Retrying a row whose edit timed out must not drop its typed price.
+        const enriched = carryAuthorPrice(
+          ingredientsRef.current.find(ingr => ingr.id === id),
+          looked
+        )
         setIngredients(prev =>
           prev.map(ingr => (ingr.id === id ? { ...enriched, id } : ingr))
         )
