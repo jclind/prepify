@@ -216,6 +216,7 @@ describe('client payloads accepted and sanitized', () => {
       ...draftPayload(),
       ingredients: [
         row({ ...typed, priceBasis: 'gram', estimate }),
+        row({ ...typed, totalPriceUSACents: null, estimate }),
         row({ ...typed, estimate: { priceBasis: 'gram' } }),
         row({ ...typed, estimate: { ...estimate, note: 'x' } }),
       ],
@@ -223,6 +224,7 @@ describe('client payloads accepted and sanitized', () => {
     expect(draft.status).toBe(201)
     expect(draft.body.ingredients.map((r) => r.ingredientData)).toEqual([
       { ...typed, priceBasis: 'gram' },
+      { ...typed, totalPriceUSACents: null },
       typed,
       { ...typed, estimate },
     ])

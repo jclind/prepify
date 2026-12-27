@@ -133,7 +133,8 @@ const INGREDIENT_DATA = (v) => {
   const data = INGREDIENT_DATA_FIELDS(v)
   if (!data?.estimate) return data
   const { estimate, ...rest } = data
-  const isKept = data.priceBasis === 'author' && 'totalPriceUSACents' in estimate
+  const isAuthorPriced = data.priceBasis === 'author' && isPriceCents(data.totalPriceUSACents)
+  const isKept = isAuthorPriced && 'totalPriceUSACents' in estimate
   return isKept ? data : rest
 }
 // A failed lookup the author kept (src/api/recipes.ts getIngredientData).
