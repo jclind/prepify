@@ -180,6 +180,54 @@ describe('client payloads accepted and sanitized', () => {
     }
   })
 
+  // The parser's price an author typed over, so the form can put it back.
+  it('keeps ingredientData.estimate beside an author price, through create, edit and drafts', async () => {
+    const estimate = { totalPriceUSACents: 0, priceBasis: 'free', priceConfidence: 'high' }
+    const typed = { name: 'flour', totalPriceUSACents: 400, priceBasis: 'author', priceConfidence: 'high', estimate }
+    const sent = clientPayload()
+    sent.ingredients = [parsedRow('x', '1 cup flour', { ingredientData: typed })]
+
+    const res = await create(sent)
+    expect(res.status).toBe(201)
+    const recipes = getDB().collection('recipes')
+    const stored = await recipes.findOne({ _id: new ObjectId(res.body._id) })
+    expect(stored.ingredients).toEqual(sent.ingredients)
+    // 400 cents over 4 servings: the estimate adds nothing.
+    expect(stored.servingPrice).toBe(100)
+
+    const older = { totalPriceUSACents: 42.35 } // a row priced before priceBasis existed
+    const edited = await request(server)
+      .put(`/api/editRecipe?recipeId=${res.body._id}`)
+      .set(AUTH)
+      .send({ ...sent, ingredients: [parsedRow('x', '1 cup flour', { ingredientData: { ...typed, estimate: older } })] })
+    expect(edited.status).toBe(200)
+    expect(edited.body.ingredients[0].ingredientData.estimate).toEqual(older)
+
+    const draft = await createDraft({ ...draftPayload(), ingredients: sent.ingredients })
+    expect(draft.status).toBe(201)
+    expect(draft.body.ingredients).toEqual(sent.ingredients)
+  })
+
+  it('drops an estimate that has no author price beside it, no price in it, or unknown keys', async () => {
+    const estimate = { totalPriceUSACents: 42, priceBasis: 'gram', priceConfidence: 'low' }
+    const typed = { name: 'flour', totalPriceUSACents: 400, priceBasis: 'author', priceConfidence: 'high' }
+    const row = (ingredientData) => parsedRow('x', '1 cup flour', { ingredientData })
+    const draft = await createDraft({
+      ...draftPayload(),
+      ingredients: [
+        row({ ...typed, priceBasis: 'gram', estimate }),
+        row({ ...typed, estimate: { priceBasis: 'gram' } }),
+        row({ ...typed, estimate: { ...estimate, note: 'x' } }),
+      ],
+    })
+    expect(draft.status).toBe(201)
+    expect(draft.body.ingredients.map((r) => r.ingredientData)).toEqual([
+      { ...typed, priceBasis: 'gram' },
+      typed,
+      { ...typed, estimate },
+    ])
+  })
+
   it('drops unknown nested keys on create', async () => {
     const p = clientPayload()
     p.ingredients[1] = {
@@ -247,6 +295,28 @@ describe('high-signal schema & security rejections', () => {
     expect(badStep.status).toBe(400)
     expect(badStep.body.error).toMatch(/step or a section label/)
     expect(moderateText).not.toHaveBeenCalled()
+  })
+
+  it('rejects a malformed price estimate', async () => {
+    const cases = [
+      ['42', /estimate must be an object/],
+      [null, /estimate must be an object/],
+      [{ totalPriceUSACents: -1 }, /estimate must be a number of \$0 or more/],
+      [{ totalPriceUSACents: '42' }, /estimate must be a number of \$0 or more/],
+      [{ totalPriceUSACents: 42, priceBasis: 'author' }, /estimate basis must be one of/],
+    ]
+    for (const [estimate, pattern] of cases) {
+      const res = await createDraft({
+        ...draftPayload(),
+        ingredients: [
+          parsedRow('x', '1 cup flour', {
+            ingredientData: { name: 'flour', totalPriceUSACents: 400, priceBasis: 'author', priceConfidence: 'high', estimate },
+          }),
+        ],
+      })
+      expect(res.status).toBe(400)
+      expect(res.body.error).toMatch(pattern)
+    }
   })
 
   it('wires the same validator into PUT /editRecipe and POST/PUT /drafts', async () => {
