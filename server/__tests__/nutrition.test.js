@@ -128,16 +128,28 @@ describe('POST /api/nutrition/details', () => {
       capture.mockRestore()
     })
 
-    it('returns a generic 500 (not the raw error) when fetch throws', async () => {
-      global.fetch = jest.fn().mockRejectedValue(new Error('network exploded'))
+    // Reaching Edamam and failing is Edamam's fault, not the API's: a plain 500
+    // here counted toward the "visitors can't reach the API" alert.
+    it.each([
+      ['times out', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
+      ['has a network failure', () => Promise.reject(new TypeError('fetch failed'))],
+      [
+        'answers with something that is not JSON',
+        () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('bad json')) }),
+      ],
+    ])('returns 502 UPSTREAM_FAILED and reports it when Edamam %s', async (_name, answer) => {
+      global.fetch = jest.fn(answer)
+      const capture = jest.spyOn(Sentry, 'captureException').mockImplementation(() => {})
 
       const res = await request(app)
         .post('/api/nutrition/details')
         .set(AUTH_HEADER)
         .send({ ingr: ['2 cups flour'] })
 
-      expect(res.status).toBe(500)
-      expect(res.body).toHaveProperty('error', 'Internal server error')
+      expect(res.status).toBe(502)
+      expect(res.body).toEqual({ error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' })
+      expect(capture).toHaveBeenCalledTimes(1)
+      capture.mockRestore()
     })
   })
 })
