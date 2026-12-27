@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event'
 import IngredientsContainer from 'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer'
 import RecipeAPI from 'src/api/recipes'
 import { toast } from 'react-hot-toast'
-import { parseAuthorPrice } from 'src/pages/AddRecipe/Ingredients/IngredientItem'
 import {
   IngredientEnrichTimeoutError,
   IngredientStatus,
@@ -50,6 +49,8 @@ vi.mock('src/pages/AddRecipe/Dnd', () => ({
 // Local, synchronous parse (the real one is a library fn) — echo the input so
 // the optimistic row text is predictable.
 vi.mock('@jclind/ingredient-parser', () => ({
+  UNITS: [],
+  parse: () => ({ ingredient: { descriptors: [] }, containerSize: null }),
   parseIngredientString: (val: string) => ({
     ingredient: 'flour',
     quantity: 2,
@@ -474,25 +475,122 @@ describe('IngredientsContainer — author-entered price', () => {
     expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
     expect(rowPriceText()).toBe('add price')
   })
-})
 
-describe('parseAuthorPrice', () => {
-  it('reads dollars into whole cents', () => {
-    expect(parseAuthorPrice('1.25')).toBe(125)
-    expect(parseAuthorPrice('$1.25')).toBe(125)
-    expect(parseAuthorPrice(' .4 ')).toBe(40)
-    expect(parseAuthorPrice('3')).toBe(300)
-    expect(parseAuthorPrice('3.')).toBe(300)
-    expect(parseAuthorPrice('0')).toBe(0)
-    expect(parseAuthorPrice('1.256')).toBe(126)
-    expect(parseAuthorPrice('500')).toBe(50_000)
+  // A row the lookup priced at $3.00, with the field open on it.
+  const openEstimate = async () => {
+    const user = userEvent.setup()
+    mockGetIngredientData.mockResolvedValue(
+      priced({ totalPriceUSACents: 300, priceBasis: 'gram', priceConfidence: 'low' })
+    )
+    render(<Wrapper />)
+    await addIngredient(user, '2 cups flour')
+    await user.click(
+      await screen.findByRole('button', { name: /\$3\.00 for 2 cups flour, an estimate/ })
+    )
+    return { user, input: screen.getByRole('textbox', { name: /Price in dollars/ }) }
+  }
+
+  it('replaces an estimate, keeps it on the row, and puts it back when cleared', async () => {
+    const { user, input } = await openEstimate()
+    expect(input).toHaveValue('3.00')
+    expect(screen.getByText('for 2 cups')).toBeInTheDocument()
+    // The old price is selected, so typing replaces it.
+    await user.keyboard('4.50{enter}')
+
+    expect(rowPriceText()).toBe('$4.50')
+    expect(document.querySelector('.ingredients-subtotal')?.textContent).toContain('$4.50')
+    const estimate = { totalPriceUSACents: 300, priceBasis: 'gram', priceConfidence: 'low' }
+    expect(currentRows[0].ingredientData).toEqual({
+      name: 'flour',
+      totalPriceUSACents: 450,
+      priceBasis: 'author',
+      priceConfidence: 'high',
+      estimate,
+    })
+
+    // A second typed price must not become the estimate.
+    await user.click(screen.getByRole('button', { name: /a price you entered/ }))
+    await user.keyboard('5{enter}')
+    await user.click(screen.getByRole('button', { name: /a price you entered/ }))
+    await user.clear(screen.getByRole('textbox', { name: /Price in dollars/ }))
+    expect(screen.getByPlaceholderText('3.00')).toBeInTheDocument()
+    await user.keyboard('{enter}')
+
+    expect(rowPriceText()).toBe('$3.00est')
+    expect(currentRows[0].ingredientData).toEqual({ name: 'flour', ...estimate })
+    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
   })
 
-  it('rejects anything the server would', () => {
-    expect(parseAuthorPrice('500.01')).toBeNull()
-    expect(parseAuthorPrice('-1')).toBeNull()
-    expect(parseAuthorPrice('abc')).toBeNull()
-    expect(parseAuthorPrice('1,25')).toBeNull()
-    expect(parseAuthorPrice('')).toBeNull()
+  it.each([
+    ['Enter', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{enter}')],
+    ['a click away', (user: ReturnType<typeof userEvent.setup>) => user.click(document.body)],
+    [
+      'an empty field',
+      (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Backspace}{enter}'),
+    ],
+  ])('leaves an untouched estimate an estimate after %s', async (_, close) => {
+    const { user } = await openEstimate()
+    await close(user)
+    expect(rowPriceText()).toBe('$3.00est')
+    expect(currentRows[0].ingredientData.priceBasis).toBe('gram')
+  })
+
+  const editRow = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    await user.click(document.querySelector('.item-btn') as HTMLElement)
+    const input = document.querySelector('.edit-input input') as HTMLInputElement
+    await user.clear(input)
+    await user.type(input, `${text}{enter}`)
+  }
+
+  it('scales a typed price when an edit changes only the amount', async () => {
+    const { user } = await openEstimate()
+    await user.keyboard('4{enter}')
+    mockGetIngredientData.mockResolvedValue({
+      ...enriched('3 cups flour'),
+      parsedIngredient: { ...enriched('3 cups flour').parsedIngredient, quantity: 3 },
+      ingredientData: { name: 'flour', totalPriceUSACents: 460 },
+    })
+    await editRow(user, '3 cups flour')
+
+    await waitFor(() => expect(rowPriceText()).toBe('$6.00'))
+    expect(currentRows[0].ingredientData.estimate).toEqual({ totalPriceUSACents: 460 })
+  })
+
+  it('keeps a typed price when the edit lookup fails, without an error on the row', async () => {
+    const { user } = await openEstimate()
+    await user.keyboard('4{enter}')
+    mockGetIngredientData.mockResolvedValue(errorVariant('2 cups flour, sifted'))
+    await editRow(user, '2 cups flour, sifted')
+
+    await waitFor(() =>
+      expect(currentRows[0].parsedIngredient.originalIngredientString).toBe('2 cups flour, sifted')
+    )
+    expect(rowPriceText()).toBe('$4.00')
+    expect(currentRows[0]).not.toHaveProperty('error')
+    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+  })
+
+  it('takes the new price when an edit changes the ingredient', async () => {
+    const { user } = await openEstimate()
+    await user.keyboard('4{enter}')
+    mockGetIngredientData.mockResolvedValue({
+      ...enriched('2 cups sugar'),
+      parsedIngredient: { ...enriched('2 cups sugar').parsedIngredient, ingredient: 'sugar' },
+      ingredientData: { name: 'sugar', totalPriceUSACents: 150 },
+    })
+    await editRow(user, '2 cups sugar')
+
+    await waitFor(() => expect(rowPriceText()).toBe('$1.50'))
+    expect(currentRows[0].ingredientData).toEqual({ name: 'sugar', totalPriceUSACents: 150 })
+  })
+
+  it('keeps a typed price through the retry after a timed-out edit', async () => {
+    const { user } = await openEstimate()
+    await user.keyboard('4{enter}')
+    mockWithTimeout.mockRejectedValueOnce(new IngredientEnrichTimeoutError(12_000))
+    await editRow(user, '9 cups flour')
+    await user.click(await screen.findByLabelText('Retry ingredient lookup'))
+
+    await waitFor(() => expect(rowPriceText()).toBe('$4.00'))
   })
 })

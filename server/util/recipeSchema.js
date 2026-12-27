@@ -5,6 +5,7 @@
 // CDN is rejected. Length caps that recipeLimits.js already owns (title,
 // description, the typed ingredient line, instruction text) stay there.
 const { CUISINES, MEAL_TYPES, DIET_LABELS } = require('./recipeTags')
+const { isPriceCents } = require('./ingredientPrice')
 
 // Section labels share the instruction cap: the instruction label box allows
 // 1000 characters, and a lower server cap would fail draft autosaves silently.
@@ -97,21 +98,45 @@ const PARSED_INGREDIENT = shape(
   },
   'An ingredient'
 )
+const priceConfidence = oneOf(['high', 'low'], 'An ingredient price confidence')
+// The parser's price for a row whose author typed their own. The edit form puts
+// it back when the author clears theirs. Nothing here counts it toward a total.
+const PRICE_ESTIMATE = shape(
+  {
+    totalPriceUSACents: (v) => {
+      if (!isPriceCents(v)) fail('An ingredient price estimate must be a number of $0 or more')
+      return v
+    },
+    priceBasis: oneOf(['gram', 'unit-estimate', 'free'], 'An ingredient price estimate basis'),
+    priceConfidence,
+  },
+  'An ingredient price estimate'
+)
 // What routes/ingredients.js mapIngredientData returns, plus an author price.
-const INGREDIENT_DATA = shape(
+const INGREDIENT_DATA_FIELDS = shape(
   {
     name: text(PARSED_TEXT_MAX_LENGTH, 'An ingredient name'),
     imagePath: ingredientImage,
     // Range checked by validateRecipeBounds.
     totalPriceUSACents: num('An ingredient price'),
     priceBasis: oneOf(['gram', 'unit-estimate', 'free', 'author'], 'An ingredient price basis'),
-    priceConfidence: oneOf(['high', 'low'], 'An ingredient price confidence'),
+    priceConfidence,
+    estimate: PRICE_ESTIMATE,
     possibleUnits: list(text(UNIT_MAX_LENGTH, 'An ingredient unit'), 'Possible units'),
     category: text(PARSED_TEXT_MAX_LENGTH, 'An ingredient category'),
   },
   'Ingredient data',
   true
 )
+// An estimate is kept only beside an author price, and only with a price in it.
+const INGREDIENT_DATA = (v) => {
+  const data = INGREDIENT_DATA_FIELDS(v)
+  if (!data?.estimate) return data
+  const { estimate, ...rest } = data
+  const isAuthorPriced = data.priceBasis === 'author' && isPriceCents(data.totalPriceUSACents)
+  const isKept = isAuthorPriced && 'totalPriceUSACents' in estimate
+  return isKept ? data : rest
+}
 // A failed lookup the author kept (src/api/recipes.ts getIngredientData).
 const ROW_ERROR = shape(
   { message: text(300, 'An ingredient error'), code: text(UNIT_MAX_LENGTH, 'An ingredient error'), retryAt: num('An ingredient error') },
