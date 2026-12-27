@@ -221,14 +221,18 @@ describe('RecipeAPI save while offline', () => {
     expect(httpPut).not.toHaveBeenCalled()
   })
 
-  it('caps upload retries at 30 seconds', async () => {
+  it('caps upload and download-link retries at 30 seconds', async () => {
     nutritionPost.mockResolvedValue({ data: null })
     httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
 
     await RecipeAPI.addRecipe(makeFormData(), () => {})
 
-    const storage = vi.mocked(ref).mock.calls[0][0] as { maxUploadRetryTime?: number }
+    const storage = vi.mocked(ref).mock.calls[0][0] as {
+      maxUploadRetryTime?: number
+      maxOperationRetryTime?: number
+    }
     expect(storage.maxUploadRetryTime).toBe(30_000)
+    expect(storage.maxOperationRetryTime).toBe(30_000)
   })
 })
 
@@ -275,7 +279,7 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
     httpPost.mockRejectedValue(
       Object.assign(new Error('rejected'), {
         isAxiosError: true,
-        response: { status: 500, data: {} },
+        response: { status: 403, data: {} },
       })
     )
     vi.mocked(deleteObject).mockRejectedValueOnce(new Error('storage down'))
@@ -289,7 +293,49 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
     })
     expect(deleteObject).toHaveBeenCalledTimes(1)
   })
+
+  // The server can write the recipe and then fail, or its answer can get lost.
+  it.each([
+    ['no answer', undefined],
+    ['a 500', { status: 500, data: {} }],
+    ['a 502 from the edge', { status: 502, data: {} }],
+  ])('keeps the image after %s, since the recipe may be saved', async (_name, response) => {
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('failed'), { isAxiosError: true, response })
+    )
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result.status).toBe('error')
+    expect(deleteObject).not.toHaveBeenCalled()
+  })
+
+  it('deletes the image when the request never went out', async () => {
+    httpPost.mockRejectedValue(new Error('token refresh failed'))
+
+    await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+
+  // Firebase keeps retrying the delete when the connection drops. The author's
+  // error can't wait for that.
+  it("doesn't wait for a cleanup that hangs", async () => {
+    httpPost.mockRejectedValue(
+      Object.assign(new Error('rejected'), { isAxiosError: true, response: { status: 422, data: {} } })
+    )
+    vi.mocked(deleteObject).mockReturnValueOnce(new Promise(() => {}))
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+
+    expect(result.status).toBe('error')
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
 })
+
+// addRecipe and editRecipe don't wait for the cleanup, so a test that reads its
+// result does.
+const cleanupSettled = () => new Promise(resolve => setTimeout(resolve, 0))
 
 // The image function writes three resized copies beside each upload; a save the
 // server refuses removes them with the upload.
@@ -340,6 +386,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
     expect(result).toEqual({ status: 'error', message: 'Moderation block' })
     expect(deletedUrls()).toHaveLength(4)
+    await cleanupSettled()
     expect(cleanupErrors(quiet)).toEqual([])
   })
 
@@ -350,6 +397,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'storage/unauthorized' }))
     await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await cleanupSettled()
     expect(cleanupErrors(logged)).toHaveLength(1)
   })
 
@@ -360,6 +408,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
       Object.assign(new Error('gone'), { code: 'storage/object-not-found' })
     )
     await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await cleanupSettled()
     expect(cleanupErrors(logged)).toHaveLength(1)
   })
 
@@ -375,6 +424,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     try {
       const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
       expect(result).toEqual({ status: 'error', message: 'Moderation block' })
+      await cleanupSettled()
     } finally {
       vi.mocked(ref).mockImplementation(((_s: unknown, path: string) => ({ path })) as never)
     }
@@ -387,6 +437,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
     expect(result).toEqual({ status: 'error', message: 'Moderation block' })
     expect(deletedUrls()).toHaveLength(4)
+    await cleanupSettled()
     expect(cleanupErrors(logged)).toHaveLength(1)
   })
 })
@@ -737,13 +788,13 @@ describe('RecipeAPI.editRecipe', () => {
     expect(result).toEqual({ status: 'auth-error' })
   })
 
-  it('deletes a newly uploaded image when the edit fails (X3)', async () => {
+  it('deletes a newly uploaded image when the server refuses the edit (X3)', async () => {
     vi.mocked(deleteObject).mockClear()
     vi.stubEnv('VITE_CYPRESS', 'false')
     httpPut.mockRejectedValue(
       Object.assign(new Error('rejected'), {
         isAxiosError: true,
-        response: { status: 500, data: {} },
+        response: { status: 409, data: {} },
       })
     )
     const withImage = makeEditData({
@@ -757,13 +808,43 @@ describe('RecipeAPI.editRecipe', () => {
     expect(vi.mocked(ref).mock.calls.at(-1)?.[1]).toBe('https://fake.cdn/image.jpg')
   })
 
+  it("keeps a new image when the edit's answer is lost, since it may be saved", async () => {
+    vi.mocked(deleteObject).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+    httpPut.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }))
+    const withImage = makeEditData({
+      recipeImage: new File([''], 'new.jpg', { type: 'image/jpeg' }),
+    })
+
+    await RecipeAPI.editRecipe('recipe-1', withImage, makeOriginal(), () => {})
+
+    expect(deleteObject).not.toHaveBeenCalled()
+  })
+
+  it("doesn't wait for a cleanup that hangs", async () => {
+    vi.mocked(deleteObject).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+    httpPut.mockRejectedValue(
+      Object.assign(new Error('rejected'), { isAxiosError: true, response: { status: 422, data: {} } })
+    )
+    vi.mocked(deleteObject).mockReturnValueOnce(new Promise(() => {}))
+    const withImage = makeEditData({
+      recipeImage: new File([''], 'new.jpg', { type: 'image/jpeg' }),
+    })
+
+    const result = await RecipeAPI.editRecipe('recipe-1', withImage, makeOriginal(), () => {})
+
+    expect(result.status).toBe('error')
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+
   it('does NOT delete the existing image when the edit reuses it and fails (X3)', async () => {
     vi.mocked(deleteObject).mockClear()
     vi.stubEnv('VITE_CYPRESS', 'false')
     httpPut.mockRejectedValue(
       Object.assign(new Error('rejected'), {
         isAxiosError: true,
-        response: { status: 500, data: {} },
+        response: { status: 409, data: {} },
       })
     )
 

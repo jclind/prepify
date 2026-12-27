@@ -403,6 +403,43 @@ describe('IngredientsContainer — author-entered price', () => {
     expect(subtotal?.textContent).not.toContain('partial')
   })
 
+  it.each([
+    ['saving with Enter', '1.25{enter}', '$1.25'],
+    ['canceling with Escape', '1.25{escape}', 'add price'],
+  ])('puts focus back on the price after %s', async (_name, keys, shown) => {
+    const { user, button } = await addUnpriced()
+    await user.click(button)
+    await user.keyboard(keys)
+
+    await waitFor(() => expect(rowPriceText()).toBe(shown))
+    expect(document.querySelector('.ingr-price')).toHaveFocus()
+  })
+
+  it('leaves focus where a click moved it', async () => {
+    const { user, button } = await addUnpriced()
+    await user.click(button)
+    await user.keyboard('1.25')
+    const add = document.querySelector('input[placeholder="Add ingredients to your recipe."]') as HTMLElement
+    await user.click(add)
+
+    await waitFor(() => expect(rowPriceText()).toBe('$1.25'))
+    expect(add).toHaveFocus()
+  })
+
+  it('keeps an estimate when the same price is typed another way', async () => {
+    const user = userEvent.setup()
+    mockGetIngredientData.mockResolvedValue(
+      priced({ totalPriceUSACents: 300, priceBasis: 'gram', priceConfidence: 'low' })
+    )
+    render(<Wrapper />)
+    await addIngredient(user, '2 cups flour')
+    await user.click(await screen.findByRole('button', { name: /\$3\.00 for 2 cups flour/ }))
+    await user.keyboard('3{enter}')
+
+    await waitFor(() => expect(document.querySelector('.ingr-price.estimate')).not.toBeNull())
+    expect(currentRows[0].ingredientData).toMatchObject({ priceBasis: 'gram' })
+  })
+
   const addNotFound = async () => {
     const user = userEvent.setup()
     mockGetIngredientData.mockResolvedValue(errorVariant('1 tbsp chamomile'))

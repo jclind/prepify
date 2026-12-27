@@ -174,13 +174,15 @@ router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(asy
       .json({ error: `ingredientString cannot exceed ${INGREDIENT_MAX_LENGTH} characters` })
   }
   if (!(await chargePaidQuota(req, res, PARSE_QUOTA))) return
+  // Until the lookup answers, a throw is the proxy's failure, not ours.
+  let lookupAnswered = false
   try {
     // v2 is key-free on the client: the parser calls the hosted proxy (which
     // holds the Spoonacular key), so no API key is passed here. The proxy URL is
     // fixed server-side — optionally overridable via INGREDIENT_PARSER_PROXY_URL,
     // otherwise the package default. We deliberately do NOT forward any
     // client-supplied options, so a caller can't redirect the proxy target.
-    const { data } = await withTimeout(
+    const lookup = await withTimeout(
       ingredientParser(ingredientString, {
         imageSize: '100x100',
         ...(process.env.INGREDIENT_PARSER_PROXY_URL
@@ -189,8 +191,9 @@ router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(asy
       }),
       PARSE_TIMEOUT_MS
     )
+    lookupAnswered = true
 
-    const ingredientData = mapIngredientData(data)
+    const ingredientData = mapIngredientData(lookup.data)
 
     // Soft-fail by design: a clean lookup miss (no Spoonacular match) returns 200
     // with `ingredientData: null`. Log it so we can see which strings miss in
@@ -216,18 +219,25 @@ router.post('/parse', verifyToken, requireActive, parseLimiter, asyncHandler(asy
     }
     return res.json({ ingredientData })
   } catch (err) {
-    // A throw here is an EnrichError (proxy/network failure) — distinct from a
-    // clean miss. Full error with stack so we can debug proxy outages in prod.
+    // Nearly always an EnrichError (proxy/network failure) or the 15s cap —
+    // distinct from a clean miss. Full error with stack so we can debug proxy outages in prod.
     console.error(
       '[ingredients/parse] enrichment threw',
       JSON.stringify({ ingredientString, message: err && err.message }),
       err && err.stack
     )
-    // Report to Sentry. This route returns its own 500 rather than forwarding
+    // Report to Sentry. This route returns its own error rather than forwarding
     // via next(err), so the app.js backstop never sees it — without this the
     // fault reaches the user and the Railway log but not error monitoring.
     // Proven blind in the 2026-08 prod logs. Capture can't change the response.
     Sentry.captureException(err)
+    // The code tells the client's reporter this isn't visitors failing to reach
+    // the API, as in nutrition.js.
+    if (!lookupAnswered) {
+      return res
+        .status(502)
+        .json({ error: 'Ingredient lookup failed', code: 'UPSTREAM_FAILED' })
+    }
     return res.status(500).json({ error: GENERIC_500_MESSAGE })
   }
 }))

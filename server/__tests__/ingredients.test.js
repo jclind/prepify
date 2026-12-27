@@ -1,6 +1,6 @@
 /**
  * POST /api/ingredients/parse — length cap, v2 mapping (rounding, CDN rewrite,
- * price provenance), SSRF options guard, clean miss, and generic 500 handling.
+ * price provenance), SSRF options guard, clean miss, and failed lookups.
  */
 
 jest.mock('@jclind/ingredient-parser', () => ({
@@ -109,13 +109,24 @@ describe('POST /api/ingredients/parse', () => {
     expect(res.body).toEqual({ ingredientData: null })
   })
 
-  it('returns a generic 500 (not the raw error) when ingredientParser throws', async () => {
+  // A plain 500 here counted toward the "visitors can't reach the API" alert.
+  it('returns 502 UPSTREAM_FAILED (not the raw error) when the lookup fails', async () => {
     ingredientParser.mockRejectedValue(new Error('proxy exploded'))
     const res = await request(app)
       .post('/api/ingredients/parse')
       .set(AUTH_HEADER)
       .send({ ingredientString: '2 cups flour' })
+    expect(res.status).toBe(502)
+    expect(res.body).toEqual({ error: 'Ingredient lookup failed', code: 'UPSTREAM_FAILED' })
+  })
+
+  it('returns a generic 500 when our own handling of the answer throws', async () => {
+    ingredientParser.mockResolvedValue(undefined)
+    const res = await request(app)
+      .post('/api/ingredients/parse')
+      .set(AUTH_HEADER)
+      .send({ ingredientString: '2 cups flour' })
     expect(res.status).toBe(500)
-    expect(res.body).toHaveProperty('error', 'Internal server error')
+    expect(res.body).toEqual({ error: 'Internal server error' })
   })
 })

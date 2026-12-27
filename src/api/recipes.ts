@@ -35,7 +35,7 @@ import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
 import { http } from 'src/api/http-common'
 import { v4 as uuidv4 } from 'uuid'
 
-const UPLOAD_RETRY_LIMIT_MS = 30_000
+const STORAGE_RETRY_LIMIT_MS = 30_000
 
 export const OFFLINE_SAVE_MESSAGES = {
   add: "You appear to be offline, so the recipe wasn't published. Reconnect and try again.",
@@ -43,6 +43,12 @@ export const OFFLINE_SAVE_MESSAGES = {
 } as const
 
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
+// Whether a failed save means the recipe can't be in the database: the server
+// refused it, or the request never went out. A 5xx or a lost answer can come
+// after the write.
+const wasNotSaved = (error: unknown) =>
+  !axios.isAxiosError(error) || (!!error.response && error.response.status < 500)
 
 export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 
@@ -276,7 +282,9 @@ class RecipeAPIClass {
       // the whole form locked. Stop retrying after 30 seconds. This only ends
       // the retries: an upload that's still sending on a slow connection
       // finishes.
-      storage.maxUploadRetryTime = UPLOAD_RETRY_LIMIT_MS
+      storage.maxUploadRetryTime = STORAGE_RETRY_LIMIT_MS
+      // The same for getDownloadURL below, which has its own limit of 2 minutes.
+      storage.maxOperationRetryTime = STORAGE_RETRY_LIMIT_MS
 
       const recipeImagesRef = ref(storage, `recipeImages/${uid}/${uuidv4()}`)
       setProgress(40)
@@ -290,11 +298,14 @@ class RecipeAPIClass {
     }
   }
 
-  // Best-effort cleanup for a recipe image we just uploaded to Storage but which
-  // ended up orphaned — the create/edit request to the server failed *after* the
-  // upload succeeded, so the object exists with no recipe pointing at it. Call this
+  // Best-effort cleanup for a recipe image we just uploaded to Storage, after a
+  // save that didn't go through left it with no recipe pointing at it. Call this
   // only with a URL for an image uploaded in the *current* submit (never an existing
-  // recipe's stored image, which the edit path may reuse unchanged).
+  // recipe's stored image, which the edit path may reuse unchanged), and only when
+  // wasNotSaved: a saved recipe whose answer got lost still needs its photo, and a
+  // leftover file is the smaller problem.
+  // Don't await it: Firebase keeps retrying a delete when the connection drops,
+  // and the form would stay locked that long. It never rejects.
   private deleteRecipeImage = async (imageUrl: string): Promise<void> => {
     if (!imageUrl) return
     // Cypress E2E short-circuits uploadRecipeImage (no real object is written) and
@@ -426,9 +437,7 @@ class RecipeAPIClass {
       }
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)
-      // The recipe wasn't created, so any image we uploaded for it is now an
-      // orphan — remove it (best-effort; never masks the error below).
-      await this.deleteRecipeImage(uploadedImageUrl)
+      if (wasNotSaved(error)) void this.deleteRecipeImage(uploadedImageUrl)
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
         if (error.response?.data?.code === USERNAME_REQUIRED_CODE) {
@@ -540,10 +549,9 @@ class RecipeAPIClass {
       }
     } catch (error: unknown) {
       console.error('editRecipe failed:', error)
-      // If the edit failed after uploading a new image, that new object is orphaned
-      // (the recipe still points at its old image) — remove it. uploadedImageUrl is
-      // empty when the edit reused the existing image, so that stays untouched.
-      await this.deleteRecipeImage(uploadedImageUrl)
+      // uploadedImageUrl is empty when the edit reused the existing image, so that
+      // stays untouched.
+      if (wasNotSaved(error)) void this.deleteRecipeImage(uploadedImageUrl)
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
         // Surface the server's reason (e.g. 403 Forbidden, 404 Not found) so a

@@ -3,7 +3,6 @@ const Sentry = require('@sentry/node')
 const { verifyToken, requireActive } = require('../middleware/auth')
 const { makeUserLimiter } = require('../middleware/writeLimiter')
 const { chargePaidQuota } = require('../util/paidQuota')
-const { GENERIC_500_MESSAGE } = require('../util/respondServerError')
 const { asyncHandler } = require('../util/asyncHandler')
 const { MAX_INGREDIENTS } = require('../util/recipeLimits')
 
@@ -33,6 +32,11 @@ const nutritionLimiter = makeUserLimiter({
 // nutrition-details docs: 404 couldn't retrieve, 422 couldn't parse, 555
 // insufficient quality.
 const EDAMAM_NO_ANSWER = new Set([404, 422, 555])
+
+// Edamam failed, or we couldn't reach it. The code tells the client's reporter
+// this isn't visitors failing to reach the API.
+const respondUpstreamFailed = res =>
+  res.status(502).json({ error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' })
 
 const NUTRITION_QUOTA = {
   surface: 'nutrition',
@@ -84,7 +88,7 @@ router.post('/details', verifyToken, requireActive, nutritionLimiter, asyncHandl
     // was the browser's problem), this now runs inside the Express handler on
     // every save — without a timeout a slow/hung Edamam endpoint would hold the
     // handler (and a rate-limiter slot) for undici's multi-minute default. On
-    // timeout the AbortError lands in the catch below → 500 → client soft-fails
+    // timeout the TimeoutError lands in the catch below → 502 → client soft-fails
     // to null, same as any other lookup failure. 10s comfortably covers a normal
     // nutrition-details response (typically 1–3s).
     const edamamRes = await fetch(url, {
@@ -112,33 +116,31 @@ router.post('/details', verifyToken, requireActive, nutritionLimiter, asyncHandl
       }
       console.error('[nutrition/details] Edamam failed with', edamamRes.status)
       // This route answers for itself, so app.js's Sentry backstop never sees
-      // it. The code tells the client's reporter this is Edamam failing, not
-      // visitors failing to reach the API.
+      // it.
       Sentry.captureMessage(`Edamam failed with ${edamamRes.status}`, {
         level: 'error',
         tags: { edamam_status: edamamRes.status },
       })
-      return res
-        .status(502)
-        .json({ error: 'Nutrition lookup failed', code: 'UPSTREAM_FAILED' })
+      return respondUpstreamFailed(res)
     }
 
     const data = await edamamRes.json()
     return res.json(data)
   } catch (err) {
-    // Network/parse failure reaching Edamam. 500 → the client catch soft-fails
-    // to null too; the real error is logged here, never echoed to the client.
+    // A timeout, a network failure, or a body that isn't JSON from Edamam. The
+    // client soft-fails to null too; the real error is logged here, never echoed
+    // to the client.
     console.error(
       '[nutrition/details] lookup failed',
       err && err.message,
       err && err.stack
     )
-    // Report to Sentry. This route returns its own 500 rather than forwarding
+    // Report to Sentry. This route returns its own 502 rather than forwarding
     // via next(err), so the app.js backstop never sees it — without this the
     // fault reaches the user and the Railway log but not error monitoring.
     // Proven blind in the 2026-08 prod logs. Capture can't change the response.
     Sentry.captureException(err)
-    return res.status(500).json({ error: GENERIC_500_MESSAGE })
+    return respondUpstreamFailed(res)
   }
 }))
 
