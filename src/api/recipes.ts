@@ -295,6 +295,9 @@ class RecipeAPIClass {
   // upload succeeded, so the object exists with no recipe pointing at it. Call this
   // only with a URL for an image uploaded in the *current* submit (never an existing
   // recipe's stored image, which the edit path may reuse unchanged).
+  // Don't await it: Firebase retries a delete for up to 2 minutes while offline,
+  // and the form would stay locked that long. It never rejects, and the retries
+  // go on by themselves, so the image still goes if the connection comes back.
   private deleteRecipeImage = async (imageUrl: string): Promise<void> => {
     if (!imageUrl) return
     // Cypress E2E short-circuits uploadRecipeImage (no real object is written) and
@@ -428,7 +431,7 @@ class RecipeAPIClass {
       console.error('addRecipe failed:', error)
       // The recipe wasn't created, so any image we uploaded for it is now an
       // orphan — remove it (best-effort; never masks the error below).
-      await this.deleteRecipeImage(uploadedImageUrl)
+      void this.deleteRecipeImage(uploadedImageUrl)
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
         if (error.response?.data?.code === USERNAME_REQUIRED_CODE) {
@@ -543,7 +546,7 @@ class RecipeAPIClass {
       // If the edit failed after uploading a new image, that new object is orphaned
       // (the recipe still points at its old image) — remove it. uploadedImageUrl is
       // empty when the edit reused the existing image, so that stays untouched.
-      await this.deleteRecipeImage(uploadedImageUrl)
+      void this.deleteRecipeImage(uploadedImageUrl)
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
         // Surface the server's reason (e.g. 403 Forbidden, 404 Not found) so a
