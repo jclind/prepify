@@ -1410,7 +1410,7 @@ findings table.)*
 
 ## Features
 
-- `[~]` *(partly done in [#338](https://github.com/jclind/prepify/pull/338), 2026-11-01: an author can price a row the parser couldn't, and publishing asks first when rows are unpriced; [#514](https://github.com/jclind/prepify/pull/514), 2026-12-26: so can a row the lookup couldn't find. Overriding a parser price is still open.)* **Let authors edit an ingredient's price on Add Recipe and Edit Recipe** *(filed 2026-08-20; owner
+- `[x]` *(done in [#517](https://github.com/jclind/prepify/pull/517) and [#518](https://github.com/jclind/prepify/pull/518), 2026-12-27: an author can change any price, the estimate is kept so clearing the field brings it back, and an amount-only edit scales the typed price. Earlier parts: [#338](https://github.com/jclind/prepify/pull/338), 2026-11-01, and [#514](https://github.com/jclind/prepify/pull/514), 2026-12-26, for rows with no price.)* **Let authors edit an ingredient's price on Add Recipe and Edit Recipe** *(filed 2026-08-20; owner
   idea, prompted by the density-table pricing bug in Bugs)* — every per-ingredient price today comes from the
   Spoonacular proxy estimate, with no way for an author to correct it. That leaves three bad situations with
   no exit: enrichment misses entirely and the row shows "—" forever; the estimate is silently wrong (the
@@ -1431,6 +1431,8 @@ findings table.)*
 
   Open questions for triage: does an override survive an ingredient-string edit that re-triggers enrichment;
   is it per-recipe or remembered per-user; and does the recipe page label author-set prices for viewers.
+  **Answered in #518:** it survives an amount-only edit, and a new ingredient, unit or can size takes the
+  lookup's price; it is per recipe; and the recipe page doesn't label it.
 
   *(2026-08-25)* — the density-bug fix gives this feature a **built-in entry point**. Decision (c) on that
   item replaces the dead `—` on an unpriced row with a label prompting the author to set a price, so the row
