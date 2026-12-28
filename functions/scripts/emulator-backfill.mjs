@@ -1,7 +1,8 @@
 // Backfill check: with only the Storage emulator running (no trigger), seed
 // one extensionless and one legacy .jpg original, run the backfill, and check
 // the variants. Run through `npm run test:emulator:backfill`.
-import { execFileSync } from 'child_process'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
 import { initializeApp } from 'firebase-admin/app'
 import { getStorage } from 'firebase-admin/storage'
 import sharp from 'sharp'
@@ -17,12 +18,14 @@ const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, bac
 await bucket.file('recipeImages/u2/old-upload').save(photo, { contentType: 'image/jpeg', resumable: false })
 await bucket.file('recipeImages/legacy.jpg').save(photo, { contentType: 'image/jpeg', resumable: false })
 
-const run = args => execFileSync('node', ['scripts/backfill.mjs', ...args], {
-  env: { ...process.env, STORAGE_BUCKET, GCLOUD_PROJECT: 'demo-prepify' }, encoding: 'utf8',
-})
-console.log(run([]))
-console.log(run(['--write']))
-const again = run([])
+// Not execFileSync: blocking here for the backfill's waits outlasts the
+// emulator's keep-alive, and the next request then goes out on a dead socket.
+const run = async args => (await promisify(execFile)('node', ['scripts/backfill.mjs', ...args], {
+  env: { ...process.env, STORAGE_BUCKET, GCLOUD_PROJECT: 'demo-prepify' },
+})).stdout
+console.log(await run([]))
+console.log(await run(['--write']))
+const again = await run([])
 console.log(again)
 
 const [files] = await bucket.getFiles()

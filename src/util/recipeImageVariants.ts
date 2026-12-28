@@ -11,14 +11,14 @@
  *
  * Two independent safety nets keep this from ever showing a broken image:
  *   1. `VITE_IMAGE_VARIANTS_ENABLED` gates srcset emission entirely. Until the
- *      extension is installed AND existing images are backfilled, it stays off
+ *      function is deployed AND existing images are backfilled, it stays off
  *      and every consumer renders only the original `src` — zero 404s, zero
  *      behaviour change from before I1. (This is why the frontend can ship and
- *      merge ahead of the owner-gated extension install.)
+ *      merge ahead of the owner-gated function deploy.)
  *   2. Even with the flag on, consumers keep the original as the `<img src>` and
  *      fall back to it on a variant load error — covering legacy/un-backfilled
  *      images (the catalog spans more than one Storage bucket) and the brief
- *      window after an upload before the extension finishes generating variants.
+ *      window after an upload before the function finishes generating variants.
  */
 
 // Variant bounding-box widths, ascending. Each value is BOTH the resizer's
@@ -26,6 +26,11 @@
 // srcset `w` descriptor. This array is the single source of truth for the
 // variant naming built below. Keep it in lockstep with functions/src/resize.ts.
 export const RECIPE_IMAGE_VARIANT_WIDTHS = [400, 800, 1600] as const
+
+// The largest copy a recipe card offers. A 3x phone shows a card about 350 px
+// wide, so without a limit it picks the 1600 copy, at two to three times the
+// bytes of the 800 one for a difference that's hard to see at that size.
+export const CARD_IMAGE_MAX_WIDTH = 800
 
 // Output format the resizer emits (`IMAGE_TYPE=webp`).
 const VARIANT_EXTENSION = 'webp'
@@ -45,9 +50,9 @@ const SOURCE_IMAGE_EXTENSIONS = [
 ]
 
 /**
- * Feature flag. The extension must be installed AND existing images backfilled
+ * Feature flag. The function must be deployed AND existing images backfilled
  * before variants exist, so this defaults off (unset ⇒ disabled). The owner
- * flips it on after running the install/backfill in `docs/IMAGE_PIPELINE.md`.
+ * flips it on after running the deploy/backfill in `docs/IMAGE_PIPELINE.md`.
  */
 export const IMAGE_VARIANTS_ENABLED =
   import.meta.env.VITE_IMAGE_VARIANTS_ENABLED === 'true'
@@ -109,15 +114,17 @@ export function recipeImageVariantUrl(
 }
 
 /**
- * A `srcset` string over all width variants for a stored original URL, or
+ * A `srcset` string over the width variants for a stored original URL, up to
+ * `maxWidth`, or
  * `undefined` when variants are disabled or the URL yields none — so it drops
  * straight onto `<img srcSet={...}>` (undefined omits the attribute).
  */
 export function recipeImageSrcSet(
-  url: string | undefined | null
+  url: string | undefined | null,
+  maxWidth: number = Infinity
 ): string | undefined {
   if (!IMAGE_VARIANTS_ENABLED) return undefined
-  const set = RECIPE_IMAGE_VARIANT_WIDTHS.map(w => {
+  const set = RECIPE_IMAGE_VARIANT_WIDTHS.filter(w => w <= maxWidth).map(w => {
     const variant = recipeImageVariantUrl(url, w)
     return variant ? `${variant} ${w}w` : null
   }).filter((v): v is string => v !== null)

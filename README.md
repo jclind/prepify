@@ -21,7 +21,7 @@ I built it alone: the React frontend, the Express API, the deploy setup on Netli
 - Search with autocomplete, filters for cuisine, meal type, and diet, and sorting by popularity, date, price, or cooking time. A "What should I cook?" button on the home page suggests a recipe.
 - Accounts with Firebase Auth: save recipes into collections, rate and review them, keep drafts, and earn achievements. Each user has a public profile.
 - Moderation runs on every write. Text goes through a blocklist and OpenAI's moderation API, images through Google Cloud Vision, and users can report recipes and other users. Admins get a dashboard for reports, users, and recipes.
-- Responsive images: a Firebase extension resizes each upload, and the pages serve the right size with `srcset`.
+- Responsive images: a Cloud Function resizes each upload, and the pages serve the right size with `srcset`.
 
 ## How it's built
 

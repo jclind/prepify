@@ -10,7 +10,8 @@ import { formatRating } from 'src/util/formatRating'
 import { formatPrice } from 'src/util/formatPrice'
 import { minToHrMin } from 'src/util/minToHrMin'
 import { RECIPES_PATH } from 'src/routes'
-import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
+import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
+import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { RecipeCardType, SavedRecipeCardType } from 'types'
 import './RecipeCard.scss'
 
@@ -58,10 +59,13 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
   // Hold a skeleton over the thumb until the image actually decodes (onLoad), so
   // a card never shows an empty box painting in top-down. Reset if the URL changes.
   const [imgLoaded, setImgLoaded] = useState(false)
-  // If a resized variant 404s (legacy/un-backfilled image, or the brief window
-  // after upload before the extension runs), drop srcset and retry the original
-  // — only give up to the placeholder if the original itself then fails.
-  const [variantFailed, setVariantFailed] = useState(false)
+  // Resized copies for the thumb (none until VITE_IMAGE_VARIANTS_ENABLED). If one
+  // fails, the image retries with the original, and only gives up to the
+  // placeholder if that fails too.
+  const { srcSet: imgSrcSet, onVariantError } = useRecipeImageSrcSet(
+    recipe?.recipeImage,
+    CARD_IMAGE_MAX_WIDTH
+  )
   // From the browse page, the recipe's "All recipes" link goes back to these filters.
   const { pathname, search } = useLocation()
   const linkState =
@@ -99,11 +103,6 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
     recipe.servingPrice != null && recipe.servingPrice > 0
       ? `${formatPrice(recipe.servingPrice)}/serving`
       : null
-  // Responsive variants for the thumb (no-op until VITE_IMAGE_VARIANTS_ENABLED);
-  // cleared once a variant has failed so the retry uses the original only.
-  const imgSrcSet = variantFailed
-    ? undefined
-    : recipeImageSrcSet(recipe.recipeImage)
 
   const hm = minToHrMin(recipe.totalTime)
   const time = !hm
@@ -148,7 +147,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
                 className={imgLoaded ? 'is-loaded' : ''}
                 onLoad={() => setImgLoaded(true)}
                 onError={() =>
-                  imgSrcSet ? setVariantFailed(true) : setImgError(true)
+                  imgSrcSet ? onVariantError() : setImgError(true)
                 }
               />
               {!imgLoaded && (

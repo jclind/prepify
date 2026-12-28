@@ -60,4 +60,20 @@ if (extra.length) {
   console.error('Unexpected objects (a variant was resized again, or a profile photo was resized):', extra)
   ok = false
 }
+
+// Delete only the upload as soon as its copies appear, which is what the app's
+// cleanup amounts to when it runs too early. The function should remove them.
+const doomed = 'recipeImages/test-uid/deleted-mid-resize'
+const under = async () => (await bucket.getFiles({ prefix: doomed }))[0].map(f => f.name)
+await bucket.file(doomed).save(photo, { contentType: 'image/jpeg', resumable: false })
+const written = Date.now() + 60_000
+while ((await under()).length < 4 && Date.now() < written) await new Promise(r => setTimeout(r, 100))
+const before = await under()
+await bucket.file(doomed).delete()
+const removed = Date.now() + 20_000
+while ((await under()).length && Date.now() < removed) await new Promise(r => setTimeout(r, 500))
+const left = await under()
+const cleaned = before.length === 4 && left.length === 0
+ok &&= cleaned
+console.log(`${cleaned ? 'OK  ' : 'FAIL'} upload deleted right after its copies were written: ${before.length - 1} copies before, ${left.length} files left`)
 process.exit(ok ? 0 : 1)

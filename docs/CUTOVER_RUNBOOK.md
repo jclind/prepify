@@ -104,6 +104,9 @@ them up in a 1.0.x. Do them here only if you want them live at launch. Full runb
 
 ### 2b — Responsive image variants (I1 #247)
 
+> **[Reconciled 2026-12-27]:** Superseded. A Cloud Function replaced the extension, which isn't installed on dev
+> or prod. Follow "Runbook — enabling it" in [`IMAGE_PIPELINE.md`](./IMAGE_PIPELINE.md) instead.
+
 - `[ ]` Install the **Firebase Resize Images** extension on the prod project; backfill existing objects.
 - `[ ]` Set `VITE_IMAGE_VARIANTS_ENABLED=true` in the **Netlify Production** build env (currently `false`
   in `.env.example`). `srcset` is inert + has a per-`<img>` fallback until this flips, so only enable it

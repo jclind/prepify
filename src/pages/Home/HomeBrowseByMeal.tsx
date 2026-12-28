@@ -6,6 +6,8 @@ import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import RecipeAPI from 'src/api/recipes'
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
+import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
+import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
 import { RecipeCardType } from 'types'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
@@ -13,27 +15,36 @@ import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
 const MEALS = ['Breakfast', 'Lunch', 'Dinner'] as const
 const PER_COL = 4
 
-const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => (
-  <li>
-    <Link to={`/recipes/${recipe._id}`}>
-      <img
-        src={recipe.recipeImage}
-        alt=''
-        loading='lazy'
-        decoding='async'
-      />
-      <div className='info'>
-        <span className='title'>{recipe.title}</span>
-        <span className='sub'>
-          <ClockIcon /> {recipe.totalTime}m
-          {' · '}
-          <StarOutlineIcon /> {ratingLabel(recipe.rating)}
-          {recipe.servingPrice != null && recipe.servingPrice > 0 && <> {' · '} {fmtPrice(recipe.servingPrice)}</>}
-        </span>
-      </div>
-    </Link>
-  </li>
-)
+const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
+  const { srcSet, onVariantError } = useRecipeImageSrcSet(
+    recipe.recipeImage,
+    CARD_IMAGE_MAX_WIDTH
+  )
+  return (
+    <li>
+      <Link to={`/recipes/${recipe._id}`}>
+        <img
+          src={recipe.recipeImage}
+          srcSet={srcSet}
+          sizes={srcSet && '56px'}
+          alt=''
+          loading='lazy'
+          decoding='async'
+          onError={onVariantError}
+        />
+        <div className='info'>
+          <span className='title'>{recipe.title}</span>
+          <span className='sub'>
+            <ClockIcon /> {recipe.totalTime}m
+            {' · '}
+            <StarOutlineIcon /> {ratingLabel(recipe.rating)}
+            {recipe.servingPrice != null && recipe.servingPrice > 0 && <> {' · '} {fmtPrice(recipe.servingPrice)}</>}
+          </span>
+        </div>
+      </Link>
+    </li>
+  )
+}
 
 // Mirror the real MealRow: the thumb is sized by CSS (so it tracks the
 // responsive 56→44px image) and the text block reserves two title lines + the

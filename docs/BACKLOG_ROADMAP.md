@@ -3129,3 +3129,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   deletes the photo of a recipe that was saved, a failed nutrition or ingredient lookup isn't filed as an API outage, and
   four price field fixes. Neon reviewed 1.2.26 and, twice, 1.2.27; it found the photo bug and the price ones. Codex found
   nothing. Checked live on dev, old code against new.
+  Released in [#525](https://github.com/jclind/prepify/pull/525); `/version` showed `cecd600`.
+- **2026-12-27** — 1.2.28 on `development`: [#526](https://github.com/jclind/prepify/pull/526) and [#527](https://github.com/jclind/prepify/pull/527), which get the resized photos ready to turn on (the I1
+  rollout in `IMAGE_PIPELINE.md`). The image function deletes copies of a photo that was removed while it ran, runs in
+  `us-east1` so dev's bucket can use it, and replaces the never-installed extension's config. Recipe cards stop at the
+  800 px copy, and the home page uses the copies. On dev, the first screen of the recipe list on an iPhone went from
+  920 KB of photos to 298 KB. Codex found nothing on either. Checked live on dev with the function deployed there.
