@@ -21,6 +21,12 @@ export const getRecipePreview = (client: QueryClient, id = '') =>
 export const getPrefetchedRecipe = (client: QueryClient, id = '') =>
   client.getQueryData<RecipeType>(prefetchKey(id))
 
+/** For a recipe that's gone, so a Back to it doesn't show the copy. */
+export const forgetRecipe = (client: QueryClient, id: string): void => {
+  for (const queryKey of [['recipe', id], previewKey(id), prefetchKey(id)])
+    client.removeQueries({ queryKey })
+}
+
 // A pointer crossing the grid on its way elsewhere, or a scroll starting on a
 // card, is gone by then.
 const REST_MS = 65

@@ -22,7 +22,9 @@ type FooterColumnsProps = { className?: string }
 // global `nav { position: absolute; top: 0 }` that would otherwise yank these
 // columns out of flow to the top of the page.
 const FooterColumns: FC<FooterColumnsProps> = ({ className = '' }) => {
-  const isLoggedIn = !!useAuth()?.user
+  const auth = useAuth()
+  // While the session is being restored, go by who was here last time.
+  const isLoggedIn = !!auth?.user || !!auth?.authPending
   // Links tagged `auth: 'in' | 'out'` only show in the matching auth state; e.g.
   // Sign in / Create account drop out once signed in, replaced by the account
   // pages. Untagged links always show.

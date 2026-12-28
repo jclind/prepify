@@ -244,6 +244,28 @@ describe('SingleRecipe page', () => {
     expect(screen.queryByText('chicken thighs')).toBeNull()
   })
 
+  // A prefetched recipe has no loading state, which used to be what cleared the page.
+  it('starts the reviews over when going straight to a prefetched recipe', async () => {
+    mockGetRecipe.mockImplementation(async (id: string) => ({ ...baseRecipe, _id: id }))
+    const client = createTestQueryClient()
+    client.setQueryData(['recipe-prefetch', 'recipe-2'], { ...baseRecipe, _id: 'recipe-2' })
+    const { rerender } = renderSingleRecipe(client)
+    const first = await screen.findByTestId('ratings-section')
+
+    mockParams.recipeId = 'recipe-2'
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/recipes/recipe-2']}>
+          <HelmetProvider>
+            <SingleRecipe />
+          </HelmetProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    expect(screen.getByTestId('ratings-section')).not.toBe(first)
+    mockParams.recipeId = 'recipe-1'
+  })
+
   it('renders the recipe when recipeServings localStorage holds invalid JSON or a non-array (no crash)', async () => {
     mockGetRecipe.mockResolvedValue(baseRecipe)
 

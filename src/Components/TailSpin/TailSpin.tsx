@@ -1,4 +1,4 @@
-import React, { FC, useId } from 'react'
+import React, { FC } from 'react'
 
 type TailSpinProps = {
   height?: number | string
@@ -26,27 +26,17 @@ export const TailSpin: FC<TailSpinProps> = ({
   width = 80,
   color = 'currentColor',
   ariaLabel = 'loading',
-}) => {
-  const fade = useId()
-  return (
-    <div style={{ display: 'flex' }} role='progressbar' aria-busy='true' aria-label={ariaLabel}>
-      <svg width={width} height={height} viewBox='0 0 38 38' aria-hidden='true'>
-        <defs>
-          <linearGradient id={fade} x1='8.042%' y1='0%' x2='65.682%' y2='23.865%'>
-            <stop stopColor={color} stopOpacity='0' offset='0%' />
-            <stop stopColor={color} stopOpacity='.631' offset='63.146%' />
-            <stop stopColor={color} offset='100%' />
-          </linearGradient>
-        </defs>
-        <g fill='none' fillRule='evenodd' transform='translate(1 1)'>
-          <path d='M36 18c0-9.94-8.06-18-18-18' stroke={color} strokeWidth='2'>
-            {turn}
-          </path>
-          <circle fill='#fff' cx='36' cy='18' r='1'>
-            {turn}
-          </circle>
-        </g>
-      </svg>
-    </div>
-  )
-}
+}) => (
+  <div style={{ display: 'flex' }} role='progressbar' aria-busy='true' aria-label={ariaLabel}>
+    <svg width={width} height={height} viewBox='0 0 38 38' aria-hidden='true'>
+      <g fill='none' fillRule='evenodd' transform='translate(1 1)'>
+        <path d='M36 18c0-9.94-8.06-18-18-18' stroke={color} strokeWidth='2'>
+          {turn}
+        </path>
+        <circle fill='#fff' cx='36' cy='18' r='1'>
+          {turn}
+        </circle>
+      </g>
+    </svg>
+  </div>
+)

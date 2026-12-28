@@ -39,6 +39,9 @@ export const earlyScript = (): Plugin => {
       if (!('output' in output) || output.output.length !== 1)
         throw new Error('early-script: expected one file')
       const { code } = output.output[0] as { code: string }
+      // Either would end or hide the inline script.
+      if (/<\/script|<!--/i.test(code))
+        throw new Error('early-script: the bundle has </script or <!-- in it')
       return place(`<script>${code.trim()}</script>`)
     },
   }

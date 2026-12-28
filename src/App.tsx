@@ -23,6 +23,7 @@ import { ErrorBoundary } from 'src/util/sentry'
 import AppErrorFallback from 'src/Components/AppErrorFallback/AppErrorFallback'
 import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
 import { lazyRoute } from 'src/util/lazyRoute'
+import { loadStorage } from 'src/util/saveCode'
 import { savesData, whenIdle } from 'src/util/whenIdle'
 
 // Auth side flows.
@@ -128,7 +129,9 @@ const PreloadPages: FC = () => {
     if (savesData()) return
     whenIdle(() => {
       const pages = uid
-        ? [loadPublicProfile, loadAccount, loadSavedRecipes, loadAddRecipe]
+        ? // The recipe form can open from here after a deploy has replaced the
+          // files, so what it needs to save comes along (src/util/saveCode.ts).
+          [loadPublicProfile, loadAccount, loadSavedRecipes, loadAddRecipe, loadStorage]
         : [loadPublicProfile]
       // If one fails, opening the page tries again, with lazyRoute's reload guard.
       pages.forEach(load => load().catch(() => {}))

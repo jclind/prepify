@@ -94,6 +94,8 @@ const ReportControl: FC<ReportControlProps> = ({ target, variant = 'link' }) => 
   // opening the modal.
   const handleTriggerClick = () => {
     setMenuOpen(false)
+    // Not known yet, so don't tell a signed-in user to log in.
+    if (authRes?.authLoading) return
     if (!authRes?.user) {
       toast.error(`Log in to report this ${noun}.`)
       return

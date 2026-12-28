@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 import { useQueryClient } from '@tanstack/react-query'
+import { forgetRecipe } from 'src/util/recipePrefetch'
 import { panelModalStyles } from 'src/util/modalStyles'
 import './RecipeControls.scss'
 
@@ -58,7 +59,7 @@ const RecipeControls: FC<RecipeControlsType> = ({
     try {
       await RecipeAPI.deleteRecipe(recipeId)
       // Drop cached copies so lists/pages don't show the deleted recipe.
-      queryClient.removeQueries({ queryKey: ['recipe', recipeId] })
+      forgetRecipe(queryClient, recipeId)
       queryClient.invalidateQueries({ queryKey: ['created-recipes'] })
       closeDeleteModal()
       // Toaster is mounted at the app root, so the toast survives the redirect.

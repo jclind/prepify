@@ -602,7 +602,10 @@ describe('AuthContext: before Firebase answers', () => {
     })
     return { result, reset }
   }
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
 
   it('renders the page for a visitor, as signed out', async () => {
     const { result, reset } = mountPending()
@@ -630,10 +633,19 @@ describe('AuthContext: before Firebase answers', () => {
     expect(localStorage.getItem('prepify:signed-in')).toBe('1')
   })
 
+  // Without "Remember me" the session is this tab's alone.
+  it("still expects the user after another tab, signed out, cleared the browser's note", async () => {
+    mountPending()
+    await act(async () => h.authCb!(makeUser()))
+    localStorage.clear()
+    expect(mountPending().result.current).toMatchObject({ authPending: true })
+  })
+
   it('forgets the user on sign-out', async () => {
     localStorage.setItem('prepify:signed-in', '1')
     mountPending()
     await act(async () => h.authCb!(null))
     expect(localStorage.getItem('prepify:signed-in')).toBeNull()
+    expect(sessionStorage.getItem('prepify:signed-in')).toBeNull()
   })
 })

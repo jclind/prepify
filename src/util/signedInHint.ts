@@ -5,11 +5,14 @@
 // right, like PrivateRoute, uses AuthContext's `authLoading`.
 //
 // src/early.ts reads it too, before the app has loaded.
+//
+// It's kept for the browser and for the tab. Without "Remember me" a session
+// belongs to one tab, and another tab, signed out, clears the browser's copy.
 const KEY = 'prepify:signed-in'
 
 export const wasSignedIn = (): boolean => {
   try {
-    return localStorage.getItem(KEY) === '1'
+    return localStorage.getItem(KEY) === '1' || sessionStorage.getItem(KEY) === '1'
   } catch {
     // Storage is blocked. Wait for Firebase, which is always correct.
     return true
@@ -18,8 +21,10 @@ export const wasSignedIn = (): boolean => {
 
 export const rememberSignedIn = (signedIn: boolean): void => {
   try {
-    if (signedIn) localStorage.setItem(KEY, '1')
-    else localStorage.removeItem(KEY)
+    for (const storage of [localStorage, sessionStorage]) {
+      if (signedIn) storage.setItem(KEY, '1')
+      else storage.removeItem(KEY)
+    }
   } catch {
     // Storage is blocked; wasSignedIn() then waits for Firebase.
   }

@@ -19,6 +19,11 @@ export const googlePopupResolver = function () {
   shared ??= new (browserPopupRedirectResolver as unknown as new () => Resolver)()
   return shared
 } as unknown as PopupRedirectResolver
+// From the second popup on, Firebase finds its cached instance and throws unless
+// it's an instance of the class.
+Object.defineProperty(googlePopupResolver, Symbol.hasInstance, {
+  value: (instance: unknown) => instance !== undefined && instance === shared,
+})
 
 // Loads the iframe ahead of the click. Phones and Safari block a popup that
 // opens after a wait, so it has to be ready by then.

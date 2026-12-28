@@ -45,8 +45,15 @@ import { useUid } from 'src/hooks/useUid'
 import { serializeRecipeJsonLd } from 'src/pages/SingleRecipe/buildRecipeJsonLd'
 
 
+// Keyed by recipe, so going straight from one to another starts over: the servings,
+// the checked ingredients, the reviews, and a half-written one all belong to the
+// recipe they were for.
 const SingleRecipe: FC = () => {
   const { recipeId } = useParams<{ recipeId: string }>()
+  return <RecipePage key={recipeId} recipeId={recipeId} />
+}
+
+const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
   // The filters on the browse page, when that's where the user came from (RecipeCard).
   const recipesSearch: string = useLocation().state?.recipesSearch ?? ''
 
