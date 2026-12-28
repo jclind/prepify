@@ -43,7 +43,11 @@ describe('sentry, loaded late', () => {
     expect(sdk.captureException.mock.calls[0][0]).toBe(early)
 
     // From here the SDK's own listeners report these.
+    // (With no listener left, Vitest would report it as its own uncaught error.)
+    const sdkListener = vi.fn()
+    window.addEventListener('error', sdkListener, { once: true })
     window.dispatchEvent(new ErrorEvent('error', { error: new Error('late') }))
+    expect(sdkListener).toHaveBeenCalled()
     expect(sdk.captureException).toHaveBeenCalledTimes(1)
   })
 
