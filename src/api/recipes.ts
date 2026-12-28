@@ -165,6 +165,10 @@ class RecipeAPIClass {
     const path = recipePath(id)
     return (await takeEarly<RecipeType>(path)) ?? (await http.get(path)).data
   }
+  // The same answer, without counting a view (src/util/recipePrefetch.ts).
+  async prefetchRecipe(id: string): Promise<RecipeType> {
+    return (await http.get(`${recipePath(id)}&prefetch=1`)).data
+  }
   async deleteRecipe(recipeId: string): Promise<unknown> {
     const result = await http.delete(`api/deleteRecipe?recipeId=${recipeId}`)
     return result.data

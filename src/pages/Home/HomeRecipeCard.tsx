@@ -5,6 +5,7 @@ import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH, HOME_CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
+import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType } from 'types'
 import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
 
@@ -19,8 +20,9 @@ export const HomeRecipeCard: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
     recipe.recipeImage,
     CARD_IMAGE_MAX_WIDTH
   )
+  const link = useRecipeLink(recipe)
   return (
-    <Link to={`/recipes/${recipe._id}`} className='home-recipe-card'>
+    <Link to={`/recipes/${recipe._id}`} className='home-recipe-card' {...link}>
       <div className='thumb'>
         <img
           src={recipe.recipeImage}

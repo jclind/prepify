@@ -12,6 +12,7 @@ import { minToHrMin } from 'src/util/minToHrMin'
 import { RECIPES_PATH } from 'src/routes'
 import { CARD_IMAGE_MAX_WIDTH, CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
+import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType, SavedRecipeCardType } from 'types'
 import './RecipeCard.scss'
 
@@ -66,6 +67,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
     recipe?.recipeImage,
     CARD_IMAGE_MAX_WIDTH
   )
+  const link = useRecipeLink(recipe)
   // From the browse page, the recipe's "All recipes" link goes back to these filters.
   const { pathname, search } = useLocation()
   const linkState =
@@ -122,6 +124,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
         to={`/recipes/${recipe._id}`}
         state={linkState}
         className='recipe-card__link'
+        {...link}
       >
         <div className='recipe-card__thumb'>
           {recipe.recipeImage && !imgError ? (

@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useMemo, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useParams, Link } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { Helmet } from 'react-helmet-async'
@@ -27,6 +27,7 @@ import UserAvatar from 'src/Components/UserAvatar/UserAvatar'
 
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import { updateIngredients } from 'src/util/updateIngredients'
+import { getPrefetchedRecipe, getRecipePreview } from 'src/util/recipePrefetch'
 import { capitalize } from 'src/util/capitalize'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
@@ -49,6 +50,7 @@ const SingleRecipe: FC = () => {
   // The filters on the browse page, when that's where the user came from (RecipeCard).
   const recipesSearch: string = useLocation().state?.recipesSearch ?? ''
 
+  const queryClient = useQueryClient()
   const { data: fetchedRecipe, isPending, isError } = useQuery({
     queryKey: ['recipe', recipeId],
     // Map a 404 to null instead of throwing: a missing recipe is a definitive
@@ -64,6 +66,11 @@ const SingleRecipe: FC = () => {
       }
     },
     enabled: !!recipeId,
+    // Fetched while the pointer was on the link. This request still runs, to
+    // count the view and pick up anything newer.
+    placeholderData: () => getPrefetchedRecipe(queryClient, recipeId),
+    // Each fetch counts a view, and coming back to the tab isn't one.
+    refetchOnWindowFocus: false,
   })
 
   const loading = isPending
@@ -80,6 +87,10 @@ const SingleRecipe: FC = () => {
   const currRecipe: RecipeType | null =
     !isPending && fetchedRecipe && fetchedRecipe.title ? fetchedRecipe : null
 
+  // The top of the page, which fills in from the card that was clicked while the
+  // rest loads.
+  const top = currRecipe ?? (loading ? getRecipePreview(queryClient, recipeId) : undefined)
+
   const [servingSize, setServingSize] = useState(0)
   // Draft string for the servings input so the field can be cleared or hold an
   // in-progress value while typing; the committed numeric value is servingSize.
@@ -92,9 +103,9 @@ const SingleRecipe: FC = () => {
   const [heroLoaded, setHeroLoaded] = useState(false)
   useEffect(() => {
     setHeroLoaded(false)
-  }, [currRecipe?.recipeImage])
+  }, [top?.recipeImage])
   const { srcSet: heroSrcSet, onVariantError: onHeroVariantError } =
-    useRecipeImageSrcSet(currRecipe?.recipeImage)
+    useRecipeImageSrcSet(top?.recipeImage)
   const printedRef = useRef<HTMLDivElement>(null)
 
   // Derived, not stored: a copy in state only recomputed when servingSize
@@ -140,11 +151,11 @@ const SingleRecipe: FC = () => {
     <Skeleton inline baseColor={skeletonColor} width={width} containerClassName={hold} />
   )
 
-  const eyebrow = currRecipe
-    ? [currRecipe.cuisine, currRecipe.mealTypes?.[0]].filter(Boolean).join(' · ')
+  const eyebrow = top
+    ? [top.cuisine, top.mealTypes?.[0]].filter(Boolean).join(' · ')
     : ''
-  const ratingCount = currRecipe?.rating?.rateCount ?? 0
-  const servPrice = currRecipe?.servingPrice ?? 0
+  const ratingCount = top?.rating?.rateCount ?? 0
+  const servPrice = top?.servingPrice ?? 0
   const hasPrice = servPrice > 0
   const currUID = useUid()
   const isOwner = !!currUID && !!currRecipe?.userId && currUID === currRecipe.userId
@@ -159,10 +170,10 @@ const SingleRecipe: FC = () => {
   // Social/meta values for this recipe. Canonical is built from the production
   // origin (not window.location, which is localhost in dev) so crawlers resolve it.
   const recipeName = currRecipe?.title ? capitalize(currRecipe.title) : ''
-  const recipeTitleTag = loading
+  const recipeTitleTag = loading && !top
     ? 'Loading recipe… · Prepify'
-    : recipeName
-    ? `${recipeName} · Prepify`
+    : top?.title
+    ? `${capitalize(top.title)} · Prepify`
     : 'Recipe not found · Prepify'
   const recipeCanonical = currRecipe
     ? `${SITE_URL}/recipes/${currRecipe._id}`
@@ -322,14 +333,15 @@ const SingleRecipe: FC = () => {
 
           <header className='hero'>
             <div className='hero-img'>
-              {currRecipe?.recipeImage && (
+              {top?.recipeImage && (
                 <img
-                  src={currRecipe.recipeImage}
+                  src={top.recipeImage}
                   srcSet={heroSrcSet}
                   sizes={heroSrcSet ? HERO_IMAGE_SIZES : undefined}
-                  alt={currRecipe.title}
-                  title={currRecipe.title}
+                  alt={top.title}
+                  title={top.title}
                   loading='eager'
+                  fetchPriority='high'
                   decoding='async'
                   // `heroLoaded` is reset in a passive effect when the recipe
                   // image changes (navigating between recipes). If the new image
@@ -346,7 +358,7 @@ const SingleRecipe: FC = () => {
                   className={heroLoaded ? 'is-loaded' : ''}
                 />
               )}
-              {(!currRecipe?.recipeImage || !heroLoaded) && (
+              {(!top?.recipeImage || !heroLoaded) && (
                 <Skeleton baseColor={skeletonColor} className='img-skeleton' />
               )}
             </div>
@@ -356,13 +368,15 @@ const SingleRecipe: FC = () => {
                   Ratings & Reviews. Only shown once rated. */}
               {(loading || eyebrow || ratingCount > 0) && (
                 <div className='eyebrow-row'>
-                  {loading && <div className='eyebrow'>{textSkeleton('9rem')}</div>}
+                  {loading && !eyebrow && (
+                    <div className='eyebrow'>{textSkeleton('9rem')}</div>
+                  )}
                   {eyebrow && <div className='eyebrow'>{eyebrow}</div>}
-                {currRecipe && ratingCount > 0 && (
-                  <div className='hero-rating' aria-label={`Rated ${formatRating(currRecipe.rating?.rateValue, ratingCount)} out of 5 from ${ratingCount} ratings`}>
+                {ratingCount > 0 && (
+                  <div className='hero-rating' aria-label={`Rated ${formatRating(top?.rating?.rateValue ?? 0, ratingCount)} out of 5 from ${ratingCount} ratings`}>
                     <StarFilledIcon className='hr-star' aria-hidden='true' />
                     <span className='hr-val'>
-                      {formatRating(currRecipe.rating?.rateValue, ratingCount)}
+                      {formatRating(top?.rating?.rateValue ?? 0, ratingCount)}
                     </span>
                     <span className='hr-count'>
                       · {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
@@ -376,13 +390,13 @@ const SingleRecipe: FC = () => {
                     reserved from frame 1; the flash-guard delay only holds them
                     invisible (sk-hold). Their line counts match most recipes at
                     each width, so the action bar below stays put. */}
-                {loading ? (
+                {!top && loading ? (
                   <span data-testid='header-loading'>
                     <span className='title-skeleton'>{textSkeleton('90%')}</span>
                     <span className='title-skeleton'>{textSkeleton('55%')}</span>
                   </span>
                 ) : (
-                  capitalize(currRecipe?.title || '')
+                  capitalize(top?.title || '')
                 )}
               </h1>
               {loading ? (
@@ -436,7 +450,7 @@ const SingleRecipe: FC = () => {
                 <span className='m-top'>
                   <ClockIcon className='m-ic' />
                   <span className='m-v'>
-                    {loading ? textSkeleton('3.9em') : `${currRecipe?.totalTime ?? '—'} min`}
+                    {!top && loading ? textSkeleton('3.9em') : `${top?.totalTime ?? '—'} min`}
                   </span>
                 </span>
                 <span className='m-l'>Total time</span>
@@ -450,12 +464,12 @@ const SingleRecipe: FC = () => {
                 </span>
                 <span className='m-l'>Servings</span>
               </div>
-              {loading || hasPrice ? (
+              {(!top && loading) || hasPrice ? (
                 <div className='m-item m-cost'>
                   <span className='m-top'>
                     <TagIcon className='m-ic' />
                     <span className='m-v'>
-                      {loading ? textSkeleton('2.9em') : formatPrice(servPrice)}
+                      {hasPrice ? formatPrice(servPrice) : textSkeleton('2.9em')}
                     </span>
                   </span>
                   <span className='m-l'>Per serving</span>
@@ -465,8 +479,8 @@ const SingleRecipe: FC = () => {
                   <span className='m-top'>
                     <StarOutlineIcon className='m-ic' />
                     <span className='m-v'>
-                      {currRecipe && ratingCount > 0
-                        ? formatRating(currRecipe.rating?.rateValue, ratingCount)
+                      {ratingCount > 0
+                        ? formatRating(top?.rating?.rateValue ?? 0, ratingCount)
                         : '—'}
                     </span>
                   </span>

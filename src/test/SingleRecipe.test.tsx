@@ -106,6 +106,38 @@ describe('SingleRecipe page', () => {
     mockParams.recipeId = 'recipe-1'
   })
 
+  it("fills in the top from the card that was clicked while the recipe loads", async () => {
+    let answer: (r: unknown) => void = () => {}
+    mockGetRecipe.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    const client = new QueryClient()
+    client.setQueryData(['recipe-preview', 'recipe-1'], {
+      _id: 'recipe-1',
+      title: 'Chicken Tacos',
+      recipeImage: baseRecipe.recipeImage,
+      totalTime: 30,
+      servingPrice: 200,
+      rating: { rateValue: 0, rateCount: 0 },
+    })
+    renderSingleRecipe(client)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Chicken Tacos')
+    expect(screen.getByAltText('Chicken Tacos')).toHaveAttribute('src', baseRecipe.recipeImage)
+    expect(screen.getByText('30 min')).toBeInTheDocument()
+    expect(screen.queryByText('Tasty tacos')).toBeNull()
+
+    answer(baseRecipe)
+    expect(await screen.findByText('Tasty tacos')).toBeInTheDocument()
+  })
+
+  it('shows a prefetched recipe whole, and still asks for it, which counts the view', async () => {
+    mockGetRecipe.mockResolvedValue({ ...baseRecipe, description: 'Newer tacos' })
+    const client = new QueryClient()
+    client.setQueryData(['recipe-prefetch', 'recipe-1'], baseRecipe)
+    renderSingleRecipe(client)
+    expect(screen.getByText('Tasty tacos')).toBeInTheDocument()
+    expect(await screen.findByText('Newer tacos')).toBeInTheDocument()
+    expect(mockGetRecipe).toHaveBeenCalledTimes(1)
+  })
+
   it('shows RecipeNotFound when the API returns null', async () => {
     mockGetRecipe.mockResolvedValue(null)
     renderSingleRecipe()

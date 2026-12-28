@@ -13,6 +13,7 @@ import {
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
+import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType } from 'types'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
@@ -22,9 +23,10 @@ const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
     recipe.recipeImage,
     CARD_IMAGE_MAX_WIDTH
   )
+  const link = useRecipeLink(recipe)
   return (
     <li>
-      <Link to={`/recipes/${recipe._id}`}>
+      <Link to={`/recipes/${recipe._id}`} {...link}>
         <img
           src={recipe.recipeImage}
           srcSet={srcSet}

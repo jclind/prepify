@@ -5,6 +5,8 @@ import './SearchRecipesInput.scss'
 import { formatRating } from 'src/util/formatRating'
 import RecipeAPI from 'src/api/recipes'
 import { useDebounce } from 'src/hooks/useDebounce'
+import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
+import { usePrefetchRecipe } from 'src/util/recipePrefetch'
 import { RecipeSearchResponseType } from 'types'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
@@ -38,6 +40,21 @@ function useOutsideAlerter(
   }, [ref])
 }
 
+// The thumb is about 50 px, so the smallest copy is plenty.
+const ResultPhoto: FC<{ url: string }> = ({ url }) => {
+  const { srcSet, onVariantError } = useRecipeImageSrcSet(url, 400)
+  return (
+    <img
+      src={url}
+      srcSet={srcSet}
+      sizes={srcSet && '56px'}
+      alt=''
+      decoding='async'
+      onError={onVariantError}
+    />
+  )
+}
+
 type SearchRecipesInputProps = {
   defaultVal?: string
   autoComplete: boolean
@@ -53,7 +70,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
   const [searchRecipeVal, setSearchRecipeVal] = useState(defaultVal || '')
   // Follow the search in the URL when it changes, as on Back and Forward.
   useEffect(() => setSearchRecipeVal(defaultVal || ''), [defaultVal])
-  const debouncedQuery = useDebounce(searchRecipeVal, 300)
+  const debouncedQuery = useDebounce(searchRecipeVal, 150)
 
   const trimmedQuery = debouncedQuery.trim()
   // No title is longer than TITLE_MAX_LENGTH, and the server 400s a longer
@@ -65,6 +82,8 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
     queryKey: ['recipe-autocomplete', trimmedQuery],
     queryFn: () => RecipeAPI.searchAutoCompleteRecipes(trimmedQuery),
     enabled: queryActive,
+    // Going back over the same letters shows their results at once.
+    staleTime: 60_000,
     // Keep the prior results visible while the next keystroke's query resolves,
     // so the dropdown doesn't blank-then-repopulate on every character.
     placeholderData: keepPreviousData,
@@ -123,6 +142,14 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
   useEffect(() => {
     if (activeIndex >= results.length) setActiveIndex(-1)
   }, [results.length, activeIndex])
+
+  // The highlighted result, by mouse or arrow keys, is the likely next page.
+  const prefetchRecipe = usePrefetchRecipe()
+  const activeRecipe = results[activeIndex]
+  useEffect(
+    () => (activeRecipe ? prefetchRecipe(activeRecipe) : undefined),
+    [activeRecipe, prefetchRecipe]
+  )
 
   // Keep the highlighted option scrolled into view within the (scrollable) list.
   useEffect(() => {
@@ -209,7 +236,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
     // footer label quotes. This is intentional: submit is shared with Enter and
     // the top Search button, which must fire the freshest query — including
     // <3-char ones that never trigger the (debounced) autocomplete at all.
-    // During the 300ms debounce window the footer can read the older query while
+    // During the 150ms debounce window the footer can read the older query while
     // a click searches the newer one; that skew is one-directional (a click
     // always searches what's currently typed, never something staler) and
     // self-corrects, so it's preferred over making Enter search a stale value.
@@ -316,7 +343,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
                         className='ac-item__thumb-skeleton'
                         baseColor={skeletonColor}
                       />
-                      <img src={recipe.recipeImage} alt='' />
+                      <ResultPhoto url={recipe.recipeImage} />
                     </div>
                     <div className='ac-item__body'>
                       <span className='ac-item__title'>{recipe.title}</span>

@@ -1,6 +1,7 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import { version } from 'src/Components/Footer/footerData'
+import { whenIdle } from 'src/util/whenIdle'
 
 // ---------------------------------------------------------------------------
 // Sentry (client error monitoring). Entirely env-gated on VITE_SENTRY_DSN: with
@@ -61,16 +62,6 @@ const load = (): Promise<void> =>
 const send = (call: (sentry: SentryClient) => void) => {
   if (client) call(client)
   else queue.push(call)
-}
-
-/** Runs `task` when the page has loaded and the browser has a moment. */
-const whenIdle = (task: () => void) => {
-  const idle = () =>
-    'requestIdleCallback' in window
-      ? window.requestIdleCallback(task, { timeout: 3000 })
-      : setTimeout(task, 1000)
-  if (document.readyState === 'complete') idle()
-  else window.addEventListener('load', idle, { once: true })
 }
 
 export function initSentry(): void {

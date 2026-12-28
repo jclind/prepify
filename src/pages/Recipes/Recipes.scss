@@ -243,6 +243,13 @@
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 1.5rem;
     margin-top: 1.5rem;
+
+    // The last results, while new ones load. The delay means a fast answer
+    // swaps them without a flicker.
+    &.is-stale {
+      opacity: 0.55;
+      transition: opacity 0.2s 0.15s;
+    }
   }
 
   // ---- Load more ----

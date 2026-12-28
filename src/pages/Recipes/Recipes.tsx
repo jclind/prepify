@@ -11,8 +11,8 @@ import './Recipes.scss'
 import RecipeCard from 'src/Components/RecipeCard/RecipeCard'
 import SearchRecipesInput from 'src/Components/SearchRecipesInput/SearchRecipesInput'
 import SortDropdown from 'src/Components/SortDropdown/SortDropdown'
-import RecipeAPI from 'src/api/recipes'
-import { browseFilters, browseParams } from 'src/api/recipeReads'
+import { browseFilters } from 'src/api/recipeReads'
+import { browseQuery, facetsQuery } from 'src/util/browseQuery'
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
 import { RECIPES_PATH } from 'src/routes'
@@ -77,37 +77,20 @@ const Recipes: FC = () => {
   // The empty state's way out: drops the search term and the sort too.
   const browseAll = () => navigate(RECIPES_PATH)
 
-  const recipesKey = ['recipes', { sort, diets, cuisine, search: query, meals }] as const
+  const browse = browseQuery(filters)
   const recipesQuery = useInfiniteQuery({
-    queryKey: recipesKey,
-    queryFn: ({ pageParam }) =>
-      RecipeAPI.getAllRecipes(browseParams(filters, pageParam as number)),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, allPages) => {
-      const totalFetched = allPages.reduce(
-        (sum, p) => sum + p.recipeList.length,
-        0
-      )
-      // Next page index = pages fetched so far (0-indexed). The server
-      // response has no `page` field, so deriving it from `allPages.length`
-      // is robust; `lastPage.page + 1` would be NaN and the API would skip(0),
-      // re-serving page 0 as duplicates.
-      return totalFetched < lastPage.total_results
-        ? allPages.length
-        : undefined
-    },
-    retry: false,
+    ...browse,
+    // A new sort or filter keeps the old results on screen, dimmed, until its own
+    // arrive. An empty result isn't kept: its message names the search it was for.
+    placeholderData: previous =>
+      previous?.pages[0]?.total_results ? previous : undefined,
   })
-  const { data, isFetching, error, fetchNextPage, hasNextPage } = recipesQuery
+  const { data, isFetching, isPlaceholderData, error, fetchNextPage, hasNextPage } =
+    recipesQuery
 
-  // Which filter values actually exist in the catalog, so we don't offer a
-  // cuisine with zero recipes. Falls back to the full curated list if the
-  // request hasn't resolved (or failed) — better to over-offer than show none.
-  const { data: facets } = useQuery({
-    queryKey: ['recipe-facets'],
-    queryFn: () => RecipeAPI.getRecipeFacets(),
-    staleTime: 10 * 60 * 1000,
-  })
+  // Falls back to the full curated list if the request hasn't resolved (or
+  // failed) — better to over-offer than show none.
+  const { data: facets } = useQuery(facetsQuery)
   const availableCuisines = facets
     ? cuisinesList.filter(c =>
         facets.cuisines.some(fc => fc.toLowerCase() === c.toLowerCase())
@@ -220,7 +203,7 @@ const Recipes: FC = () => {
           <LoadError
             // One tray per query: its remembered message can't carry over to
             // another sort or filter.
-            key={JSON.stringify(recipesKey)}
+            key={JSON.stringify(browse.queryKey)}
             error={error}
             retrying={retrying}
             onRetry={
@@ -274,7 +257,10 @@ const Recipes: FC = () => {
             {/* Gives the results grid a heading so the card <h3>s don't skip a
                 level under the page <h1> (visually hidden). */}
             <h2 className='sr-only'>Recipe results</h2>
-            <div className='recipes-grid'>
+            <div
+              className={`recipes-grid ${isPlaceholderData ? 'is-stale' : ''}`.trim()}
+              aria-busy={isPlaceholderData || undefined}
+            >
               {showInitialSkeleton
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <RecipeCard key={i} recipe={null} loading={true} />
