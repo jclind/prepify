@@ -479,6 +479,9 @@ async function withAuthorIdentity(db, recipe, req) {
     }),
     currentAuthorHandle(db, recipe.userId),
   ])
+  // Older recipes still carry Edamam's per-ingredient breakdown, about 35 kB that
+  // nothing reads (util/recipeSchema stopped storing it).
+  if (recipe.nutritionData) delete recipe.nutritionData.ingredients
   return {
     ...recipe,
     authorUsername: currentHandle ?? recipe.authorUsername,
@@ -528,15 +531,20 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
   }
 
   // Public: a soft-hidden/unpublished recipe is "not found" — and the
-  // non-match means views aren't incremented either.
-  const recipe = await db.collection('recipes').findOneAndUpdate(
-    { ...recipeIdQuery(id), ...RECIPE_VISIBLE },
-    { $inc: { views: 1 } },
-    // Public response: project to the client-facing recipe shape so the internal
-    // moderation/curation stamps (admin uids + timestamps) never reach anonymous
-    // callers on an ever-featured/unhidden recipe. See util/recipeFields.
-    { returnDocument: 'after', projection: publicRecipeProjection }
-  )
+  // non-match means views aren't incremented either. Neither does a prefetch,
+  // which the client sends when a link is hovered; opening the recipe asks again.
+  const prefetch = req.query.prefetch === '1'
+  const visible = { ...recipeIdQuery(id), ...RECIPE_VISIBLE }
+  // Public response: project to the client-facing recipe shape so the internal
+  // moderation/curation stamps (admin uids + timestamps) never reach anonymous
+  // callers on an ever-featured/unhidden recipe. See util/recipeFields.
+  const recipe = prefetch
+    ? await db.collection('recipes').findOne(visible, { projection: publicRecipeProjection })
+    : await db.collection('recipes').findOneAndUpdate(
+        visible,
+        { $inc: { views: 1 } },
+        { returnDocument: 'after', projection: publicRecipeProjection }
+      )
 
   if (!recipe) {
     // The author can still view their OWN recipe while it's held in
@@ -558,10 +566,12 @@ router.get('/getRecipe', optionalAuth, asyncHandler(async (req, res) => {
   }
 
   // Fire-and-forget global stats increment
-  db.collection('stats').updateOne(
-    { _id: 'globalStats' },
-    { $inc: { totalRecipeViews: 1 } }
-  )
+  if (!prefetch) {
+    db.collection('stats').updateOne(
+      { _id: 'globalStats' },
+      { $inc: { totalRecipeViews: 1 } }
+    )
+  }
 
   res.json(await withAuthorIdentity(db, recipe, req))
 }))
