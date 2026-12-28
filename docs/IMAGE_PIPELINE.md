@@ -358,10 +358,14 @@ are now orphaned — regenerating at the new path is simplest).
   `(max-width: 820px) 100vw, 400px` (the hero is a fixed 400px grid column ≥820px).
   These only steer variant *selection*, so approximate is fine; tune against real
   devices if desired.
-- **Other image surfaces.** Home cards, the autocomplete thumb, and the admin
-  report preview still render the original — intentionally out of scope (the board
-  scoped I1 to the card + hero, the LCP surfaces). They can adopt `recipeImageSrcSet`
-  later with no infra change.
+- **Cards stop at the 800 copy** (`CARD_IMAGE_MAX_WIDTH`). On a 3x phone the browser
+  otherwise picks the 1600 one for a card about 350 px wide. Measured on dev,
+  2026-12-27: the first screen of the recipe list on an iPhone was 920 KB of photos
+  with originals, 744 KB with the 1600 copies, and 298 KB with the 800 ones. The hero
+  still offers all three.
+- **Other image surfaces.** The recipe cards, the hero, and the home page use the
+  copies, through `useRecipeImageSrcSet`. The autocomplete thumb, the account and
+  public profile lists, and the admin report preview still load the original.
 - **Pairs with I2 (landed).** I2 re-keyed uploads to `recipeImages/{uid}/{uuid}` and
   tightened `storage.rules` to owner-scoped writes (`request.auth.uid == uid`). The
   resize config was kept compatible: `RESIZED_IMAGES_PATH` stays empty so variants

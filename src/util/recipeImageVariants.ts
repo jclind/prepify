@@ -27,6 +27,11 @@
 // variant naming built below. Keep it in lockstep with functions/src/resize.ts.
 export const RECIPE_IMAGE_VARIANT_WIDTHS = [400, 800, 1600] as const
 
+// The largest copy a recipe card offers. A 3x phone shows a card about 350 px
+// wide, so without a limit it picks the 1600 copy, at two to three times the
+// bytes of the 800 one for a difference that's hard to see at that size.
+export const CARD_IMAGE_MAX_WIDTH = 800
+
 // Output format the resizer emits (`IMAGE_TYPE=webp`).
 const VARIANT_EXTENSION = 'webp'
 
@@ -109,15 +114,17 @@ export function recipeImageVariantUrl(
 }
 
 /**
- * A `srcset` string over all width variants for a stored original URL, or
+ * A `srcset` string over the width variants for a stored original URL, up to
+ * `maxWidth`, or
  * `undefined` when variants are disabled or the URL yields none — so it drops
  * straight onto `<img srcSet={...}>` (undefined omits the attribute).
  */
 export function recipeImageSrcSet(
-  url: string | undefined | null
+  url: string | undefined | null,
+  maxWidth: number = Infinity
 ): string | undefined {
   if (!IMAGE_VARIANTS_ENABLED) return undefined
-  const set = RECIPE_IMAGE_VARIANT_WIDTHS.map(w => {
+  const set = RECIPE_IMAGE_VARIANT_WIDTHS.filter(w => w <= maxWidth).map(w => {
     const variant = recipeImageVariantUrl(url, w)
     return variant ? `${variant} ${w}w` : null
   }).filter((v): v is string => v !== null)

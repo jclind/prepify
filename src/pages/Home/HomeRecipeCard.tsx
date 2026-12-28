@@ -3,6 +3,8 @@ import React, { FC, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
+import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
+import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
 import { RecipeCardType } from 'types'
 import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
 
@@ -13,11 +15,18 @@ export const HomeRecipeCard: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
   // Hold a skeleton over the thumb until the image decodes (onLoad), then fade it
   // in — otherwise the image paints in top-down over an empty box on a slow load.
   const [imgLoaded, setImgLoaded] = useState(false)
+  const { srcSet, onVariantError } = useRecipeImageSrcSet(
+    recipe.recipeImage,
+    CARD_IMAGE_MAX_WIDTH
+  )
   return (
     <Link to={`/recipes/${recipe._id}`} className='home-recipe-card'>
       <div className='thumb'>
         <img
           src={recipe.recipeImage}
+          srcSet={srcSet}
+          // The grid in Home.scss: one column, then two, then four.
+          sizes={srcSet && '(max-width: 520px) 90vw, (max-width: 1100px) 45vw, 300px'}
           alt={recipe.title}
           loading='lazy'
           decoding='async'
@@ -31,6 +40,7 @@ export const HomeRecipeCard: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
           }}
           className={imgLoaded ? 'is-loaded' : ''}
           onLoad={() => setImgLoaded(true)}
+          onError={onVariantError}
         />
         {!imgLoaded && <Skeleton baseColor={skeletonColor} />}
         {recipe.servingPrice != null && recipe.servingPrice > 0 && (

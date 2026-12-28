@@ -78,4 +78,16 @@ describe('recipeImageSrcSet (feature-flag gating)', () => {
       mod.RECIPE_IMAGE_VARIANT_WIDTHS.length
     )
   })
+
+  it('leaves out the copies above maxWidth', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_IMAGE_VARIANTS_ENABLED', 'true')
+    const mod = await import('src/util/recipeImageVariants')
+
+    const widths = mod
+      .recipeImageSrcSet(ORIGINAL, mod.CARD_IMAGE_MAX_WIDTH)!
+      .split(', ')
+      .map(c => c.split(' ')[1])
+    expect(widths).toEqual(['400w', '800w'])
+  })
 })
