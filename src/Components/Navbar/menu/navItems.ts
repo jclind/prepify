@@ -2,10 +2,11 @@ import { HelpIcon, HomeIcon, PlusCircleIcon, RecipesMenuIcon, UserIcon } from 's
 import { NavItem, NavGroup } from './types'
 import { RECIPES_PATH } from 'src/routes'
 
-/** Browse links — always shown (logged in or out). */
+/** Browse and support links — always shown (logged in or out). */
 const browseItems: NavItem[] = [
   { label: 'Home', to: '/', icon: HomeIcon },
   { label: 'Recipes', to: RECIPES_PATH, icon: RecipesMenuIcon },
+  { label: 'Help', to: '/help', icon: HelpIcon },
 ]
 
 /** Create links — logged-in only. */
@@ -16,7 +17,6 @@ const createItems: NavItem[] = [
 /** Account links — logged-in only (Logout is rendered separately as a button). */
 const accountNavItems: NavItem[] = [
   { label: 'Account', to: '/account', icon: UserIcon },
-  { label: 'Help', to: '/help', icon: HelpIcon },
 ]
 
 /** Sectioned list rendered by the menu (Browse / Create / Account). */
