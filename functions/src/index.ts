@@ -13,10 +13,11 @@ import { StorageObjectLike } from './resize'
 
 initializeApp()
 
-// Default bucket, us-central1 (the extension's default location; Prepify's
-// .env doesn't set one). 1 GiB matches FUNCTION_MEMORY=1024.
+// Default bucket. The region has to fit both projects' buckets: dev's is in
+// us-east1, and prod's is US multi-region, which takes any US region. 1 GiB
+// matches the extension's setting.
 export const generateRecipeImageVariants = onObjectFinalized(
-  { region: 'us-central1', memory: '1GiB' },
+  { region: 'us-east1', memory: '1GiB' },
   async event => {
     const object = event.data as StorageObjectLike
     await handleUpload(getStorage().bucket(object.bucket), object)

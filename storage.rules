@@ -22,9 +22,9 @@ service firebase.storage {
 
     // Recipe images (I2): stored at recipeImages/{uid}/{uuid} (api/recipes.ts), so
     // — like profilePhotos/{uid} above — we can enforce that a user only writes
-    // under their OWN uid prefix. The I1 "Resize Images" extension writes its WxH
+    // under their OWN uid prefix. The image function (functions/) writes its WxH
     // variants into this same {uid}/ directory; the {imageId} wildcard covers them
-    // for public read, and the extension writes via the Admin SDK so it bypasses
+    // for public read, and the function writes via the Admin SDK so it bypasses
     // the owner-write check below.
     match /recipeImages/{uid}/{imageId} {
       allow read: if true;

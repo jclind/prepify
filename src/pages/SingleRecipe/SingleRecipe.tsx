@@ -90,7 +90,7 @@ const SingleRecipe: FC = () => {
   // empty box. Reset when the image URL changes (navigating between recipes).
   const [heroLoaded, setHeroLoaded] = useState(false)
   // Drop to the original if a resized hero variant 404s (legacy/un-backfilled
-  // image, or the post-upload window before the extension runs). Reset with
+  // image, or the post-upload window before the image function runs). Reset with
   // heroLoaded when navigating to another recipe.
   const [heroVariantFailed, setHeroVariantFailed] = useState(false)
   useEffect(() => {

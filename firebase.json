@@ -17,8 +17,5 @@
       ],
       "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run build"]
     }
-  ],
-  "extensions": {
-    "storage-resize-images": "firebase/storage-resize-images@0.3.5"
-  }
+  ]
 }
