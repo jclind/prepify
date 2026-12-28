@@ -36,6 +36,7 @@ import { MAX_SERVINGS } from 'src/util/recipeLimits'
 import { readRememberedServings, rememberServings } from 'src/util/servingsMemory'
 import { RECIPES_PATH } from 'src/routes'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
+import { HERO_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
 import RecipeAPI from 'src/api/recipes'
@@ -325,7 +326,7 @@ const SingleRecipe: FC = () => {
                 <img
                   src={currRecipe.recipeImage}
                   srcSet={heroSrcSet}
-                  sizes={heroSrcSet ? '(max-width: 820px) 100vw, 400px' : undefined}
+                  sizes={heroSrcSet ? HERO_IMAGE_SIZES : undefined}
                   alt={currRecipe.title}
                   title={currRecipe.title}
                   loading='eager'

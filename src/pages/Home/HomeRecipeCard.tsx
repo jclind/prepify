@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
-import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
+import { CARD_IMAGE_MAX_WIDTH, HOME_CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 import { RecipeCardType } from 'types'
 import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
 
@@ -25,8 +25,7 @@ export const HomeRecipeCard: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
         <img
           src={recipe.recipeImage}
           srcSet={srcSet}
-          // The grid in Home.scss: one column, then two, then four.
-          sizes={srcSet && '(max-width: 520px) 90vw, (max-width: 1100px) 45vw, 300px'}
+          sizes={srcSet && HOME_CARD_IMAGE_SIZES}
           alt={recipe.title}
           loading='lazy'
           decoding='async'

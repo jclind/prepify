@@ -12,14 +12,13 @@ import RecipeCard from 'src/Components/RecipeCard/RecipeCard'
 import SearchRecipesInput from 'src/Components/SearchRecipesInput/SearchRecipesInput'
 import SortDropdown from 'src/Components/SortDropdown/SortDropdown'
 import RecipeAPI from 'src/api/recipes'
+import { browseFilters, browseParams } from 'src/api/recipeReads'
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
 import { RECIPES_PATH } from 'src/routes'
 import { dietLabelsOptions } from 'src/recipeData/dietLabels'
 import cuisinesList from 'src/recipeData/cuisinesList'
 import mealTypesList from 'src/recipeData/mealTypesList'
-
-const RECIPES_PER_PAGE = 10
 
 const SORT_OPTIONS = [
   { value: 'popular', label: 'Popular' },
@@ -40,14 +39,8 @@ const Recipes: FC = () => {
   const navigate = useNavigate()
   // The URL is the only copy of the search and filters, so Back, Forward, and a
   // shared link always match what's on screen.
-  const urlParams = new URLSearchParams(location.search)
-  const listParam = (name: string) =>
-    urlParams.get(name)?.split(',').filter(Boolean) ?? []
-  const query = urlParams.get('q')?.trim() ?? ''
-  const sort = urlParams.get('order') || 'popular'
-  const diets = listParam('dietTags')
-  const cuisine = urlParams.get('cuisine') ?? ''
-  const meals = listParam('mealTypes')
+  const filters = browseFilters(location.search)
+  const { query, sort, diets, cuisine, meals } = filters
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerPanelRef = useRef<HTMLDivElement>(null)
@@ -88,15 +81,7 @@ const Recipes: FC = () => {
   const recipesQuery = useInfiniteQuery({
     queryKey: recipesKey,
     queryFn: ({ pageParam }) =>
-      RecipeAPI.getAllRecipes({
-        page: pageParam as number,
-        order: sort,
-        cuisine,
-        recipesPerPage: RECIPES_PER_PAGE,
-        query,
-        mealTypes: meals,
-        diets,
-      }),
+      RecipeAPI.getAllRecipes(browseParams(filters, pageParam as number)),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {
       const totalFetched = allPages.reduce(

@@ -5,15 +5,17 @@ import { useQueries } from '@tanstack/react-query'
 import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import RecipeAPI from 'src/api/recipes'
+import {
+  HOME_MEALS as MEALS,
+  HOME_MEAL_ROWS as PER_COL,
+  homeMealParams,
+} from 'src/api/recipeReads'
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
 import { RecipeCardType } from 'types'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
-
-const MEALS = ['Breakfast', 'Lunch', 'Dinner'] as const
-const PER_COL = 4
 
 const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
   const { srcSet, onVariantError } = useRecipeImageSrcSet(
@@ -64,16 +66,11 @@ const SkeletonRow: FC = () => (
 )
 
 const HomeBrowseByMeal: FC = () => {
-  // Fetch extra per meal so we can drop cross-column duplicates and still fill each column.
   const results = useQueries({
     queries: MEALS.map(meal => ({
       queryKey: ['recipes-by-meal', meal],
       queryFn: () =>
-        RecipeAPI.getAllRecipes({
-          order: 'trending',
-          tags: [meal],
-          recipesPerPage: PER_COL * 3,
-        }),
+        RecipeAPI.getAllRecipes(homeMealParams(meal)),
       staleTime: 5 * 60 * 1000,
     })),
   })

@@ -25,6 +25,14 @@ import {
 import AuthAPI from 'src/api/auth'
 import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
 import { http } from 'src/api/http-common'
+import {
+  FACETS_PATH,
+  recipePath,
+  recipesPath,
+  takeEarly,
+  trendingPath,
+  type GetAllRecipesParams,
+} from 'src/api/recipeReads'
 import { loadIngredientParser, loadStorage } from 'src/util/saveCode'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -101,20 +109,6 @@ export type AddRecipeResult =
   | { status: 'username-required' }
   | { status: 'error'; message: string; offline?: true }
 
-type GetAllRecipesParams = {
-  page?: number
-  order?: string
-  /** OR-based tag match (mealTypes ∪ nutritionLabels) — used by Home. */
-  tags?: string[]
-  cuisine?: string
-  recipesPerPage?: number
-  query?: string
-  /** Any of the selected meal types. */
-  mealTypes?: string[]
-  /** Conjunctive (AND) diet filter — recipe must carry every label. */
-  diets?: string[]
-}
-
 /** Distinct filter values that actually exist in the catalog. */
 type RecipeFacets = {
   cuisines: string[]
@@ -126,37 +120,12 @@ type RecipeFacets = {
 const NOTED_SIZE_RE =
   /^\d[\d\s./]*(?:-? ?(?:to|or) [\d\s./]+|-[\d\s./]+)?-(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|inch(?:es)?|cm)\b/i
 
-class RecipeAPIClass {
-  async getAllRecipes({
-    page = 0,
-    order = 'new',
-    // `tags` is OR-based (used by the Home meal lookup). `diets` is the
-    // conjunctive (AND) dietary filter; `mealTypes` matches any selected meal.
-    tags = [],
-    cuisine = '',
-    recipesPerPage = 5,
-    query = '',
-    mealTypes = [],
-    diets = [],
-  }: GetAllRecipesParams = {}): Promise<RecipeDBResponseType> {
-    // Build via URLSearchParams so every value is encoded — search terms and
-    // multi-word cuisines (e.g. "Middle Eastern") would otherwise corrupt the
-    // query string.
-    const params = new URLSearchParams({
-      q: query,
-      page: String(page),
-      recipesPerPage: String(recipesPerPage),
-      order,
-      cuisine,
-    })
-    if (tags.length > 0) params.set('tags', tags.join(','))
-    if (mealTypes.length > 0) params.set('mealTypes', mealTypes.join(','))
-    if (diets.length > 0) params.set('diets', diets.join(','))
+const readPublic = async <T>(path: string): Promise<T> =>
+  (await takeEarly<T>(path)) ?? (await http.get<T>(path, { publicRead: true })).data
 
-    const result = await http.get(`api/recipes?${params.toString()}`, {
-      publicRead: true,
-    })
-    return result.data
+class RecipeAPIClass {
+  async getAllRecipes(params?: GetAllRecipesParams): Promise<RecipeDBResponseType> {
+    return readPublic(recipesPath(params))
   }
   async searchAutoCompleteRecipes(
     title = ''
@@ -170,10 +139,7 @@ class RecipeAPIClass {
     return result.data
   }
   async getTrendingRecipes(limit = 4): Promise<RecipeCardType[]> {
-    const result = await http.get(`api/getTrendingRecipes?limit=${limit}`, {
-      publicRead: true,
-    })
-    return result.data
+    return readPublic(trendingPath(limit))
   }
   // Personalized home row. Requires auth (token attached by the http
   // interceptor); returns [] when the user has too little signal to personalize.
@@ -196,8 +162,8 @@ class RecipeAPIClass {
     }
   }
   async getRecipe(id: string): Promise<RecipeType> {
-    const result = await http.get(`api/getRecipe?id=${id}`)
-    return result.data
+    const path = recipePath(id)
+    return (await takeEarly<RecipeType>(path)) ?? (await http.get(path)).data
   }
   async deleteRecipe(recipeId: string): Promise<unknown> {
     const result = await http.delete(`api/deleteRecipe?recipeId=${recipeId}`)
@@ -223,8 +189,7 @@ class RecipeAPIClass {
     return result.data
   }
   async getRecipeFacets(): Promise<RecipeFacets> {
-    const result = await http.get('api/recipes/facets', { publicRead: true })
-    return result.data
+    return readPublic(FACETS_PATH)
   }
   async unsaveRecipe(recipeId = ''): Promise<AxiosResponse> {
     return await http.delete(`api/recipes/${recipeId}/save`)

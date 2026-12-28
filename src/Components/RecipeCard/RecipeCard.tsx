@@ -10,7 +10,7 @@ import { formatRating } from 'src/util/formatRating'
 import { formatPrice } from 'src/util/formatPrice'
 import { minToHrMin } from 'src/util/minToHrMin'
 import { RECIPES_PATH } from 'src/routes'
-import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
+import { CARD_IMAGE_MAX_WIDTH, CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { RecipeCardType, SavedRecipeCardType } from 'types'
 import './RecipeCard.scss'
@@ -129,7 +129,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
               <img
                 src={recipe.recipeImage}
                 srcSet={imgSrcSet}
-                sizes={imgSrcSet ? '(max-width: 700px) 90vw, 300px' : undefined}
+                sizes={imgSrcSet ? CARD_IMAGE_SIZES : undefined}
                 alt=''
                 loading='lazy'
                 decoding='async'
