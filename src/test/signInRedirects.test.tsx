@@ -190,3 +190,21 @@ describe('signed in on /login', () => {
     expect(visited.at(-1)).toBe('/recipes/r1')
   })
 })
+
+// A click before Google's iframe is in opens the popup late, and phones block it.
+describe.each([
+  ['log in', <Login />, 'Continue with Google'],
+  ['sign up', <Signup />, 'Sign up with Google'],
+])('the Google button on the %s page', (_, page, name) => {
+  it('waits until a click can open the popup', async () => {
+    signedIn(false)
+    render(
+      <HelmetProvider>
+        <MemoryRouter>{page}</MemoryRouter>
+      </HelmetProvider>
+    )
+    expect(screen.getByRole('button', { name })).toBeDisabled()
+    // Here the iframe can't load, which mustn't leave the button dead.
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+  })
+})

@@ -20,7 +20,7 @@ const Login: FC = () => {
   const [loading, setLoading] = useState(false)
 
   const authRes = useAuth()
-  useGooglePopup(!authRes?.authPending && !authRes?.user)
+  const googleReady = useGooglePopup(!authRes?.authPending && !authRes?.user)
   const location = useLocation()
 
   const handleEmailAndPasswordFormSubmit = (
@@ -103,6 +103,7 @@ const Login: FC = () => {
           <div className='divider'>or</div>
           <button
             className='google-btn btn'
+            disabled={!googleReady}
             onClick={() => {
               setError('')
               authRes?.signInWithGoogle(setError)
