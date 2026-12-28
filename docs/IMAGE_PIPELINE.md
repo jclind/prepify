@@ -18,6 +18,9 @@ rules + migrate existing objects — "Runbook — I2 uid re-key rollout"). They'
 independent but touch the same objects, so the I2 migration section notes where they
 interlock (re-run the I1 backfill after moving originals).
 
+> **[Live since 2026-12-27]:** The function, the storage rules, the backfill and the flag are on in prod (1.2.28). Dev has the
+> function, the rules and the backfill; the flag is off for dev and deploy previews. The I1 runbook below is done, kept for a redo.
+
 ## What it does
 
 Recipe photos upload full-resolution to Firebase Storage, keyed by owner uid at

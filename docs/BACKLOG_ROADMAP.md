@@ -3135,3 +3135,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   `us-east1` so dev's bucket can use it, and replaces the never-installed extension's config. Recipe cards stop at the
   800 px copy, and the home page uses the copies. On dev, the first screen of the recipe list on an iPhone went from
   920 KB of photos to 298 KB. Codex found nothing on either. Checked live on dev with the function deployed there.
+  Released in [#530](https://github.com/jclind/prepify/pull/530); `/version` showed `590debe`. Before the merge, prod got the storage rules, the function and copies of
+  139 photos, and `VITE_IMAGE_VARIANTS_ENABLED` was turned on for Netlify production only. Live on an Android-sized screen,
+  the first home screen went from 2,846 KB of photos to 523 KB.
