@@ -5,6 +5,8 @@ import Modal from 'react-modal'
 import { Link } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import RecipeAPI from 'src/api/recipes'
+import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
+import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
 import { RecipeCardType } from 'types'
 import { fmtPrice, ratingLabel, skeletonColor } from './homeFormat'
 import { bareModalStyles } from 'src/util/modalStyles'
@@ -39,6 +41,11 @@ const HomeCookSuggestion: FC = () => {
   // so a re-roll keeps the previous card on screen — stable size, no squish —
   // until the next pick arrives. undefined = nothing fetched yet, null = 404.
   const [pick, setPick] = useState<RecipeCardType | null | undefined>(undefined)
+
+  const { srcSet, onVariantError } = useRecipeImageSrcSet(
+    pick?.recipeImage,
+    CARD_IMAGE_MAX_WIDTH
+  )
 
   const { mutate, isPending, isError, reset } = useMutation<RecipeCardType | null, unknown, string | undefined>({
     mutationFn: (excludeId) => RecipeAPI.getRandomRecipe(excludeId),
@@ -78,7 +85,13 @@ const HomeCookSuggestion: FC = () => {
           {pick ? (
             <>
               <div className='thumb'>
-                <img src={pick.recipeImage} alt={pick.title} />
+                <img
+                  src={pick.recipeImage}
+                  srcSet={srcSet}
+                  sizes={srcSet && 'min(360px, 90vw)'}
+                  alt={pick.title}
+                  onError={onVariantError}
+                />
                 {pick.servingPrice != null && pick.servingPrice > 0 && (
                   <span className='price-chip'>{fmtPrice(pick.servingPrice)}/serv</span>
                 )}

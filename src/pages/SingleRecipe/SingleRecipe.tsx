@@ -35,7 +35,7 @@ import { formatIngredientQuantity } from 'src/util/formatQuantity'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
 import { readRememberedServings, rememberServings } from 'src/util/servingsMemory'
 import { RECIPES_PATH } from 'src/routes'
-import { recipeImageSrcSet } from 'src/util/recipeImageVariants'
+import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
 import RecipeAPI from 'src/api/recipes'
@@ -89,17 +89,11 @@ const SingleRecipe: FC = () => {
   // instant `loading` flips and you watch the image paint in top-down over an
   // empty box. Reset when the image URL changes (navigating between recipes).
   const [heroLoaded, setHeroLoaded] = useState(false)
-  // Drop to the original if a resized hero variant 404s (legacy/un-backfilled
-  // image, or the post-upload window before the image function runs). Reset with
-  // heroLoaded when navigating to another recipe.
-  const [heroVariantFailed, setHeroVariantFailed] = useState(false)
   useEffect(() => {
     setHeroLoaded(false)
-    setHeroVariantFailed(false)
   }, [currRecipe?.recipeImage])
-  const heroSrcSet = heroVariantFailed
-    ? undefined
-    : recipeImageSrcSet(currRecipe?.recipeImage)
+  const { srcSet: heroSrcSet, onVariantError: onHeroVariantError } =
+    useRecipeImageSrcSet(currRecipe?.recipeImage)
   const printedRef = useRef<HTMLDivElement>(null)
 
   // Derived, not stored: a copy in state only recomputed when servingSize
@@ -347,7 +341,7 @@ const SingleRecipe: FC = () => {
                     }
                   }}
                   onLoad={() => setHeroLoaded(true)}
-                  onError={() => heroSrcSet && setHeroVariantFailed(true)}
+                  onError={onHeroVariantError}
                   className={heroLoaded ? 'is-loaded' : ''}
                 />
               )}
