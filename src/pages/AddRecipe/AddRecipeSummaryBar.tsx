@@ -1,5 +1,5 @@
 import React, { FC, useMemo } from 'react'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { IngredientsType } from 'types'
 import { calculateServingPrice } from 'src/util/calculateServingPrice'
 import { hrMinToMin } from 'src/util/hrMinToMin'

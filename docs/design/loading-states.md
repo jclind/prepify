@@ -9,7 +9,7 @@ and one flash-guard**. This doc is the convention; the code that implements it i
 | UI | Library | Use it for |
 |---|---|---|
 | **Skeleton** | `react-loading-skeleton` (`Skeleton`) | **Content placeholders** with a known shape — recipe cards, list rows, a page body. Preserves layout (no CLS) and previews structure. |
-| **Spinner** | `react-loader-spinner` (`TailSpin`) | **Indeterminate in-place actions** — a button that's submitting/toggling, and the route-level "the whole view is loading" fallback where a skeleton would be overkill. |
+| **Spinner** | `TailSpin` (`src/Components/TailSpin`) | **Indeterminate in-place actions** — a button that's submitting/toggling, and the route-level "the whole view is loading" fallback where a skeleton would be overkill. |
 
 Rule of thumb: **if you know the shape of what's coming, draw it as a skeleton; if
 you're just saying "working…", spin.**

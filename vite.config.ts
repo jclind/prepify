@@ -70,12 +70,5 @@ export default defineConfig(async () => ({
     // Only run frontend tests — prevents Vitest from picking up server's Jest suite.
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
-    // react-loader-spinner v8 uses SVG features incompatible with jsdom
-    alias: {
-      'react-loader-spinner': path.resolve(
-        __dirname,
-        './src/test/mocks/react-loader-spinner.tsx'
-      ),
-    },
   },
 }))

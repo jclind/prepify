@@ -5,7 +5,7 @@ import { useAuth } from 'src/context/AuthContext'
 import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
 import { useGooglePopup } from 'src/util/googlePopup'
 import SignedInRedirect from 'src/Components/SignedInRedirect/SignedInRedirect'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { Helmet } from 'react-helmet-async'
 
 import './Signup.scss'

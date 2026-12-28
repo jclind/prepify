@@ -1,6 +1,6 @@
 import { BookmarkIcon, CheckCircleIcon, CloseIcon, EditIcon, EyeIcon, TrashIcon, UserIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import Modal from 'react-modal'
 import { useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'

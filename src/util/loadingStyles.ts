@@ -2,7 +2,7 @@ import styles from 'src/_exports.module.scss'
 
 // Single source for Prepify's loading-state palette (docs/design/loading-states.md),
 // mirroring src/util/modalStyles.ts. These re-export SCSS tokens so JS consumers
-// (react-loading-skeleton's `baseColor`, react-loader-spinner's `color`) stay in
+// (react-loading-skeleton's `baseColor`, TailSpin's `color`) stay in
 // lockstep with the stylesheet instead of redefining hex literals per file.
 //
 //   skeletonBase  — the one grey for every Skeleton placeholder ($gray-400)

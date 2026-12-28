@@ -30,6 +30,7 @@ import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
 import { toastOfflineSave } from 'src/api/http-common'
 import { useAuth } from 'src/context/AuthContext'
+import { usePreloadSaveCode } from 'src/util/saveCode'
 import {
   useDraftAutosave,
   hasDraftableContent,
@@ -299,6 +300,8 @@ export function useRecipeForm(
   const enrichmentPending = ingredients.some(
     ingr => ingredientStatusById[ingr.id] === 'loading'
   )
+
+  usePreloadSaveCode()
 
   const navigate = useNavigate()
   const queryClient = useQueryClient()

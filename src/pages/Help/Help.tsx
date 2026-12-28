@@ -2,7 +2,7 @@ import { BugIcon, ChatIcon, EmailIcon, HelpIcon, LightbulbIcon, SubjectIcon } fr
 import React, { FC, ReactElement, useEffect, useState } from 'react'
 import { useForm } from '@formspree/react'
 import { Helmet } from 'react-helmet-async'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { useAuth } from 'src/context/AuthContext'
 import { contactEmail } from 'src/Components/Footer/footerData'
 import FormInput from 'src/Components/Form/FormInput'

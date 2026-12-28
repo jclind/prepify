@@ -16,7 +16,7 @@ import {
 } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import '../ListComponents/Item.scss'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { INGREDIENT_MAX_LENGTH, LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
 import { ingredientPriceCents, priceCents } from 'src/util/ingredientPrice'
 import {

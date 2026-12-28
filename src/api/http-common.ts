@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { getAuth } from 'firebase/auth'
 import toast from 'react-hot-toast'
-import { Sentry, sentryEnabled } from 'src/util/sentry'
+import { captureException, sentryEnabled } from 'src/util/sentry'
 import { wasSignedIn } from 'src/util/signedInHint'
 
 declare module 'axios' {
@@ -163,7 +163,7 @@ http.interceptors.response.use(
       if (kind) {
         const method = error.config?.method?.toUpperCase() ?? 'REQUEST'
         const url = error.config?.url ?? 'unknown'
-        Sentry.captureException(error, {
+        captureException(error, {
           tags: { kind, http_status: status ?? 'no-response' },
           extra: { method, url },
         })

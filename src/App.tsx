@@ -19,7 +19,7 @@ import AchievementsToast from 'src/Components/AchievementsToast/AchievementsToas
 import Layout from 'src/Components/Layout/Layout'
 import Toasts from 'src/Components/Toasts/Toasts'
 
-import { Sentry } from 'src/util/sentry'
+import { ErrorBoundary } from 'src/util/sentry'
 import AppErrorFallback from 'src/Components/AppErrorFallback/AppErrorFallback'
 import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
 import { lazyRoute } from 'src/util/lazyRoute'
@@ -127,7 +127,7 @@ const ScrollToTop: FC = () => {
 }
 const App: FC = () => {
   return (
-    <Sentry.ErrorBoundary
+    <ErrorBoundary
       fallback={({ error, resetError }) => (
         <AppErrorFallback error={error} resetError={resetError} />
       )}
@@ -436,7 +436,7 @@ const App: FC = () => {
           </Routes>
         </AuthProvider>
       </HelmetProvider>
-    </Sentry.ErrorBoundary>
+    </ErrorBoundary>
   )
 }
 

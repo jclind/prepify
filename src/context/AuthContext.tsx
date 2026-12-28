@@ -30,10 +30,10 @@ import {
 
 import { useLocation, useNavigate } from 'react-router-dom'
 import AuthAPI from 'src/api/auth'
-import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
 import { ErrorWithData } from 'src/util/ErrorWithData'
 import { setSentryUser } from 'src/util/sentry'
 import { authErrorMessage } from 'src/util/authErrors'
+import { loadStorage } from 'src/util/saveCode'
 import { pickReauthMethod } from 'src/util/reauthMethod'
 import { googlePopupResolver } from 'src/util/googlePopup'
 import { rememberSignedIn, wasSignedIn } from 'src/util/signedInHint'
@@ -285,6 +285,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       // undefined to leave it untouched.
       let newPhotoURL: string | undefined
       if (imgFile) {
+        const { getDownloadURL, getStorage, ref, uploadBytes } = await loadStorage()
         const storage = getStorage()
         // Key the storage path by uid (not the original filename) so two users
         // who upload a file of the same name can't overwrite each other's photo.
