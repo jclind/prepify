@@ -4,6 +4,10 @@
   display: flex;
   justify-content: center;
   height: s.$home-hero-height;
+  // Keeps the image a direct flex item, which is what centers it.
+  picture {
+    display: contents;
+  }
   // background:red;
   img.background,
   .hero-overlay {
@@ -19,6 +23,10 @@
     object-fit: cover;
     min-width: 1600px;
     margin: 0 auto;
+    // The phone file is a square cut from the middle, so it isn't widened.
+    @media (max-width: 500px) {
+      min-width: 0;
+    }
   }
   .hero-overlay {
     z-index: 10;
