@@ -10,6 +10,7 @@ import toast from 'react-hot-toast'
 import './PublicProfile.scss'
 import PublicProfileAPI from 'src/api/publicProfile'
 import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import ReportControl from 'src/Components/ReportControl/ReportControl'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
 import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
@@ -138,7 +139,7 @@ const PublicProfile: FC = () => {
   // The viewer's own handle, so we can hide the "report" control on their own
   // profile. Only fetched when signed in; logged-out visitors still see the
   // control (clicking it prompts them to log in).
-  const currentUid = AuthAPI.getUID()
+  const currentUid = useUid()
   const { data: currentUsername } = useQuery({
     queryKey: ['username', currentUid],
     queryFn: () => AuthAPI.getUsername(),

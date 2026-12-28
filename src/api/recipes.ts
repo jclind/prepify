@@ -160,7 +160,9 @@ class RecipeAPIClass {
     if (mealTypes.length > 0) params.set('mealTypes', mealTypes.join(','))
     if (diets.length > 0) params.set('diets', diets.join(','))
 
-    const result = await http.get(`api/recipes?${params.toString()}`)
+    const result = await http.get(`api/recipes?${params.toString()}`, {
+      publicRead: true,
+    })
     return result.data
   }
   async searchAutoCompleteRecipes(
@@ -169,12 +171,15 @@ class RecipeAPIClass {
     // Encode the term so special characters (&, %, #, +, …) survive the
     // round-trip — mirrors getAllRecipes' URLSearchParams encoding above.
     const result = await http.get(
-      `api/searchAutoCompleteRecipes?title=${encodeURIComponent(title)}`
+      `api/searchAutoCompleteRecipes?title=${encodeURIComponent(title)}`,
+      { publicRead: true }
     )
     return result.data
   }
   async getTrendingRecipes(limit = 4): Promise<RecipeCardType[]> {
-    const result = await http.get(`api/getTrendingRecipes?limit=${limit}`)
+    const result = await http.get(`api/getTrendingRecipes?limit=${limit}`, {
+      publicRead: true,
+    })
     return result.data
   }
   // Personalized home row. Requires auth (token attached by the http
@@ -225,7 +230,7 @@ class RecipeAPIClass {
     return result.data
   }
   async getRecipeFacets(): Promise<RecipeFacets> {
-    const result = await http.get('api/recipes/facets')
+    const result = await http.get('api/recipes/facets', { publicRead: true })
     return result.data
   }
   async unsaveRecipe(recipeId = ''): Promise<AxiosResponse> {

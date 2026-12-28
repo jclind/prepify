@@ -18,6 +18,10 @@ import { useAuth } from 'src/context/AuthContext'
 import { returnPath } from 'src/util/returnPath'
 
 vi.mock('src/context/AuthContext', () => ({ useAuth: vi.fn() }))
+// PrivateRoute shows the header while it waits; this file is about where it goes.
+vi.mock('src/Components/Layout/Layout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
 vi.mock('src/api/auth', () => ({
   default: { getUsername: vi.fn().mockResolvedValue('jane') },
 }))
@@ -55,6 +59,15 @@ const openPrivatePage = () => {
     },
   }
 }
+
+describe('before Firebase says who is signed in', () => {
+  it('holds a private page instead of sending the user to log in', () => {
+    ;(useAuth as unknown as Mock).mockReturnValue({ user: null, authLoading: true })
+    const { router } = openPrivatePage()
+    expect(router.state.location.pathname).toBe('/account/drafts')
+    expect(screen.getByRole('status', { name: 'Loading page' })).toBeInTheDocument()
+  })
+})
 
 describe('signing in from a private page', () => {
   beforeEach(() => {

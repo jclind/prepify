@@ -39,7 +39,7 @@ import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
 import RecipeAPI from 'src/api/recipes'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import { serializeRecipeJsonLd } from 'src/pages/SingleRecipe/buildRecipeJsonLd'
 
 
@@ -145,7 +145,7 @@ const SingleRecipe: FC = () => {
   const ratingCount = currRecipe?.rating?.rateCount ?? 0
   const servPrice = currRecipe?.servingPrice ?? 0
   const hasPrice = servPrice > 0
-  const currUID = AuthAPI.getUID()
+  const currUID = useUid()
   const isOwner = !!currUID && !!currRecipe?.userId && currUID === currRecipe.userId
   const instructions = currRecipe?.instructions ?? []
 

@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import { TailSpin } from 'react-loader-spinner'
 import { spinnerColor } from 'src/util/loadingStyles'
 import { CheckIcon } from 'src/Components/icons'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 import { GENERIC_ERROR } from 'src/util/toastMessages'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -19,7 +19,7 @@ type MadeRecipeBtnProps = {
 type MadeRecipeData = { made: boolean }
 
 const MadeRecipeBtn: FC<MadeRecipeBtnProps> = ({ recipeId }) => {
-  const uid = AuthAPI.getUID()
+  const uid = useUid()
   const queryClient = useQueryClient()
   const [loading, setLoading] = useState(false)
 

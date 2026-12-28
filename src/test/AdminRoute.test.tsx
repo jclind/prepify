@@ -2,7 +2,7 @@
  * AdminRoute gate. useAuth is mocked so we can drive each access state directly
  * without standing up a real Firebase-backed AuthProvider. The route renders an
  * Outlet only for a logged-in admin; everyone else is redirected home, and the
- * pre-resolution (authLoading) window renders nothing so a real admin isn't
+ * pre-resolution (authLoading) window shows a spinner so a real admin isn't
  * bounced on refresh before the claim loads.
  */
 
@@ -55,7 +55,7 @@ describe('AdminRoute', () => {
     expect(screen.queryByText('ADMIN CONTENT')).not.toBeInTheDocument()
   })
 
-  it('renders nothing while auth is still loading (no premature redirect)', () => {
+  it('shows neither page while auth is still loading (no premature redirect)', () => {
     mockedUseAuth.mockReturnValue({ user: null, isAdmin: false, authLoading: true })
     renderAt()
     expect(screen.queryByText('ADMIN CONTENT')).not.toBeInTheDocument()

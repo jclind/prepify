@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { RatingAggregate, ReviewType } from 'types'
 import { ChevronDownIcon } from 'src/Components/icons'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 import { usePaginatedLoadMore } from 'src/pages/Account/usePaginatedLoadMore'
 import RatingSummary from 'src/pages/SingleRecipe/DataSections/RatingsAndReviews/RatingSummary'
@@ -36,7 +36,7 @@ const RatingsAndReviews: FC<RatingsAndReviewsProps> = ({
   isOwner = false,
 }) => {
   const location = useLocation()
-  const uid = AuthAPI.getUID()
+  const uid = useUid()
   const [sort, setSort] = useState<ReviewSort>('new')
 
   const { data: ownReview } = useQuery({

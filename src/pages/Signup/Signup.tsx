@@ -2,6 +2,8 @@ import { EmailIcon, GoogleColorIcon, LockIcon } from 'src/Components/icons'
 import React, { ChangeEvent, FC, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from 'src/context/AuthContext'
+import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
+import { useGooglePopup } from 'src/util/googlePopup'
 import SignedInRedirect from 'src/Components/SignedInRedirect/SignedInRedirect'
 import { TailSpin } from 'react-loader-spinner'
 import { Helmet } from 'react-helmet-async'
@@ -20,6 +22,7 @@ const Signup: FC = () => {
   const [loading, setLoading] = useState(false)
 
   const authRes = useAuth()
+  useGooglePopup(!authRes?.authPending && !authRes?.user)
   const location = useLocation()
 
   const handleEmailAndPasswordFormSubmit = (
@@ -37,6 +40,9 @@ const Signup: FC = () => {
     // Username + optional profile details are collected on the next step.
     authRes?.signUp(email, password, setLoading, setError)
   }
+
+  // Probably signed in already, so don't flash the form.
+  if (authRes?.authPending) return <RouteFallback />
 
   return authRes?.user ? (
     <SignedInRedirect />

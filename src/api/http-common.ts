@@ -2,6 +2,15 @@ import axios from 'axios'
 import { getAuth } from 'firebase/auth'
 import toast from 'react-hot-toast'
 import { Sentry, sentryEnabled } from 'src/util/sentry'
+import { wasSignedIn } from 'src/util/signedInHint'
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    // A read that answers the same for everyone. It goes out with no token, so it
+    // doesn't wait for Firebase to restore the session.
+    publicRead?: boolean
+  }
+}
 
 // VITE_API_URL is a full origin, or the literal `same-origin`. Production uses
 // `same-origin` so the browser calls prepifymeals.com/api/* and the site's
@@ -58,7 +67,11 @@ export async function warmIdToken(): Promise<void> {
 }
 
 http.interceptors.request.use(async config => {
+  if (config.publicRead) return config
   const auth = getAuth()
+  // A page can ask before Firebase has restored the session. Where a user is
+  // likely, wait, or an admin or author would get the visitor's answer.
+  if (!auth.currentUser && wasSignedIn()) await auth.authStateReady?.()
   const user = auth.currentUser
   if (user) {
     const token = await user.getIdToken()

@@ -22,7 +22,7 @@ export const useNavMenu = (): NavMenuData => {
 
   return {
     isLoggedIn: !!authRes?.user,
-    authLoading: !!authRes?.authLoading,
+    authLoading: !!authRes?.authPending,
     username,
     email,
     photoURL: authRes?.user?.photoURL ?? null,

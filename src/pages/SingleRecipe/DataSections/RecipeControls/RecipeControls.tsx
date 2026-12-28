@@ -5,7 +5,7 @@ import Modal from 'react-modal'
 import { useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import toast from 'react-hot-toast'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 import { useQueryClient } from '@tanstack/react-query'
 import { panelModalStyles } from 'src/util/modalStyles'
@@ -42,7 +42,7 @@ const RecipeControls: FC<RecipeControlsType> = ({
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
-  const currUID = AuthAPI.getUID()
+  const currUID = useUid()
 
   // Key ownership on the Firebase uid (what the server authorizes against), not
   // the snapshotted authorUsername which goes stale after a rename and would

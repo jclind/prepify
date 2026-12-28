@@ -29,7 +29,7 @@ import { checkAchievements } from 'src/util/gamificationQuery'
  *     of leaving a stuck bookmark. This is what actually fixes the reported bug.
  */
 export const useSaveRecipe = (recipeId: string) => {
-  const authLoading = useAuth()?.authLoading ?? false
+  const authLoading = useAuth()?.authPending ?? false
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
   const queryKey = ['savedRecipeIds', uid]
