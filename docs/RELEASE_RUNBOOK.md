@@ -284,6 +284,9 @@ upload. So if doing these at 1.0: deploy rules in the same window as step 5's me
 
 ### 3b — I1: responsive variants (Resize extension + flag)
 
+> **[Reconciled 2026-12-27]:** Superseded. A Cloud Function replaced the extension, which isn't installed on dev
+> or prod. Follow "Runbook — enabling it" in [`IMAGE_PIPELINE.md`](./IMAGE_PIPELINE.md) instead.
+
 - `[ ]` `firebase deploy --only extensions` on prod (Blaze plan; manifest is committed) → verify
   variant naming (`{uuid}_400x400.webp`, IMAGE_PIPELINE.md §2) → run the extension backfill.
 - `[ ]` **Re-run the backfill after 3a's `--apply`** (moved originals need variants at the new path).

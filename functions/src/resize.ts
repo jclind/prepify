@@ -14,7 +14,7 @@ import { randomUUID } from 'crypto'
 import * as path from 'path'
 import sharp from 'sharp'
 
-// Prepify's settings, copied from extensions/storage-resize-images.env.
+// Prepify's settings, copied from its old config for the extension.
 // IMG_SIZES must stay in step with RECIPE_IMAGE_VARIANT_WIDTHS in
 // src/util/recipeImageVariants.ts and RECIPE_IMAGE_COPY_SIZES in
 // server/util/firebaseStorage.js, which delete the copies with the original.
@@ -23,7 +23,7 @@ export const config = {
   imageSizes: ['400x400', '800x800', '1600x1600'],
   imageType: 'webp',
   cacheControlHeader: 'public, max-age=604800, immutable',
-  // IS_ANIMATED is unset in the .env, and the extension defaults it to true.
+  // Prepify never set IS_ANIMATED, and the extension defaults it to true.
   animated: true,
 }
 
@@ -59,6 +59,7 @@ const supportedExtensions = Object.keys(supportedImageContentTypeMap).map(
 export interface StorageObjectLike {
   name: string
   bucket: string
+  generation?: string | number
   contentType?: string
   contentEncoding?: string
   contentDisposition?: string
@@ -134,7 +135,7 @@ export function resizedMetadata(
 }
 
 // Copies the original's custom metadata and flags the copy as resized.
-// REGENERATE_TOKEN is unset in the .env and defaults to true, so a copied
+// Prepify never set REGENERATE_TOKEN, which defaults to true, so a copied
 // download token is swapped for a new one: the variant never shares the
 // original's token.
 function resizedCustomMetadata(original: Record<string, string> = {}) {

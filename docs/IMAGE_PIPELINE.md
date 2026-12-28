@@ -3,7 +3,7 @@
 > **[Reconciled 2026-08-27]:** Rollout status has moved since this was written. The I2 rules
 > deploy is done on both environments (prod 2026-08-21), so the "do NOT deploy to prod" state
 > check in the I2 runbook below no longer describes reality. What remains owner-run is the I1
-> rollout (extension + backfill + flag, still unchecked in the release runbook) and the optional
+> rollout (function + backfill + flag, still unchecked in the release runbook) and the optional
 > object migration. Checked: commit `b5dabc5`; `git log origin/release -1` = `efff731`.
 
 How Prepify serves right-sized recipe images, and the **owner-run** steps to turn it
@@ -39,18 +39,23 @@ it swapped: legacy `recipeImages/photo.jpg` yields `recipeImages/photo_400x400.w
 `recipeImageVariantUrl()` follows the same rule.
 
 **History.** Until 2026-12 this was the Firebase **Resize Images** extension
-(`firebase/storage-resize-images@0.3.5`, config in `extensions/storage-resize-images.env`).
+(`firebase/storage-resize-images@0.3.5`). Neither dev nor prod has it installed
+(`firebase ext:list`, 2026-12-27), and its config left the repo that day.
 Firebase shuts Extensions down on 2027-03-31: installed extensions keep running but
 can't be updated, reconfigured, or uninstalled after that. Firebase's guidance for an
 extension with no released function kit is to fork its source into your own
 functions, so `functions/src/resize.ts` is a port of the extension's resize code,
-cut down to the options Prepify's `.env` sets. Sources:
+cut down to the options Prepify's config set. Sources:
 https://firebase.google.com/docs/extensions/faq-and-troubleshooting and
 https://firebase.google.com/docs/extensions/users/migrate-self-created.
 
 The function only resizes objects under `recipeImages/` (any depth). Profile photos
 are left alone. Variants carry `resizedImage: true` in their custom metadata, so
 their own upload events are skipped and nothing loops.
+
+If the photo is deleted while the function is resizing it, the function deletes the
+copies it wrote. It waits 5 seconds after writing them before it checks, because the
+app deletes an upload and its copies at the same moment.
 
 The browse-grid card and the single-recipe hero then render a `srcset` over those
 variants, so a phone downloads a ~40 KB WebP instead of the ~190 KB original — the
@@ -92,14 +97,16 @@ Do this once per Firebase project, dev (`prepify-dev-58579`) first, then prod
 ### 0. Check where things stand
 
 ```bash
-firebase ext:list --project prepify-dev-58579
 gcloud storage buckets describe gs://<default bucket> --format='value(location)'
 ```
 
-- `ext:list` tells you whether the old extension is installed in that project.
-- The function runs in `us-central1`. A 2nd gen Storage trigger needs a bucket in
-  `US` (multi-region) or `US-CENTRAL1`. If the bucket is elsewhere, change `region`
-  in `functions/src/index.ts` to the bucket's region before deploying.
+The function runs in `us-east1`. A 2nd gen Storage trigger has to run in its bucket's
+region, or inside it for a multi-region bucket. Dev's `prepify-dev-58579.firebasestorage.app`
+is in `US-EAST1` and prod's `prepify-9b974.appspot.com` is in `US` (both read 2026-12-27),
+so `us-east1` fits both.
+
+Always pass `--project`. `.firebaserc` makes prod the default, so a bare
+`firebase deploy` goes to prod.
 
 ### 1. Deploy the storage rules, then the function
 
@@ -121,10 +128,6 @@ firebase deploy --only functions:generateRecipeImageVariants --project prepify-d
 The first 2nd gen deploy in a project may ask to enable APIs (Eventarc, Cloud Run,
 Cloud Build) and grant the Storage service agent the Pub/Sub Publisher role. Say yes.
 
-If the extension is still installed, both now run on each upload. They don't fight:
-the extension writes the same names, and each skips the other's output by the
-`resizedImage` flag. It costs double for the few minutes until step 3.
-
 ### 2. Check a real upload
 
 Create a recipe with a photo on that environment, then:
@@ -138,22 +141,10 @@ You should see `{uuid}_400x400`, `{uuid}_800x800`, `{uuid}_1600x1600` and a
 `Resized recipeImages/...` log line. `gcloud storage objects describe` on one of them
 should show `contentType: image/webp` and `cacheControl: public, max-age=604800, immutable`.
 
-### 3. Remove the extension (only if step 0 showed it installed)
+### 3. Backfill existing images
 
-```bash
-firebase ext:uninstall storage-resize-images --project prepify-dev-58579
-```
-
-Do this before 2027-03-31. After that date Firebase removes the uninstall path.
-Then, once both projects are done, delete the `extensions` block from `firebase.json`
-and the `extensions/` folder in a follow-up PR. Until then, never run a bare
-`firebase deploy` or `firebase deploy --only extensions`: either one reinstalls the
-extension.
-
-### 4. Backfill existing images
-
-The extension's backfill task is gone. Use the script, which skips any image that
-already has all three variants:
+The script skips any image that already has all three variants. It takes a bit over
+5 seconds an image:
 
 ```bash
 cd functions && npm ci && npm run build
@@ -166,7 +157,7 @@ Mixed-bucket caveat: each run covers one bucket. Images whose stored URL points 
 different bucket get variants only when you run it against that bucket too. The
 error fallback (safety net #2) covers them meanwhile.
 
-### 5. Flip the flag on
+### 4. Flip the flag on
 
 Set the frontend build env and redeploy the client (Netlify):
 
@@ -280,9 +271,8 @@ regression, the orphan just isn't removed).
 **Variant cleanup (2026-12-25).** Both `deleteRecipeImage`s (the client's, after a refused
 save, and the server's, on a recipe delete or a replaced photo) delete the `{uuid}_{w}x{w}`
 variants with the original, and an account delete sweeps the whole `recipeImages/{uid}/`
-folder. Keep their size lists in step with `imageSizes` in `functions/src/resize.ts`. One gap
-remains (filed in `BACKLOG.md`): a variant the function writes after the cleanup ran, because the
-resize was still in flight, stays behind.
+folder. Keep their size lists in step with `imageSizes` in `functions/src/resize.ts`. The
+function itself deletes a variant that it wrote after the cleanup ran.
 
 ### 1. Deploy the rules
 

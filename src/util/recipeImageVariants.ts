@@ -11,14 +11,14 @@
  *
  * Two independent safety nets keep this from ever showing a broken image:
  *   1. `VITE_IMAGE_VARIANTS_ENABLED` gates srcset emission entirely. Until the
- *      extension is installed AND existing images are backfilled, it stays off
+ *      function is deployed AND existing images are backfilled, it stays off
  *      and every consumer renders only the original `src` — zero 404s, zero
  *      behaviour change from before I1. (This is why the frontend can ship and
- *      merge ahead of the owner-gated extension install.)
+ *      merge ahead of the owner-gated function deploy.)
  *   2. Even with the flag on, consumers keep the original as the `<img src>` and
  *      fall back to it on a variant load error — covering legacy/un-backfilled
  *      images (the catalog spans more than one Storage bucket) and the brief
- *      window after an upload before the extension finishes generating variants.
+ *      window after an upload before the function finishes generating variants.
  */
 
 // Variant bounding-box widths, ascending. Each value is BOTH the resizer's
@@ -45,9 +45,9 @@ const SOURCE_IMAGE_EXTENSIONS = [
 ]
 
 /**
- * Feature flag. The extension must be installed AND existing images backfilled
+ * Feature flag. The function must be deployed AND existing images backfilled
  * before variants exist, so this defaults off (unset ⇒ disabled). The owner
- * flips it on after running the install/backfill in `docs/IMAGE_PIPELINE.md`.
+ * flips it on after running the deploy/backfill in `docs/IMAGE_PIPELINE.md`.
  */
 export const IMAGE_VARIANTS_ENABLED =
   import.meta.env.VITE_IMAGE_VARIANTS_ENABLED === 'true'

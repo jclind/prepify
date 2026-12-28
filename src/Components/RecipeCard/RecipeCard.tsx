@@ -59,7 +59,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
   // a card never shows an empty box painting in top-down. Reset if the URL changes.
   const [imgLoaded, setImgLoaded] = useState(false)
   // If a resized variant 404s (legacy/un-backfilled image, or the brief window
-  // after upload before the extension runs), drop srcset and retry the original
+  // after upload before the image function runs), drop srcset and retry the original
   // — only give up to the placeholder if the original itself then fails.
   const [variantFailed, setVariantFailed] = useState(false)
   // From the browse page, the recipe's "All recipes" link goes back to these filters.
