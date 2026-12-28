@@ -234,6 +234,7 @@ $hover-brighten: brightness(1.06); // the one canonical "lighten on hover" for o
 $nav-timing: 0.12s ease;
 
 $font-family: 'Montserrat', 'Montserrat Fallback', sans-serif; // both are in index.html
+$logo-font-family: 'Prepify Logo', $font-family; // italic, with only the letters in "Prepify"
 
 // ── Type scale ───────────────────────────────────────────────────────────────
 // A 10-step modular scale that the app's ~490 ad-hoc `font-size:` literals
