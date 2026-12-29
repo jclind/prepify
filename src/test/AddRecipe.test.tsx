@@ -653,6 +653,43 @@ describe('AddRecipe form', () => {
       )
     })
 
+    const publishTwice = async (user: ReturnType<typeof userEvent.setup>) => {
+      mockAddRecipe.mockResolvedValue({ status: 'error', message: 'No answer.' })
+      for (const tries of [1, 2]) {
+        await waitFor(() =>
+          expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+        )
+        await user.click(screen.getByText('Create Recipe'))
+        await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(tries))
+      }
+      return mockAddRecipe.mock.calls.map(call => call[2])
+    }
+
+    it('sends the same id again when publishing again, and another form sends another', async () => {
+      const user = userEvent.setup()
+      const { unmount } = renderAddRecipe()
+      await fillAllFields(user)
+      const [first, second] = await publishTwice(user)
+      expect(first).toMatch(/^[\w-]{1,64}$/)
+      expect(second).toBe(first)
+
+      unmount()
+      mockAddRecipe.mockClear()
+      renderAddRecipe()
+      await fillAllFields(user)
+      expect((await publishTwice(user))[0]).not.toBe(first)
+    })
+
+    it("uses a resumed draft's id, so a try after a reload matches the one before", async () => {
+      const user = userEvent.setup()
+      draftGet.mockResolvedValueOnce({ _id: 'draft-1', title: '', updatedAt: 'v1' })
+      renderAddRecipe({ initialEntries: ['/add-recipe?draftId=draft-1'] })
+      await screen.findByPlaceholderText('Add a title to your recipe.')
+      await waitFor(() => expect(draftGet).toHaveBeenCalled())
+      await fillAllFields(user)
+      expect(await publishTwice(user)).toEqual(['draft-1', 'draft-1'])
+    })
+
     it('does not navigate when addRecipe returns null', async () => {
       const user = userEvent.setup()
       mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Failed to create recipe. Please try again.' })

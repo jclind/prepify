@@ -10,6 +10,7 @@ import axios from 'axios'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-hot-toast'
+import { v4 as uuidv4 } from 'uuid'
 import {
   AddRecipeErrorType,
   IngredientsType,
@@ -586,6 +587,11 @@ export function useRecipeForm(
     enrichmentPending,
   ])
 
+  // Names this form's publish, so the server can tell a second try from a second
+  // recipe. The draft's id when there is one, so a try after a reload matches too.
+  // Set on the first try and then kept: a draft can still appear after it.
+  const submitIdRef = useRef<string | null>(null)
+
   // Each skip is the author answering that warning with "go on anyway". Every
   // other caller goes through handleSubmit.
   const submit = async ({
@@ -692,7 +698,12 @@ export function useRecipeForm(
       }
     } else {
       const recipeData: RecipeFormType = { ...formData, recipeImage: recipeImage! }
-      const result = await RecipeAPI.addRecipe(recipeData, setLoadingProgress)
+      submitIdRef.current ??= draftId ?? uuidv4()
+      const result = await RecipeAPI.addRecipe(
+        recipeData,
+        setLoadingProgress,
+        submitIdRef.current
+      )
       if (result.status === 'auth-error') {
         toast.error(SESSION_EXPIRED)
       } else if (result.status === 'username-required') {

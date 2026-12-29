@@ -346,9 +346,13 @@ class RecipeAPIClass {
     }
   }
 
+  // `submitId` is the same on every try to publish one form. If an earlier try was
+  // saved and only its answer got lost, the server says so instead of saving a
+  // second recipe.
   async addRecipe(
     recipeData: RecipeFormType,
-    setProgress: (val: number) => void
+    setProgress: (val: number) => void,
+    submitId: string
   ): Promise<AddRecipeResult> {
     // Track the image uploaded in this submit so we can delete it if the server
     // rejects the recipe after the upload (create always uploads a fresh object).
@@ -399,14 +403,25 @@ class RecipeAPIClass {
         totalTime,
       })
       setProgress(90)
-      const result = await http.post<{ _id: string; pendingReview?: boolean }>(
-        'api/addRecipe',
-        returnRecipeData
-      )
+      const { data } = await http.post<{
+        _id: string
+        pendingReview?: boolean
+        alreadySaved?: boolean
+      }>('api/addRecipe', { ...returnRecipeData, submitId })
+      let pendingReview = !!data.pendingReview
+      if (data.alreadySaved) {
+        // The saved copy is from the earlier try. Save this one over it, since the
+        // form may have changed and this try uploaded the photo again.
+        const edited = await http.put<RecipeType>(
+          `api/editRecipe?recipeId=${data._id}`,
+          returnRecipeData
+        )
+        pendingReview = edited.data.status === 'pending_review'
+      }
       return {
         status: 'success',
-        id: result.data._id,
-        pendingReview: !!result.data.pendingReview,
+        id: data._id,
+        pendingReview,
         ...(nutritionProblem && { nutritionProblem }),
       }
     } catch (error: unknown) {
