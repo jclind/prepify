@@ -602,6 +602,38 @@ function recipeImageError(body, uid) {
   return recipeImageUrlError(body.recipeImage, uid)
 }
 
+// How long a repeated publish still finds the recipe its first try saved. Short,
+// because the form's id is the draft's: a leftover draft turned into another dish
+// days later should make a new recipe.
+const SUBMIT_TTL_MS = 2 * 24 * 60 * 60 * 1000
+const SUBMIT_ID = /^[\w-]{1,64}$/
+
+// The recipe id for one publish of the create form. The form sends the same
+// `submitId` on every try, so a try whose answer was lost, and the one after it,
+// get the same id here and the recipes collection can only hold one of them.
+// An older client sends none and gets a new id each time.
+async function recipeIdForSubmit(db, uid, submitId) {
+  if (submitId === undefined) return new ObjectId()
+  const claims = db.collection('recipeSubmits')
+  const key = { _id: `${uid}:${submitId}` }
+  await upsertWithDupRetry(claims, key, {
+    $setOnInsert: {
+      recipeId: new ObjectId(),
+      expireAt: new Date(Date.now() + SUBMIT_TTL_MS),
+    },
+  })
+  return (await claims.findOne(key)).recipeId
+}
+
+// Answers a repeated publish with the recipe already saved. `alreadySaved` tells
+// the form to save what's on screen as an edit, since it may have changed.
+const sendAlreadySaved = (res, recipe) =>
+  res.json({
+    _id: recipe._id,
+    pendingReview: recipe.status === 'pending_review',
+    alreadySaved: true,
+  })
+
 // POST /addRecipe
 router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncHandler(async (req, res) => {
   const db = getDB()
@@ -637,6 +669,10 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   if (imageError) {
     return res.status(400).json({ error: imageError })
   }
+  const { submitId } = body
+  if (submitId !== undefined && (typeof submitId !== 'string' || !SUBMIT_ID.test(submitId))) {
+    return res.status(400).json({ error: 'submitId is invalid' })
+  }
 
   // Derive the author handle server-side from the caller's uid (audit M3): the
   // client no longer supplies authorUsername (removed from CREATABLE_RECIPE_FIELDS),
@@ -651,6 +687,10 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
       code: 'USERNAME_REQUIRED',
     })
   }
+  // Before the quota and the paid scans: a repeated try stores nothing.
+  const newId = await recipeIdForSubmit(db, uid, submitId)
+  const saved = submitId && (await db.collection('recipes').findOne({ _id: newId }))
+  if (saved) return sendAlreadySaved(res, saved)
   if (!(await chargePaidQuota(req, res, RECIPE_CREATE_QUOTA))) return
 
   // Automated moderation on BOTH axes — text and the recipe image — collapsed to
@@ -678,7 +718,6 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   // is ignored, so a recipe can never be born hidden, featured, pre-rated, or
   // back/post-dated. The medium-hold status is NOT set here; holdRecipeForReview
   // owns it (and only flips it once the admin-queue report is filed).
-  const newId = new ObjectId()
   const docToInsert = {
     ...pickFields(body, CREATABLE_RECIPE_FIELDS),
     _id: newId,
@@ -702,7 +741,13 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
     // already copied this same recomputed body.servingPrice above.
     servingPrice: body.servingPrice,
   }
-  await db.collection('recipes').insertOne(docToInsert)
+  try {
+    await db.collection('recipes').insertOne(docToInsert)
+  } catch (err) {
+    if (err?.code !== 11000) throw err
+    // An earlier try, still running when this one started, saved it first.
+    return sendAlreadySaved(res, await db.collection('recipes').findOne({ _id: newId }))
+  }
   // A new recipe can introduce a cuisine/diet/mealType the browse filter UI has
   // never seen; bust the facets cache so it surfaces on the next load, not after
   // the TTL. (Held/pending recipes count too — the facets distinct is unfiltered
