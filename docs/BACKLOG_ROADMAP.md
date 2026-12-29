@@ -3143,4 +3143,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   recipes open from the card that was clicked. On a slow phone in Lighthouse, Home's main photo went from 10.3 s to 2.3 s,
   the recipe list from 8.6 s to 3.2 s, and a recipe from 7.9 s to 3.7 s. How it works is in `PERFORMANCE.md`. Codex found
   nothing new in round 1. Neon found 7 issues that were fixed, the worst being that every Google popup after the first in a
-  tab failed. Checked live on dev, old build against new. Not released yet.
+  tab failed. Codex's round 2 found that a tap on the Google button before its code loads could be blocked, also fixed.
+  Checked live on dev, old build against new. [#533](https://github.com/jclind/prepify/pull/533) (small thumbnails on the account, profile, saved and report pages) and
+  [#528](https://github.com/jclind/prepify/pull/528) (the Help link for signed-out phone visitors, by xjlldw) went out with it.
+  Released in [#534](https://github.com/jclind/prepify/pull/534); `/version` showed `9717c37`. In the same Lighthouse test on the live site, Home's main photo went from
+  10.6 s to 2.3 s and the recipe list from 9.9 s to 3.4 s. The production API also moved from US West to US East that day,
+  next to its database: search suggestions went from 372 ms to 41 ms.
