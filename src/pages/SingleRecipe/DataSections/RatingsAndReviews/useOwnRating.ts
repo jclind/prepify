@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 
 // The signed-in user's star rating for one recipe: seeded from the
@@ -10,7 +10,7 @@ import RecipeAPI from 'src/api/recipes'
 // own-review card share identical behavior.
 export const useOwnRating = (recipeId: string) => {
   const queryClient = useQueryClient()
-  const uid = AuthAPI.getUID()
+  const uid = useUid()
   const [rating, setRating] = useState(0)
   // Monotonic id of the most recent rating change. Keyboard nav (arrow-key
   // hold / OS key-repeat) can fire several changeRating calls before any

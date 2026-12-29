@@ -5,8 +5,10 @@ import './Login.scss'
 import '../../Components/Form/FormStyles.scss'
 import FormInput from 'src/Components/Form/FormInput'
 import { useAuth } from 'src/context/AuthContext'
+import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
+import { useGooglePopup } from 'src/util/googlePopup'
 import SignedInRedirect from 'src/Components/SignedInRedirect/SignedInRedirect'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { Helmet } from 'react-helmet-async'
 
 const Login: FC = () => {
@@ -18,6 +20,7 @@ const Login: FC = () => {
   const [loading, setLoading] = useState(false)
 
   const authRes = useAuth()
+  const googleReady = useGooglePopup(!authRes?.authPending && !authRes?.user)
   const location = useLocation()
 
   const handleEmailAndPasswordFormSubmit = (
@@ -27,6 +30,9 @@ const Login: FC = () => {
     setError('')
     authRes?.signInDefault(email, password, remember, setLoading, setError)
   }
+
+  // Probably signed in already, so don't flash the form.
+  if (authRes?.authPending) return <RouteFallback />
 
   return authRes?.user ? (
     <SignedInRedirect />
@@ -97,6 +103,7 @@ const Login: FC = () => {
           <div className='divider'>or</div>
           <button
             className='google-btn btn'
+            disabled={!googleReady}
             onClick={() => {
               setError('')
               authRes?.signInWithGoogle(setError)

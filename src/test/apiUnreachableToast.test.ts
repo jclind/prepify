@@ -22,7 +22,7 @@ vi.mock('firebase/auth', () => ({
 const captureException = vi.fn()
 vi.mock('src/util/sentry', () => ({
   sentryEnabled: true,
-  Sentry: { captureException: (...args: unknown[]) => captureException(...args) },
+  captureException: (...args: unknown[]) => captureException(...args),
 }))
 
 const mockToastError = toast.error as ReturnType<typeof vi.fn>

@@ -3138,3 +3138,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Released in [#530](https://github.com/jclind/prepify/pull/530); `/version` showed `590debe`. Before the merge, prod got the storage rules, the function and copies of
   139 photos, and `VITE_IMAGE_VARIANTS_ENABLED` was turned on for Netlify production only. Live on an Android-sized screen,
   the first home screen went from 2,846 KB of photos to 523 KB.
+- **2026-12-28** — 1.2.29 on `development`: [#531](https://github.com/jclind/prepify/pull/531) (server) and [#532](https://github.com/jclind/prepify/pull/532) (client), the site speed work. Pages no
+  longer wait for Firebase, phones get a 23 kB Home photo instead of 304 kB, the HTML asks for the page's recipes itself, and
+  recipes open from the card that was clicked. On a slow phone in Lighthouse, Home's main photo went from 10.3 s to 2.3 s,
+  the recipe list from 8.6 s to 3.2 s, and a recipe from 7.9 s to 3.7 s. How it works is in `PERFORMANCE.md`. Codex found
+  nothing new in round 1. Neon found 7 issues that were fixed, the worst being that every Google popup after the first in a
+  tab failed. Checked live on dev, old build against new. Not released yet.

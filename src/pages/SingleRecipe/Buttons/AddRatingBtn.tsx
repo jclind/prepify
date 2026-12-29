@@ -1,7 +1,7 @@
 import { StarFilledIcon, StarOutlineIcon } from 'src/Components/icons'
 import React, { FC } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 
 type AddRatingBtnProps = {
@@ -9,7 +9,7 @@ type AddRatingBtnProps = {
 }
 
 const AddRatingBtn: FC<AddRatingBtnProps> = ({ recipeId }) => {
-  const uid = AuthAPI.getUID()
+  const uid = useUid()
   // Same cache entry the reviews section reads — the user's own rating/review
   // doc is the single source of truth, no prop-drilled review state.
   const { data: ownReview } = useQuery({

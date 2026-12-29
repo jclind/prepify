@@ -5,7 +5,7 @@ import './ForgotPassword.scss'
 import '../../Components/Form/FormStyles.scss'
 import FormInput from 'src/Components/Form/FormInput'
 import { useAuth } from 'src/context/AuthContext'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { Helmet } from 'react-helmet-async'
 
 const ForgotPassword: FC = () => {

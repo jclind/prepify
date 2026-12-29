@@ -3,7 +3,7 @@ import React, { FC, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import CollectionsAPI from 'src/api/collections'
 import { useSaveRecipe } from 'src/hooks/useSaveRecipe'
 import { invalidateSavedCaches } from 'src/util/invalidateSavedCaches'
@@ -53,7 +53,7 @@ const SaveControl: FC<Props> = ({
   align = 'right',
   onMutated,
 }) => {
-  const uid = AuthAPI.getUID()
+  const uid = useUid()
   const queryClient = useQueryClient()
   const { isSaved, isLoading, toggle } = useSaveRecipe(recipeId)
   const [open, setOpen] = useState(false)

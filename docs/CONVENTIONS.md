@@ -122,6 +122,9 @@ migrated in [`REFACTOR.md` Phase 3](./archive/REFACTOR.md)). New data reads use 
 - `getAuth()` is resolved lazily *inside* the provider (`const auth = useMemo(() => getAuth(), [])`), so
   merely importing the module never triggers Firebase init (which would throw in tests with no Firebase
   app).
+- Pages render before Firebase has restored the session. Read the uid with `useUid()` while rendering, check
+  `authLoading` before redirecting, and mark a read that's the same for everyone `{ publicRead: true }`.
+  [`PERFORMANCE.md`](./PERFORMANCE.md) says why.
 - Admin status rides the `admin` **custom claim** read off the ID token (`tokenResult.claims.admin`) — no
   DB lookup client-side. The Firebase app is initialized once in `src/client/db.ts`.
 

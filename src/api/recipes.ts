@@ -1,12 +1,4 @@
-import { CONTAINER_UNITS, parse, parseIngredientString, UNITS } from '@jclind/ingredient-parser'
 import axios, { type AxiosResponse } from 'axios'
-import {
-  deleteObject,
-  getDownloadURL,
-  getStorage,
-  ref,
-  uploadBytes,
-} from 'firebase/storage'
 import { calculateServingPrice } from 'src/util/calculateServingPrice'
 import {
   RECIPE_IMAGE_VARIANT_WIDTHS,
@@ -33,6 +25,15 @@ import {
 import AuthAPI from 'src/api/auth'
 import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
 import { http } from 'src/api/http-common'
+import {
+  FACETS_PATH,
+  recipePath,
+  recipesPath,
+  takeEarly,
+  trendingPath,
+  type GetAllRecipesParams,
+} from 'src/api/recipeReads'
+import { loadIngredientParser, loadStorage } from 'src/util/saveCode'
 import { v4 as uuidv4 } from 'uuid'
 
 const STORAGE_RETRY_LIMIT_MS = 30_000
@@ -108,20 +109,6 @@ export type AddRecipeResult =
   | { status: 'username-required' }
   | { status: 'error'; message: string; offline?: true }
 
-type GetAllRecipesParams = {
-  page?: number
-  order?: string
-  /** OR-based tag match (mealTypes ∪ nutritionLabels) — used by Home. */
-  tags?: string[]
-  cuisine?: string
-  recipesPerPage?: number
-  query?: string
-  /** Any of the selected meal types. */
-  mealTypes?: string[]
-  /** Conjunctive (AND) diet filter — recipe must carry every label. */
-  diets?: string[]
-}
-
 /** Distinct filter values that actually exist in the catalog. */
 type RecipeFacets = {
   cuisines: string[]
@@ -133,35 +120,12 @@ type RecipeFacets = {
 const NOTED_SIZE_RE =
   /^\d[\d\s./]*(?:-? ?(?:to|or) [\d\s./]+|-[\d\s./]+)?-(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|inch(?:es)?|cm)\b/i
 
-class RecipeAPIClass {
-  async getAllRecipes({
-    page = 0,
-    order = 'new',
-    // `tags` is OR-based (used by the Home meal lookup). `diets` is the
-    // conjunctive (AND) dietary filter; `mealTypes` matches any selected meal.
-    tags = [],
-    cuisine = '',
-    recipesPerPage = 5,
-    query = '',
-    mealTypes = [],
-    diets = [],
-  }: GetAllRecipesParams = {}): Promise<RecipeDBResponseType> {
-    // Build via URLSearchParams so every value is encoded — search terms and
-    // multi-word cuisines (e.g. "Middle Eastern") would otherwise corrupt the
-    // query string.
-    const params = new URLSearchParams({
-      q: query,
-      page: String(page),
-      recipesPerPage: String(recipesPerPage),
-      order,
-      cuisine,
-    })
-    if (tags.length > 0) params.set('tags', tags.join(','))
-    if (mealTypes.length > 0) params.set('mealTypes', mealTypes.join(','))
-    if (diets.length > 0) params.set('diets', diets.join(','))
+const readPublic = async <T>(path: string): Promise<T> =>
+  (await takeEarly<T>(path)) ?? (await http.get<T>(path, { publicRead: true })).data
 
-    const result = await http.get(`api/recipes?${params.toString()}`)
-    return result.data
+class RecipeAPIClass {
+  async getAllRecipes(params?: GetAllRecipesParams): Promise<RecipeDBResponseType> {
+    return readPublic(recipesPath(params))
   }
   async searchAutoCompleteRecipes(
     title = ''
@@ -169,13 +133,13 @@ class RecipeAPIClass {
     // Encode the term so special characters (&, %, #, +, …) survive the
     // round-trip — mirrors getAllRecipes' URLSearchParams encoding above.
     const result = await http.get(
-      `api/searchAutoCompleteRecipes?title=${encodeURIComponent(title)}`
+      `api/searchAutoCompleteRecipes?title=${encodeURIComponent(title)}`,
+      { publicRead: true }
     )
     return result.data
   }
   async getTrendingRecipes(limit = 4): Promise<RecipeCardType[]> {
-    const result = await http.get(`api/getTrendingRecipes?limit=${limit}`)
-    return result.data
+    return readPublic(trendingPath(limit))
   }
   // Personalized home row. Requires auth (token attached by the http
   // interceptor); returns [] when the user has too little signal to personalize.
@@ -198,8 +162,12 @@ class RecipeAPIClass {
     }
   }
   async getRecipe(id: string): Promise<RecipeType> {
-    const result = await http.get(`api/getRecipe?id=${id}`)
-    return result.data
+    const path = recipePath(id)
+    return (await takeEarly<RecipeType>(path)) ?? (await http.get(path)).data
+  }
+  // The same answer, without counting a view (src/util/recipePrefetch.ts).
+  async prefetchRecipe(id: string): Promise<RecipeType> {
+    return (await http.get(`${recipePath(id)}&prefetch=1`)).data
   }
   async deleteRecipe(recipeId: string): Promise<unknown> {
     const result = await http.delete(`api/deleteRecipe?recipeId=${recipeId}`)
@@ -225,8 +193,7 @@ class RecipeAPIClass {
     return result.data
   }
   async getRecipeFacets(): Promise<RecipeFacets> {
-    const result = await http.get('api/recipes/facets')
-    return result.data
+    return readPublic(FACETS_PATH)
   }
   async unsaveRecipe(recipeId = ''): Promise<AxiosResponse> {
     return await http.delete(`api/recipes/${recipeId}/save`)
@@ -245,6 +212,8 @@ class RecipeAPIClass {
     const result = await http.get(`api/checkMadeRecipe?recipeId=${recipeId}`)
     return result.data
   }
+
+  private storageSdk?: Awaited<ReturnType<typeof loadStorage>>
 
   uploadRecipeImage = async (
     imageFile: File,
@@ -277,6 +246,8 @@ class RecipeAPIClass {
         // than fall back to an unscoped path.
         throw new Error('Must be signed in to upload a recipe image')
       }
+      const { getDownloadURL, getStorage, ref, uploadBytes } = (this.storageSdk =
+        await loadStorage())
       const storage = getStorage()
       // Firebase retries a failed upload for up to 10 minutes by default, with
       // the whole form locked. Stop retrying after 30 seconds. This only ends
@@ -317,6 +288,9 @@ class RecipeAPIClass {
     const copies = RECIPE_IMAGE_VARIANT_WIDTHS.map(w =>
       recipeImageVariantUrl(imageUrl, w)
     ).filter((url): url is string => url !== null)
+    // Set by the upload this cleans up after.
+    if (!this.storageSdk) return
+    const { deleteObject, getStorage, ref } = this.storageSdk
     // ref(storage, url) resolves the object from its download URL, so we don't
     // need to thread the original StorageReference through the submit flow.
     // The async callback turns a synchronous throw from getStorage or ref (an
@@ -492,8 +466,8 @@ class RecipeAPIClass {
       // reuse the stored nutrition data. Diet labels are author-supplied via the
       // form, so they're not part of this check. Compare the exact strings the
       // lookup would send, element-wise.
-      const newIngredients = this.buildNutritionIngredients(recipeData.ingredients)
-      const oldIngredients = this.buildNutritionIngredients(originalRecipe.ingredients)
+      const newIngredients = await this.buildNutritionIngredients(recipeData.ingredients)
+      const oldIngredients = await this.buildNutritionIngredients(originalRecipe.ingredients)
       const ingredientsChanged =
         newIngredients.length !== oldIngredients.length ||
         newIngredients.some((ingr, i) => ingr !== oldIngredients[i])
@@ -568,7 +542,8 @@ class RecipeAPIClass {
   // The exact ingredient strings sent to Edamam for nutrition lookup. Shared by
   // getRecipeNutrition and editRecipe so the "did the ingredients change?" check
   // compares the same representation that actually drives the nutrition result.
-  buildNutritionIngredients(ingrArr: IngredientsType[]): string[] {
+  async buildNutritionIngredients(ingrArr: IngredientsType[]): Promise<string[]> {
+    const { CONTAINER_UNITS, parse, UNITS } = await loadIngredientParser()
     const ingr: string[] = []
     ingrArr.forEach(ing => {
       if ('parsedIngredient' in ing) {
@@ -601,7 +576,7 @@ class RecipeAPIClass {
   // The daily-limit code is the same one the ingredient lookup gets, from the
   // shared paidQuota.js.
   async getRecipeNutrition(ingrArr: IngredientsType[]): Promise<NutritionLookup> {
-    const ingr = this.buildNutritionIngredients(ingrArr)
+    const ingr = await this.buildNutritionIngredients(ingrArr)
     // No row has a quantity, so there's nothing to look up. The server would
     // refuse an empty list with a 400, which isn't a problem worth telling the
     // author about.
@@ -725,6 +700,7 @@ class RecipeAPIClass {
   async getIngredientData(
     val: string
   ): Promise<Exclude<IngredientsType, LabelType>> {
+    const { parseIngredientString } = await loadIngredientParser()
     const parsedIngredient = parseIngredientString(val)
     // Phase A: enrichment is soft-fail. A thrown network error (server down, timeout,
     // 5xx surfaced as axios rejection) must not bubble up — callers stick on the

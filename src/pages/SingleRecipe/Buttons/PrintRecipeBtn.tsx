@@ -1,7 +1,7 @@
 import { PrinterIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
 import { useReactToPrint } from 'react-to-print'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { spinnerColor } from 'src/util/loadingStyles'
 
 type PrintRecipeBtnProps = {

@@ -1,7 +1,7 @@
 import React, { FC, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { spinnerColor } from 'src/util/loadingStyles'
 import toast from 'react-hot-toast'
 import AuthAPI from 'src/api/auth'

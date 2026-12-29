@@ -1,13 +1,14 @@
 import { BookmarkIcon, CheckCircleIcon, CloseIcon, EditIcon, EyeIcon, TrashIcon, UserIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import Modal from 'react-modal'
 import { useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import toast from 'react-hot-toast'
-import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 import { useQueryClient } from '@tanstack/react-query'
+import { forgetRecipe } from 'src/util/recipePrefetch'
 import { panelModalStyles } from 'src/util/modalStyles'
 import './RecipeControls.scss'
 
@@ -42,7 +43,7 @@ const RecipeControls: FC<RecipeControlsType> = ({
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
-  const currUID = AuthAPI.getUID()
+  const currUID = useUid()
 
   // Key ownership on the Firebase uid (what the server authorizes against), not
   // the snapshotted authorUsername which goes stale after a rename and would
@@ -58,7 +59,7 @@ const RecipeControls: FC<RecipeControlsType> = ({
     try {
       await RecipeAPI.deleteRecipe(recipeId)
       // Drop cached copies so lists/pages don't show the deleted recipe.
-      queryClient.removeQueries({ queryKey: ['recipe', recipeId] })
+      forgetRecipe(queryClient, recipeId)
       queryClient.invalidateQueries({ queryKey: ['created-recipes'] })
       closeDeleteModal()
       // Toaster is mounted at the app root, so the toast survives the redirect.

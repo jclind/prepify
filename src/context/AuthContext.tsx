@@ -30,11 +30,13 @@ import {
 
 import { useLocation, useNavigate } from 'react-router-dom'
 import AuthAPI from 'src/api/auth'
-import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
 import { ErrorWithData } from 'src/util/ErrorWithData'
 import { setSentryUser } from 'src/util/sentry'
 import { authErrorMessage } from 'src/util/authErrors'
+import { loadStorage } from 'src/util/saveCode'
 import { pickReauthMethod } from 'src/util/reauthMethod'
+import { googlePopupResolver } from 'src/util/googlePopup'
+import { rememberSignedIn, wasSignedIn } from 'src/util/signedInHint'
 
 export function useAuth() {
   return useContext(AuthContext)
@@ -68,7 +70,13 @@ type AuthContextValueType = {
     setSuccess: (val: string) => void,
     setError: (val: string) => void
   ) => void
+  // Firebase hasn't said yet who's signed in. Pages render anyway, so anything
+  // that redirects or needs a real answer has to check this.
   authLoading: boolean
+  // The same, but only in a browser that was signed in last time. For what to
+  // show meanwhile: a visitor gets the signed-out page at once, and a returning
+  // user gets a placeholder instead of a flash of "Log in".
+  authPending: boolean
   updateProfileData: (data: {
     displayName?: string
     username?: string
@@ -104,6 +112,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   const [isAdmin, setIsAdmin] = useState(false)
   const [signInProvider, setSignInProvider] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [expectUser] = useState(wasSignedIn)
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -128,7 +137,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
   const signInWithGoogle = useCallback((setError: (val: string) => void) => {
     const provider = new GoogleAuthProvider()
 
-    signInWithPopup(auth, provider)
+    signInWithPopup(auth, provider, googlePopupResolver)
       // The login and signup pages send a signed-in user on, so there's no
       // navigating here.
       .catch(err => {
@@ -234,7 +243,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
     if (!user) return
     const providers = user.providerData.map(p => p.providerId)
     if (pickReauthMethod(providers, signInProvider) === 'google') {
-      await reauthenticateWithPopup(user, new GoogleAuthProvider())
+      await reauthenticateWithPopup(user, new GoogleAuthProvider(), googlePopupResolver)
       return
     }
     if (!password) {
@@ -276,6 +285,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       // undefined to leave it untouched.
       let newPhotoURL: string | undefined
       if (imgFile) {
+        const { getDownloadURL, getStorage, ref, uploadBytes } = await loadStorage()
         const storage = getStorage()
         // Key the storage path by uid (not the original filename) so two users
         // who upload a file of the same name can't overwrite each other's photo.
@@ -354,10 +364,15 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       // account changes, drop cached data so the next viewer never sees the
       // last one's, even briefly. resetQueries also refetches what's on screen.
       const uid = userInstance?.uid ?? null
-      if (lastUidRef.current !== undefined && lastUidRef.current !== uid) {
+      // Before the first answer, pages load as whoever wasSignedIn() expects:
+      // null for a visitor. If that was wrong, what they fetched was too.
+      const previousUid =
+        lastUidRef.current === undefined && !expectUser ? null : lastUidRef.current
+      if (previousUid !== undefined && previousUid !== uid) {
         void queryClient?.resetQueries()
       }
       lastUidRef.current = uid
+      rememberSignedIn(!!uid)
       if (userInstance) {
         setUser(userInstance)
         // Read the admin custom claim off the verified ID token. Mirrors the
@@ -459,6 +474,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       signUp,
       forgotPassword,
       authLoading: loading,
+      authPending: loading && expectUser,
       updateProfileData,
       changePassword,
       deleteAccount,
@@ -468,6 +484,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
       isAdmin,
       signInProvider,
       loading,
+      expectUser,
       logout,
       signInWithGoogle,
       signInDefault,
@@ -481,8 +498,7 @@ const AuthProvider: FC<AuthProviderProps> = ({ children }) => {
 
   return (
     <AuthContext.Provider value={value}>
-      {/* Nothing, so #root stays empty and the loading shell in index.html stays up. */}
-      {loading ? null : children}
+      {children}
     </AuthContext.Provider>
   )
 }

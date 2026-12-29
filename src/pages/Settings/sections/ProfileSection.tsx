@@ -2,6 +2,7 @@ import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from 'src/context/AuthContext'
+import { usePreloadSaveCode } from 'src/util/saveCode'
 import AuthAPI from 'src/api/auth'
 import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import {
@@ -31,6 +32,7 @@ type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid'
 // avatar, and vice versa.
 const ProfileSection: FC = () => {
   const authRes = useAuth()
+  usePreloadSaveCode()
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
 

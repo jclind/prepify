@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from 'src/Components/icons'
-import React, { FC } from 'react'
+import React, { FC, useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Helmet } from 'react-helmet-async'
 import { Link } from 'react-router-dom'
 import {
@@ -12,9 +13,17 @@ import HomeHero from 'src/pages/Home/HomeHero/HomeHero'
 import HomeForYou from 'src/pages/Home/HomeForYou'
 import HomeTrending from 'src/pages/Home/HomeTrending'
 import HomeBrowseByMeal from 'src/pages/Home/HomeBrowseByMeal'
+import { prefetchBrowse } from 'src/util/browseQuery'
+import { savesData, whenIdle } from 'src/util/whenIdle'
 import './Home.scss'
 
 const Home: FC = () => {
+  const queryClient = useQueryClient()
+  // Most visits go on to the recipe list, so have it ready.
+  useEffect(() => {
+    if (!savesData()) whenIdle(() => prefetchBrowse(queryClient))
+  }, [queryClient])
+
   return (
     <>
       <Helmet>

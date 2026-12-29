@@ -29,7 +29,8 @@ import { checkAchievements } from 'src/util/gamificationQuery'
  *     of leaving a stuck bookmark. This is what actually fixes the reported bug.
  */
 export const useSaveRecipe = (recipeId: string) => {
-  const authLoading = useAuth()?.authLoading ?? false
+  const auth = useAuth()
+  const authLoading = auth?.authPending ?? false
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
   const queryKey = ['savedRecipeIds', uid]
@@ -84,6 +85,8 @@ export const useSaveRecipe = (recipeId: string) => {
   // they don't refetch against a write that didn't happen.
   const toggle = async (): Promise<boolean> => {
     if (!uid) {
+      // Firebase hasn't said who this is yet, so don't tell them to log in.
+      if (auth?.authLoading) return false
       toast('Please login to save recipes.', { duration: 6000 })
       return false
     }

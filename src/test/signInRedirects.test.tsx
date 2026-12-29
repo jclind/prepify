@@ -18,6 +18,10 @@ import { useAuth } from 'src/context/AuthContext'
 import { returnPath } from 'src/util/returnPath'
 
 vi.mock('src/context/AuthContext', () => ({ useAuth: vi.fn() }))
+// PrivateRoute shows the header while it waits; this file is about where it goes.
+vi.mock('src/Components/Layout/Layout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
 vi.mock('src/api/auth', () => ({
   default: { getUsername: vi.fn().mockResolvedValue('jane') },
 }))
@@ -55,6 +59,15 @@ const openPrivatePage = () => {
     },
   }
 }
+
+describe('before Firebase says who is signed in', () => {
+  it('holds a private page instead of sending the user to log in', () => {
+    ;(useAuth as unknown as Mock).mockReturnValue({ user: null, authLoading: true })
+    const { router } = openPrivatePage()
+    expect(router.state.location.pathname).toBe('/account/drafts')
+    expect(screen.getByRole('status', { name: 'Loading page' })).toBeInTheDocument()
+  })
+})
 
 describe('signing in from a private page', () => {
   beforeEach(() => {
@@ -175,5 +188,23 @@ describe('signed in on /login', () => {
     expect(visited.at(-1)).toBe('/login')
     await act(async () => vi.advanceTimersByTime(3000))
     expect(visited.at(-1)).toBe('/recipes/r1')
+  })
+})
+
+// A click before Google's iframe is in opens the popup late, and phones block it.
+describe.each([
+  ['log in', <Login />, 'Continue with Google'],
+  ['sign up', <Signup />, 'Sign up with Google'],
+])('the Google button on the %s page', (_, page, name) => {
+  it('waits until a click can open the popup', async () => {
+    signedIn(false)
+    render(
+      <HelmetProvider>
+        <MemoryRouter>{page}</MemoryRouter>
+      </HelmetProvider>
+    )
+    expect(screen.getByRole('button', { name })).toBeDisabled()
+    // Here the iframe can't load, which mustn't leave the button dead.
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
   })
 })

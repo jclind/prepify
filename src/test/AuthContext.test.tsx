@@ -9,6 +9,7 @@ import { Link, MemoryRouter } from 'react-router-dom'
 // provider logic with Firebase stubbed out.
 
 import {
+  getAuth,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
   verifyBeforeUpdateEmail,
@@ -572,5 +573,79 @@ describe('AuthContext: the username step (CR-P7)', () => {
     await screen.findByText('about')
     await act(async () => {})
     expect(navigateMock).not.toHaveBeenCalled()
+  })
+})
+
+// ─── startup ──────────────────────────────────────────────────────────────────
+
+// Pages used to stay blank until Firebase restored the session, which on phones
+// included loading Google's sign-in iframe.
+describe('AuthContext: before Firebase answers', () => {
+  const mountPending = () => {
+    ;(getAuth as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      onAuthStateChanged: (cb: (u: any) => void) => {
+        h.authCb = cb
+        return () => {}
+      },
+      currentUser: null,
+    })
+    const client = new QueryClient()
+    const reset = vi.spyOn(client, 'resetQueries')
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <AuthProvider>{children}</AuthProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      ),
+    })
+    return { result, reset }
+  }
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+
+  it('renders the page for a visitor, as signed out', async () => {
+    const { result, reset } = mountPending()
+    expect(result.current).toMatchObject({ user: null, authLoading: true, authPending: false })
+
+    await act(async () => h.authCb!(null))
+    expect(result.current).toMatchObject({ user: null, authLoading: false })
+    expect(reset).not.toHaveBeenCalled()
+  })
+
+  it('says so when this browser was signed in last time', async () => {
+    localStorage.setItem('prepify:signed-in', '1')
+    const { result, reset } = mountPending()
+    expect(result.current).toMatchObject({ user: null, authPending: true })
+
+    await act(async () => h.authCb!(makeUser()))
+    expect(result.current).toMatchObject({ authPending: false, user: { uid: 'u1' } })
+    expect(reset).not.toHaveBeenCalled()
+  })
+
+  it('refetches what loaded for a visitor when it turns out to be a user', async () => {
+    const { reset } = mountPending()
+    await act(async () => h.authCb!(makeUser()))
+    expect(reset).toHaveBeenCalled()
+    expect(localStorage.getItem('prepify:signed-in')).toBe('1')
+  })
+
+  // Without "Remember me" the session is this tab's alone.
+  it("still expects the user after another tab, signed out, cleared the browser's note", async () => {
+    mountPending()
+    await act(async () => h.authCb!(makeUser()))
+    localStorage.clear()
+    expect(mountPending().result.current).toMatchObject({ authPending: true })
+  })
+
+  it('forgets the user on sign-out', async () => {
+    localStorage.setItem('prepify:signed-in', '1')
+    mountPending()
+    await act(async () => h.authCb!(null))
+    expect(localStorage.getItem('prepify:signed-in')).toBeNull()
+    expect(sessionStorage.getItem('prepify:signed-in')).toBeNull()
   })
 })

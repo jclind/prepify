@@ -11,6 +11,9 @@ Prepify is a recipe website built with React/TypeScript frontend and an Express 
 > conventions, the design-system rules, testing gates, and process conventions. Read it before non-trivial
 > work; the R1/R2 refactors follow it.
 
+> **Load speed:** [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) covers what happens before React runs, and what
+> has to stay out of the first load. Read it before changing `index.html`, `AuthContext`, or `src/api/recipes.ts`.
+
 ## Architecture
 
 ### Two-Service Architecture

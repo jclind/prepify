@@ -1,6 +1,6 @@
 import React, { FC, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { OwnReviewStatus } from 'types'
 import StarRating from 'src/Components/StarRating/StarRating'
 import UserAvatar from 'src/Components/UserAvatar/UserAvatar'

@@ -182,6 +182,26 @@ describe('Recipes (Browse) page', () => {
     expect(screen.queryByText('Recipe 1')).toBeNull()
   })
 
+  it('keeps the old results, marked busy, until a new sort answers', async () => {
+    const user = userEvent.setup()
+    mockGetAllRecipes.mockResolvedValue({ recipeList: [makeRecipe('1')], total_results: 2 })
+    renderRecipes()
+    await screen.findByText('Recipe 1')
+
+    let answer: (page: unknown) => void = () => {}
+    mockGetAllRecipes.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    await user.click(screen.getByRole('button', { name: /Sort:/ }))
+    await user.click(screen.getByRole('button', { name: 'Newest' }))
+    expect(screen.getByText('Recipe 1').closest('.recipes-grid')).toHaveAttribute('aria-busy', 'true')
+    // No "Load more" for results that are on their way out.
+    expect(document.querySelector('.load-more-btn')).toBeNull()
+
+    answer({ recipeList: [makeRecipe('A')], total_results: 1 })
+    const fresh = await screen.findByText('Recipe A')
+    expect(fresh.closest('.recipes-grid')).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByText('Recipe 1')).toBeNull()
+  })
+
   it('Back and Forward move the filters along with the URL', async () => {
     const user = userEvent.setup()
     mockGetAllRecipes.mockResolvedValue({

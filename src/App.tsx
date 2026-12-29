@@ -1,7 +1,7 @@
 import React, { FC, ReactElement, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
-import AuthProvider from 'src/context/AuthContext'
+import AuthProvider, { useAuth } from 'src/context/AuthContext'
 
 // Eager routes — the pages visitors land on directly (home, browse, shared
 // recipe and profile links, auth entries) plus the catch-all. Everything else
@@ -19,10 +19,12 @@ import AchievementsToast from 'src/Components/AchievementsToast/AchievementsToas
 import Layout from 'src/Components/Layout/Layout'
 import Toasts from 'src/Components/Toasts/Toasts'
 
-import { Sentry } from 'src/util/sentry'
+import { ErrorBoundary } from 'src/util/sentry'
 import AppErrorFallback from 'src/Components/AppErrorFallback/AppErrorFallback'
 import RouteFallback from 'src/Components/RouteFallback/RouteFallback'
 import { lazyRoute } from 'src/util/lazyRoute'
+import { loadStorage } from 'src/util/saveCode'
+import { savesData, whenIdle } from 'src/util/whenIdle'
 
 // Auth side flows.
 const ForgotPassword = lazyRoute(
@@ -51,13 +53,13 @@ const Audit = lazyRoute(() => import('src/pages/Admin/Audit/Audit'))
 // links), but eager-importing it hoists ~100 kB of shared graph into the
 // entry chunk — so it stays lazy; the flash-guarded fallback means a fast
 // chunk load never even shows a spinner.
-const PublicProfile = lazyRoute(
-  () => import('src/pages/PublicProfile/PublicProfile')
-)
-const Account = lazyRoute(() => import('src/pages/Account/Account'))
-const SavedRecipes = lazyRoute(
-  () => import('src/pages/Account/SavedRecipes/SavedRecipes')
-)
+const loadPublicProfile = () => import('src/pages/PublicProfile/PublicProfile')
+const loadAccount = () => import('src/pages/Account/Account')
+const loadSavedRecipes = () =>
+  import('src/pages/Account/SavedRecipes/SavedRecipes')
+const PublicProfile = lazyRoute(loadPublicProfile)
+const Account = lazyRoute(loadAccount)
+const SavedRecipes = lazyRoute(loadSavedRecipes)
 const UserRatings = lazyRoute(
   () => import('src/pages/Account/UserRatings/UserRatings')
 )
@@ -67,7 +69,8 @@ const UserRecipes = lazyRoute(
 const Drafts = lazyRoute(() => import('src/pages/Account/Drafts/Drafts'))
 
 // Recipe editor — the heaviest split (drag-and-drop + react-select live here).
-const AddRecipe = lazyRoute(() => import('src/pages/AddRecipe/AddRecipe'))
+const loadAddRecipe = () => import('src/pages/AddRecipe/AddRecipe')
+const AddRecipe = lazyRoute(loadAddRecipe)
 const EditRecipe = lazyRoute(() => import('src/pages/EditRecipe/EditRecipe'))
 
 // Settings.
@@ -118,6 +121,25 @@ const Lazy: FC<{ children: ReactElement }> = ({ children }) => (
   </Suspense>
 )
 
+// Once the page is up, fetches the ones this visitor is likely to open next, so
+// they open without a spinner.
+const PreloadPages: FC = () => {
+  const uid = useAuth()?.user?.uid
+  useEffect(() => {
+    if (savesData()) return
+    whenIdle(() => {
+      const pages = uid
+        ? // The recipe form can open from here after a deploy has replaced the
+          // files, so what it needs to save comes along (src/util/saveCode.ts).
+          [loadPublicProfile, loadAccount, loadSavedRecipes, loadAddRecipe, loadStorage]
+        : [loadPublicProfile]
+      // If one fails, opening the page tries again, with lazyRoute's reload guard.
+      pages.forEach(load => load().catch(() => {}))
+    })
+  }, [uid])
+  return null
+}
+
 const ScrollToTop: FC = () => {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -127,7 +149,7 @@ const ScrollToTop: FC = () => {
 }
 const App: FC = () => {
   return (
-    <Sentry.ErrorBoundary
+    <ErrorBoundary
       fallback={({ error, resetError }) => (
         <AppErrorFallback error={error} resetError={resetError} />
       )}
@@ -137,6 +159,7 @@ const App: FC = () => {
         <Toasts />
         <AchievementsToast />
         <ScrollToTop />
+        <PreloadPages />
         <Routes>
             <Route
               path='*'
@@ -436,7 +459,7 @@ const App: FC = () => {
           </Routes>
         </AuthProvider>
       </HelmetProvider>
-    </Sentry.ErrorBoundary>
+    </ErrorBoundary>
   )
 }
 
