@@ -67,8 +67,17 @@ describe('ingredientText', () => {
     )
   })
 
-  it("doesn't repeat the second half of a two-part amount", () => {
-    expect(read(parse('2 cups plus 1 tablespoon flour'))).toMatch(/^2 1\/8 cups flour/)
+  it.each([
+    ['2 cups plus 1 tablespoon flour', /^2 1\/8 cups flour/],
+    ['½ cup plus ½ cup flour', /^1 cup flour/],
+    ['1 cup + .5 cup flour', /^1 1\/2 cups flour/],
+  ])("doesn't repeat the second half of a two-part amount: %s", (line, shown) => {
+    expect(read(parse(line))).toMatch(shown)
+  })
+
+  it('sends a second amount after the name back to the parsed name', () => {
+    const parsed = { ...parse('2 cups flour'), originalIngredientString: '1 cup flour plus 1 cup' }
+    expect(read(parsed)).toBe('2 cups flour')
   })
 
   it('survives a unit with characters that mean something in a pattern', () => {

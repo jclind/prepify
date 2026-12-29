@@ -7,6 +7,8 @@ const CONTAINERS = ['can', 'jar', 'package', 'packet', 'pouch', 'bag', 'box', 'b
 // "2", "1 1/2", "1/2", "0.5", "½", "1½"
 const NUMBER = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d*\\.\\d+|\\d+\\s*[¼½¾⅓⅔⅛⅜⅝⅞]|\\d+|[¼½¾⅓⅔⅛⅜⅝⅞])'
 const RANGE = `${NUMBER}(?:\\s*(?:-|–|to|or)\\s*${NUMBER})?`
+// "plus 1 tablespoon", "+ ½ cup"
+const SECOND_AMOUNT = new RegExp(`(?:\\b(?:plus|and)|\\+|&)\\s*${NUMBER}`, 'i')
 
 /**
  * What the author wrote after the amount. The parser's `ingredient` is for
@@ -29,7 +31,7 @@ function nameAsWritten(parsed: ParsedIngredient, size: string | null): string | 
   if (!amount.test(line)) return null
   let name = line.replace(amount, '').trim()
   // "2 cups plus 1 tablespoon flour": the amount already counts the tablespoon.
-  if (/^(?:plus|and|\+)\s*\d/i.test(name)) return null
+  if (SECOND_AMOUNT.test(name)) return null
   if (size) name = name.replace(`(${size})`, '').trim()
   const noun = ingredient.trim().split(/\s+/).pop()!.toLowerCase()
   return name.toLowerCase().includes(noun) ? name : null
