@@ -602,27 +602,27 @@ function recipeImageError(body, uid) {
   return recipeImageUrlError(body.recipeImage, uid)
 }
 
-// How long a repeated publish still finds the recipe its first try saved. Short,
-// because the form's id is the draft's: a leftover draft turned into another dish
-// days later should make a new recipe.
+// How long a repeated publish still finds the recipe its first try saved.
 const SUBMIT_TTL_MS = 2 * 24 * 60 * 60 * 1000
 const SUBMIT_ID = /^[\w-]{1,64}$/
 
 // The recipe id for one publish of the create form. The form sends the same
-// `submitId` on every try, so a try whose answer was lost, and the one after it,
-// get the same id here and the recipes collection can only hold one of them.
+// `submitId` until a publish is confirmed, so a try whose answer was lost, and the
+// one after it, get the same id here and the recipes collection can only hold one.
 // An older client sends none and gets a new id each time.
 async function recipeIdForSubmit(db, uid, submitId) {
   if (submitId === undefined) return new ObjectId()
-  const claims = db.collection('recipeSubmits')
-  const key = { _id: `${uid}:${submitId}` }
-  await upsertWithDupRetry(claims, key, {
-    $setOnInsert: {
-      recipeId: new ObjectId(),
-      expireAt: new Date(Date.now() + SUBMIT_TTL_MS),
+  const claim = await db.collection('recipeSubmits').findOneAndUpdate(
+    { _id: `${uid}:${submitId}` },
+    {
+      $setOnInsert: {
+        recipeId: new ObjectId(),
+        expireAt: new Date(Date.now() + SUBMIT_TTL_MS),
+      },
     },
-  })
-  return (await claims.findOne(key)).recipeId
+    { upsert: true, returnDocument: 'after' }
+  )
+  return claim.recipeId
 }
 
 // Answers a repeated publish with the recipe already saved. `alreadySaved` tells
@@ -748,7 +748,9 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter, asyncH
   } catch (err) {
     if (err?.code !== 11000) throw err
     // An earlier try, still running when this one started, saved it first.
-    return sendAlreadySaved(res, await db.collection('recipes').findOne({ _id: newId }))
+    const winner = await db.collection('recipes').findOne({ _id: newId })
+    if (!winner) throw err // and it's been deleted since
+    return sendAlreadySaved(res, winner)
   }
   // A new recipe can introduce a cuisine/diet/mealType the browse filter UI has
   // never seen; bust the facets cache so it surfaces on the next load, not after

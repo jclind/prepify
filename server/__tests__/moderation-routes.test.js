@@ -138,7 +138,8 @@ describe('POST /addRecipe: the same submitId twice', () => {
 
   it('answers with the saved recipe, unchanged and without another scan', async () => {
     moderateText.mockResolvedValue(MEDIUM)
-    const first = await publish('draft-1')
+    const nutritionData = { calories: 200 }
+    const first = await publish('draft-1', { nutritionData })
     const again = await publish('draft-1', { title: 'New title' })
 
     expect(first.status).toBe(201)
@@ -148,7 +149,7 @@ describe('POST /addRecipe: the same submitId twice', () => {
       _id: first.body._id,
       pendingReview: true,
       alreadySaved: true,
-      nutritionData: null,
+      nutritionData,
     })
     expect((await recipes()).map(r => r.title)).toEqual([RECIPE_BODY.title])
     expect(moderateText).toHaveBeenCalledTimes(1)
