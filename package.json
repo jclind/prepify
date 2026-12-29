@@ -51,8 +51,8 @@
     "test:e2e:ci": "start-server-and-test 'vite --mode test' http://localhost:3000 'cypress run'"
   },
   "overrides": {
-    "firebase-admin": {
-      "uuid": "^11.1.1"
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
     }
   },
   "devDependencies": {
