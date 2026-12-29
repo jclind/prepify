@@ -1,3 +1,5 @@
+import { dietLabelsOptions } from 'src/recipeData/dietLabels'
+import { getQuantity } from 'src/util/nutrition'
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
 
 // Build a schema.org/Recipe JSON-LD object for a recipe so search engines can
@@ -9,9 +11,19 @@ import { IngredientsType, InstructionsType, RecipeType } from 'types'
 const isoDuration = (mins: number | null | undefined): string | undefined =>
   mins && mins > 0 ? `PT${Math.round(mins)}M` : undefined
 
+// The API stores times as epoch milliseconds in a string. Search engines want a date.
+const isoDate = (stored: string | null | undefined): string | undefined => {
+  const date = new Date(/^\d+$/.test(stored ?? '') ? Number(stored) : stored || NaN)
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+}
+
 const ingredientToString = (ing: IngredientsType): string | null => {
   if ('parsedIngredient' in ing) {
-    const { quantity, unit, ingredient, comment } = ing.parsedIngredient
+    const { quantity, unit, ingredient, comment, originalIngredientString } =
+      ing.parsedIngredient
+    // The author's own words, "12 ounces spaghetti". The parts below read
+    // "12 ounce spaghetti".
+    if (originalIngredientString) return originalIngredientString
     return [quantity, unit, ingredient].filter(Boolean).join(' ').trim() +
       (comment ? `, ${comment}` : '')
   }
@@ -44,7 +56,17 @@ export const buildRecipeJsonLd = (
   if (recipe.authorUsername) {
     jsonLd.author = { '@type': 'Person', name: recipe.authorUsername }
   }
-  if (recipe.createdAt) jsonLd.datePublished = recipe.createdAt
+  const published = isoDate(recipe.createdAt)
+  const edited = isoDate(recipe.editedAt)
+  if (published) jsonLd.datePublished = published
+  if (edited) jsonLd.dateModified = edited
+  if (recipe.mealTypes?.length) jsonLd.recipeCategory = recipe.mealTypes.join(', ')
+  if (recipe.cuisine) jsonLd.recipeCuisine = recipe.cuisine
+  if (recipe.nutritionLabels?.length) {
+    jsonLd.keywords = recipe.nutritionLabels
+      .map(tag => dietLabelsOptions.find(o => o.value === tag)?.label ?? tag)
+      .join(', ')
+  }
 
   const prep = isoDuration(recipe.prepTime)
   const cook = isoDuration(recipe.cookTime)
@@ -69,12 +91,13 @@ export const buildRecipeJsonLd = (
     }
   }
 
-  // Per-serving calories (Edamam totals are for the whole recipe yield).
-  const nd = recipe.nutritionData
-  if (nd && nd.calories > 0 && nd.yield > 0) {
+  // Edamam's totals are for the whole recipe, so divide by the recipe's servings,
+  // as the page does. Its own `yield` is a guess that ignores them.
+  const calories = getQuantity(recipe.nutritionData?.calories, recipe.servings)
+  if (calories) {
     jsonLd.nutrition = {
       '@type': 'NutritionInformation',
-      calories: `${Math.round(nd.calories / nd.yield)} calories`,
+      calories: `${calories} calories`,
     }
   }
 
