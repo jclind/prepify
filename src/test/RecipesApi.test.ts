@@ -223,7 +223,20 @@ describe('RecipeAPI.addRecipe when an earlier try was saved', () => {
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ calories: 200, outdated: true })
-    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'failed' })
+    expect(result).toMatchObject({
+      status: 'success',
+      nutritionProblem: 'failed',
+      keptNutrition: true,
+    })
+  })
+
+  it("keeps this try's photo when that save gets no answer, since it may be in use", async () => {
+    httpPut.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }))
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
+
+    expect(result.status).toBe('error')
+    expect(deleteObject).not.toHaveBeenCalled()
   })
 
   it("shows the reason and removes this try's photo when that save is refused", async () => {

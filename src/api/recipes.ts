@@ -104,6 +104,8 @@ export type AddRecipeResult =
       id: string
       pendingReview: boolean
       nutritionProblem?: NutritionProblem
+      // The lookup failed, but an earlier try's facts are on the recipe.
+      keptNutrition?: true
     }
   | { status: 'auth-error' }
   | { status: 'username-required' }
@@ -346,8 +348,8 @@ class RecipeAPIClass {
     }
   }
 
-  // `submitId` is the same on every try to publish one form. If an earlier try was
-  // saved and only its answer got lost, the server says so instead of saving a
+  // `submitId` is the same on every try until one is confirmed. If an earlier try
+  // was saved and only its answer got lost, the server says so instead of saving a
   // second recipe.
   async addRecipe(
     recipeData: RecipeFormType,
@@ -410,17 +412,17 @@ class RecipeAPIClass {
         nutritionData?: NutritionDataType | null
       }>('api/addRecipe', { ...returnRecipeData, submitId })
       let pendingReview = !!data.pendingReview
+      let keptNutrition = false
       if (data.alreadySaved) {
         // The saved copy is from the earlier try. Save this one over it, since the
         // form may have changed and this try uploaded the photo again. If only
         // that try got nutrition facts, keep them, marked for the next edit to retry.
-        const keptNutrition =
-          nutritionProblem && data.nutritionData
-            ? { ...data.nutritionData, outdated: true as const }
-            : nutritionData
+        keptNutrition = !!nutritionProblem && !!data.nutritionData
         const edited = await http.put<RecipeType>(
           `api/editRecipe?recipeId=${data._id}`,
-          { ...returnRecipeData, nutritionData: keptNutrition }
+          keptNutrition
+            ? { ...returnRecipeData, nutritionData: { ...data.nutritionData, outdated: true } }
+            : returnRecipeData
         )
         pendingReview = edited.data.status === 'pending_review'
       }
@@ -429,6 +431,7 @@ class RecipeAPIClass {
         id: data._id,
         pendingReview,
         ...(nutritionProblem && { nutritionProblem }),
+        ...(keptNutrition && { keptNutrition }),
       }
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)
