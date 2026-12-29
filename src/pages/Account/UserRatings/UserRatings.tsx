@@ -4,6 +4,7 @@ import RecipeAPI from 'src/api/recipes'
 import { OptionalReviewType } from 'types'
 import StarRating from 'src/Components/StarRating/StarRating'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
+import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
 import './UserRatings.scss'
 import { timeElapsedSince } from 'src/util/timeElapsedSince'
 import Skeleton from 'react-loading-skeleton'
@@ -47,10 +48,11 @@ const SingleReview: FC<SingleReviewProps> = ({ review, loading }) => {
         {loading ? (
           <Skeleton className='img' baseColor={skeletonColor} />
         ) : (
-          <img
+          <RecipeImage
             className='img'
             src={review?.recipeImage}
-            alt={review?.recipeTitle}
+            sizes='52px'
+            alt={review?.recipeTitle ?? ''}
           />
         )}
       </div>

@@ -1,6 +1,7 @@
 import { AlertCircleIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
 import { Helmet } from 'react-helmet-async'
 import { useQuery } from '@tanstack/react-query'
 import Skeleton from 'react-loading-skeleton'
@@ -439,8 +440,9 @@ const PublicProfile: FC = () => {
                   >
                     <div className='pp-tile-media'>
                       {recipe.recipeImage ? (
-                        <img
+                        <RecipeImage
                           src={recipe.recipeImage}
+                          sizes='(max-width: 450px) 45vw, 240px'
                           alt={recipe.title}
                           loading='lazy'
                           decoding='async'

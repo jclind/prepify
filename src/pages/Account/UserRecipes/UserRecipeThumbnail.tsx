@@ -2,6 +2,7 @@ import { ArrowUpRightIcon, BookmarkIcon, ClockIcon, EyeIcon, StarOutlineIcon, Tr
 import React, { FC } from 'react'
 import { Link } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
+import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import 'react-loading-skeleton/dist/skeleton.css'
 
@@ -51,9 +52,10 @@ const UserRecipeThumbnail: FC<UserRecipeThumbnailType> = ({
             // image, so a missing image never renders a broken-image icon.
             <Skeleton className='img' baseColor={skeletonColor} />
           ) : (
-            <img
+            <RecipeImage
               className='img'
               src={recipe!.recipeImage}
+              sizes='64px'
               alt={recipe!.title}
               title={recipe!.title}
               loading='eager'
