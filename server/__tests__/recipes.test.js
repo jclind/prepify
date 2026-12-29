@@ -232,6 +232,25 @@ describe('GET /getRecipe', () => {
     })
   })
 
+  it('answers a prefetch without counting a view, and still hides what is hidden', async () => {
+    await seedStamped()
+    const res = await request(server).get('/api/getRecipe?id=r-stamped&prefetch=1')
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ _id: 'r-stamped', views: 4 })
+    for (const k of STAMPS) expect(res.body).not.toHaveProperty(k)
+    expect((await getDB().collection('recipes').findOne({ _id: 'r-stamped' })).views).toBe(4)
+
+    await getDB().collection('recipes').updateOne({ _id: 'r-stamped' }, { $set: { status: 'hidden' } })
+    const hidden = await request(server).get('/api/getRecipe?id=r-stamped&prefetch=1')
+    expect(hidden.status).toBe(404)
+  })
+
+  it("leaves out an older recipe's per-ingredient nutrition breakdown", async () => {
+    await seedStamped({ nutritionData: { calories: 500, ingredients: [{ text: '1 egg' }] } })
+    const res = await request(server).get('/api/getRecipe?id=r-stamped')
+    expect(res.body.nutritionData).toEqual({ calories: 500 })
+  })
+
   it('admin read sees the full doc with moderation stamps intact', async () => {
     await seedStamped()
     admin.__setClaims({ admin: true })
