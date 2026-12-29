@@ -2,7 +2,7 @@ import React, { FC, useState } from 'react'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { spinnerColor } from 'src/util/loadingStyles'
 import Modal from 'react-modal'
-import toast from 'react-hot-toast'
+import { toastSaveError } from 'src/api/http-common'
 import { panelModalStylesWith } from 'src/util/modalStyles'
 
 type ConfirmDeleteReviewModalProps = {
@@ -48,12 +48,12 @@ const ConfirmDeleteReviewModal: FC<ConfirmDeleteReviewModalProps> = ({
           className='delete btn btn--danger-solid'
           onClick={() => {
             setDeleteLoading(true)
-            handleDeleteReview().catch(() => {
+            handleDeleteReview().catch(err => {
               // Surface the failure to the user (and keep the modal open to
               // retry) instead of failing silently — matches the rating
               // controls' toast pattern in useOwnRating.
               setDeleteLoading(false)
-              toast.error('Could not delete your review. Please try again.')
+              toastSaveError(err, 'Could not delete your review. Please try again.')
             })
           }}
           disabled={deleteLoading}

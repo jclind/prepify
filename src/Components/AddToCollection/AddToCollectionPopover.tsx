@@ -1,6 +1,6 @@
+import { toastSaveError } from 'src/api/http-common'
 import { CheckIcon, PlusIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
-import toast from 'react-hot-toast'
 import CollectionsAPI from 'src/api/collections'
 import RecipeAPI from 'src/api/recipes'
 import { RecipeCollection } from 'types'
@@ -66,9 +66,9 @@ const AddToCollectionPopover: FC<Props> = ({
     try {
       await CollectionsAPI.setRecipeCollections(recipeId, [...next])
       onMutated()
-    } catch {
+    } catch (err) {
       setSelected(prev) // roll back on failure
-      toast.error('Could not update collections.')
+      toastSaveError(err, 'Could not update collections.')
     } finally {
       setBusy(false)
     }
@@ -89,7 +89,7 @@ const AddToCollectionPopover: FC<Props> = ({
     try {
       created = await CollectionsAPI.create(name)
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? COLLECTION_CREATE_ERROR)
+      toastSaveError(err, err?.response?.data?.error ?? COLLECTION_CREATE_ERROR)
       setBusy(false)
       return
     }
@@ -104,8 +104,8 @@ const AddToCollectionPopover: FC<Props> = ({
     try {
       await CollectionsAPI.setRecipeCollections(recipeId, [...next])
       setSelected(next)
-    } catch {
-      toast.error('Collection created, but the recipe couldn’t be added to it.')
+    } catch (err) {
+      toastSaveError(err, 'Collection created, but the recipe couldn’t be added to it.')
     } finally {
       onMutated()
       setBusy(false)

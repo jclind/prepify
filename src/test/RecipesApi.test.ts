@@ -33,6 +33,8 @@ vi.mock('src/api/http-common', () => ({
     put: (...args: unknown[]) => httpPut(...args),
     get: (...args: unknown[]) => httpGet(...args),
   },
+  isUnreachableError: (error: { isAxiosError?: boolean; response?: unknown }) =>
+    !!error.isAxiosError && !error.response,
 }))
 
 // Import after mocks are in place.
@@ -275,7 +277,7 @@ describe('RecipeAPI save while offline', () => {
 
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
-    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add, offline: true })
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add, unreachable: true })
     expect(uploadBytes).not.toHaveBeenCalled()
     expect(nutritionPost).not.toHaveBeenCalled()
     expect(httpPost).not.toHaveBeenCalled()
@@ -291,7 +293,7 @@ describe('RecipeAPI save while offline', () => {
       () => {}
     )
 
-    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, offline: true })
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, unreachable: true })
     expect(httpPut).not.toHaveBeenCalled()
   })
 
@@ -381,6 +383,8 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result.status).toBe('error')
+    // With no answer, the form's message replaces the shared connection notice.
+    expect('unreachable' in result).toBe(!response)
     expect(deleteObject).not.toHaveBeenCalled()
   })
 

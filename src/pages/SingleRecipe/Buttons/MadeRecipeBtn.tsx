@@ -5,7 +5,7 @@ import { spinnerColor } from 'src/util/loadingStyles'
 import { CheckIcon } from 'src/Components/icons'
 import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
-import { GENERIC_ERROR } from 'src/util/toastMessages'
+import { toastSaveError } from 'src/api/http-common'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 type MadeRecipeBtnProps = {
@@ -44,8 +44,8 @@ const MadeRecipeBtn: FC<MadeRecipeBtnProps> = ({ recipeId }) => {
           duration: 3000,
         })
       })
-      .catch(() => {
-        toast.error(GENERIC_ERROR)
+      .catch(err => {
+        toastSaveError(err, 'Could not mark the recipe as made. Please try again.')
         setLoading(false)
       })
   }

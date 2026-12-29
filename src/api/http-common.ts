@@ -76,11 +76,12 @@ export const OFFLINE_MESSAGE =
   'You appear to be offline. Check your connection and try again.'
 const UNREACHABLE_TOAST_MS = 8000
 
-// A save the user asked for, stopped because they're offline. It takes the
-// shared notice's place and holds it, so a background request that fails around
-// the same time (draft autosave) can't add a second alert or replace this one.
+// Something the user asked for that didn't reach the server. It takes the shared
+// notice's place, so there's one alert and it says what failed. While they're
+// offline it also holds it, so a background request that fails around the same
+// time (draft autosave) can't replace it.
 let offlineSaveToastUntil = 0
-export function toastOfflineSave(message: string): void {
+export function toastUnreachable(message: string): void {
   offlineSaveToastUntil = Date.now() + UNREACHABLE_TOAST_MS
   toast.error(message, {
     id: API_UNREACHABLE_TOAST_ID,
@@ -94,6 +95,17 @@ export function toastOfflineSave(message: string): void {
 // connection for those would be wrong.
 export function isUnreachableError(error: unknown): boolean {
   return axios.isAxiosError(error) && !error.response && error.code !== 'ERR_CANCELED'
+}
+
+// For the catch of something the user asked for. When the server couldn't be
+// reached, the interceptor below has just shown the shared notice, and a second
+// toast beside it would be one problem told twice.
+export function toastSaveError(error: unknown, message: string): void {
+  if (!isUnreachableError(error)) toast.error(message)
+  else {
+    const what = message.replace(/ Please try again\.$/, '')
+    toastUnreachable(`${what} Check your connection and try again.`)
+  }
 }
 
 // Surface a clear message when a suspended/banned account is blocked from a

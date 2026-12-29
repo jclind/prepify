@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
+import { toastSaveError } from 'src/api/http-common'
 import AuthAPI from 'src/api/auth'
 import RecipeAPI from 'src/api/recipes'
 import { useAuth } from 'src/context/AuthContext'
@@ -79,7 +80,7 @@ export const useSaveRecipe = (recipeId: string) => {
   })
 
   // Resolves true once the server write lands, false on failure (after rolling
-  // back the optimistic cache). Never rejects, so fire-and-forget callers can't
+  // back the optimistic cache and saying so). Never rejects, so fire-and-forget callers can't
   // leak an unhandled rejection; callers that need to refetch dependent caches
   // (collection counts, the saved grid) should await it and skip on false so
   // they don't refetch against a write that didn't happen.
@@ -93,7 +94,11 @@ export const useSaveRecipe = (recipeId: string) => {
     try {
       await mutation.mutateAsync(!isSaved)
       return true
-    } catch {
+    } catch (err) {
+      toastSaveError(
+        err,
+        `Could not ${isSaved ? 'unsave' : 'save'} the recipe. Please try again.`
+      )
       return false
     }
   }

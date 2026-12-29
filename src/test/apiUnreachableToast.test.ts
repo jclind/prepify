@@ -6,7 +6,8 @@ import {
   API_UNREACHABLE_MESSAGE,
   API_UNREACHABLE_TOAST_ID,
   OFFLINE_MESSAGE,
-  toastOfflineSave,
+  toastSaveError,
+  toastUnreachable,
 } from 'src/api/http-common'
 
 vi.mock('react-hot-toast', () => ({
@@ -68,7 +69,7 @@ describe('unreachable-server notice', () => {
     try {
       vi.stubGlobal('navigator', { ...navigator, onLine: false })
       http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
-      toastOfflineSave("The recipe wasn't published.")
+      toastUnreachable("The recipe wasn't published.")
       await expect(http.post('api/drafts')).rejects.toThrow()
       expect(mockToastError).toHaveBeenCalledTimes(1)
       // The shared id, so it also replaces a notice already on screen.
@@ -89,6 +90,24 @@ describe('unreachable-server notice', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('says what failed in the same notice when a save gets no response', async () => {
+    http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
+    await http
+      .post('api/addRating')
+      .catch(err => toastSaveError(err, 'Could not save your rating. Please try again.'))
+    expect(mockToastError).toHaveBeenLastCalledWith(
+      'Could not save your rating. Check your connection and try again.',
+      expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID })
+    )
+  })
+
+  it("leaves a refused save's message as it is", () => {
+    toastSaveError(new Error('refused'), 'Could not save your rating. Please try again.')
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      'Could not save your rating. Please try again.'
+    )
   })
 
   it('stays quiet for a cancelled request', async () => {
