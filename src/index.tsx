@@ -8,8 +8,8 @@ import App from 'src/App'
 import { initSentry } from 'src/util/sentry'
 import { stripStaticMeta } from 'src/util/seo'
 
-// Init error monitoring before the app mounts so the global ErrorBoundary and
-// the axios interceptor have a live client. No-ops without VITE_SENTRY_DSN.
+// Watch for errors from before the app mounts. Sentry itself loads later
+// (src/util/sentry.ts). No-ops without VITE_SENTRY_DSN.
 initSentry()
 
 // Drop the static <title>/og/twitter fallback tags from index.html now that JS

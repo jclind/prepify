@@ -106,6 +106,38 @@ describe('SingleRecipe page', () => {
     mockParams.recipeId = 'recipe-1'
   })
 
+  it("fills in the top from the card that was clicked while the recipe loads", async () => {
+    let answer: (r: unknown) => void = () => {}
+    mockGetRecipe.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    const client = new QueryClient()
+    client.setQueryData(['recipe-preview', 'recipe-1'], {
+      _id: 'recipe-1',
+      title: 'Chicken Tacos',
+      recipeImage: baseRecipe.recipeImage,
+      totalTime: 30,
+      servingPrice: 200,
+      rating: { rateValue: 0, rateCount: 0 },
+    })
+    renderSingleRecipe(client)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Chicken Tacos')
+    expect(screen.getByAltText('Chicken Tacos')).toHaveAttribute('src', baseRecipe.recipeImage)
+    expect(screen.getByText('30 min')).toBeInTheDocument()
+    expect(screen.queryByText('Tasty tacos')).toBeNull()
+
+    answer(baseRecipe)
+    expect(await screen.findByText('Tasty tacos')).toBeInTheDocument()
+  })
+
+  it('shows a prefetched recipe whole, and still asks for it, which counts the view', async () => {
+    mockGetRecipe.mockResolvedValue({ ...baseRecipe, description: 'Newer tacos' })
+    const client = new QueryClient()
+    client.setQueryData(['recipe-prefetch', 'recipe-1'], baseRecipe)
+    renderSingleRecipe(client)
+    expect(screen.getByText('Tasty tacos')).toBeInTheDocument()
+    expect(await screen.findByText('Newer tacos')).toBeInTheDocument()
+    expect(mockGetRecipe).toHaveBeenCalledTimes(1)
+  })
+
   it('shows RecipeNotFound when the API returns null', async () => {
     mockGetRecipe.mockResolvedValue(null)
     renderSingleRecipe()
@@ -210,6 +242,28 @@ describe('SingleRecipe page', () => {
     await screen.findByText('Pancakes')
     expect(await screen.findByText('flour')).toBeInTheDocument()
     expect(screen.queryByText('chicken thighs')).toBeNull()
+  })
+
+  // A prefetched recipe has no loading state, which used to be what cleared the page.
+  it('starts the reviews over when going straight to a prefetched recipe', async () => {
+    mockGetRecipe.mockImplementation(async (id: string) => ({ ...baseRecipe, _id: id }))
+    const client = createTestQueryClient()
+    client.setQueryData(['recipe-prefetch', 'recipe-2'], { ...baseRecipe, _id: 'recipe-2' })
+    const { rerender } = renderSingleRecipe(client)
+    const first = await screen.findByTestId('ratings-section')
+
+    mockParams.recipeId = 'recipe-2'
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/recipes/recipe-2']}>
+          <HelmetProvider>
+            <SingleRecipe />
+          </HelmetProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    expect(screen.getByTestId('ratings-section')).not.toBe(first)
+    mockParams.recipeId = 'recipe-1'
   })
 
   it('renders the recipe when recipeServings localStorage holds invalid JSON or a non-array (no crash)', async () => {

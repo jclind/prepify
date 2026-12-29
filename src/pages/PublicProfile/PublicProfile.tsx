@@ -1,6 +1,7 @@
 import { AlertCircleIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
 import { Helmet } from 'react-helmet-async'
 import { useQuery } from '@tanstack/react-query'
 import Skeleton from 'react-loading-skeleton'
@@ -10,6 +11,7 @@ import toast from 'react-hot-toast'
 import './PublicProfile.scss'
 import PublicProfileAPI from 'src/api/publicProfile'
 import AuthAPI from 'src/api/auth'
+import { useUid } from 'src/hooks/useUid'
 import ReportControl from 'src/Components/ReportControl/ReportControl'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
 import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
@@ -138,7 +140,7 @@ const PublicProfile: FC = () => {
   // The viewer's own handle, so we can hide the "report" control on their own
   // profile. Only fetched when signed in; logged-out visitors still see the
   // control (clicking it prompts them to log in).
-  const currentUid = AuthAPI.getUID()
+  const currentUid = useUid()
   const { data: currentUsername } = useQuery({
     queryKey: ['username', currentUid],
     queryFn: () => AuthAPI.getUsername(),
@@ -439,8 +441,9 @@ const PublicProfile: FC = () => {
                   >
                     <div className='pp-tile-media'>
                       {recipe.recipeImage ? (
-                        <img
+                        <RecipeImage
                           src={recipe.recipeImage}
+                          sizes='(max-width: 450px) 45vw, 240px'
                           alt={recipe.title}
                           loading='lazy'
                           decoding='async'

@@ -1,5 +1,11 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, signInWithCustomToken } from 'firebase/auth'
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  signInWithCustomToken,
+} from 'firebase/auth'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,7 +17,15 @@ const firebaseConfig = {
 }
 
 const app = initializeApp(firebaseConfig)
-export const auth = getAuth(app)
+// What getAuth() does, minus the Google popup support it loads on startup
+// (src/util/googlePopup.ts). getAuth() returns this instance from here on.
+export const auth = initializeAuth(app, {
+  persistence: [
+    indexedDBLocalPersistence,
+    browserLocalPersistence,
+    browserSessionPersistence,
+  ],
+})
 
 if (import.meta.env.VITE_CYPRESS === 'true') {
   ;(window as any).__cy_signIn__ = (token: string) => signInWithCustomToken(auth, token)

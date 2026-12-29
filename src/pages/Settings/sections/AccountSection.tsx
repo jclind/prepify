@@ -2,6 +2,7 @@ import { AlertCircleIcon, AtSignIcon, CheckCircleIcon, GoogleColorIcon } from 's
 import React, { FC, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useAuth } from 'src/context/AuthContext'
+import { useGooglePopup } from 'src/util/googlePopup'
 import { TextField, SettingRow } from '../components/controls'
 import { EMAIL_IN_USE, PASSWORD_INCORRECT } from 'src/util/toastMessages'
 import { googleReauthError, pickReauthMethod } from 'src/util/reauthMethod'
@@ -33,6 +34,7 @@ const AccountSection: FC = () => {
       providers.map(p => p.providerId),
       authRes?.signInProvider ?? null
     ) === 'password'
+  useGooglePopup(!!user && !needsPassword)
 
   // ── Email ──────────────────────────────────────────────────────────────────
   const [email, setEmail] = useState(user?.email || '')

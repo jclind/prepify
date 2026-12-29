@@ -2,6 +2,7 @@ import { CloseIcon, DownloadIcon, TrashIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useAuth } from 'src/context/AuthContext'
+import { useGooglePopup } from 'src/util/googlePopup'
 import AuthAPI from 'src/api/auth'
 import { TextField } from '../components/controls'
 import { PASSWORD_INCORRECT } from 'src/util/toastMessages'
@@ -29,6 +30,7 @@ const DangerSection: FC = () => {
       user.providerData.map(p => p.providerId),
       authRes?.signInProvider ?? null
     ) === 'password'
+  useGooglePopup(!!user && !needsPassword)
 
   // Delete is gated on the typed confirmation AND, when needed, the password.
   const canDelete =

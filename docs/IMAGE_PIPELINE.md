@@ -18,6 +18,9 @@ rules + migrate existing objects — "Runbook — I2 uid re-key rollout"). They'
 independent but touch the same objects, so the I2 migration section notes where they
 interlock (re-run the I1 backfill after moving originals).
 
+> **[Live since 2026-12-27]:** The function, the storage rules, the backfill and the flag are on in prod (1.2.28). Dev has the
+> function, the rules and the backfill; the flag is off for dev and deploy previews. The I1 runbook below is done, kept for a redo.
+
 ## What it does
 
 Recipe photos upload full-resolution to Firebase Storage, keyed by owner uid at
@@ -57,7 +60,8 @@ If the photo is deleted while the function is resizing it, the function deletes 
 copies it wrote. It waits 5 seconds after writing them before it checks, because the
 app deletes an upload and its copies at the same moment.
 
-The browse-grid card and the single-recipe hero then render a `srcset` over those
+The browse-grid card, the home page cards, the single-recipe hero and the small
+thumbnails (`src/Components/RecipeImage/RecipeImage.tsx`) render a `srcset` over those
 variants, so a phone downloads a ~40 KB WebP instead of the ~190 KB original — the
 biggest remaining mobile-LCP lever after code-splitting.
 

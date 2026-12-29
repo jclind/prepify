@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
+import { earlyScript } from './vite/earlyScript'
 import { stylesheetAfterShell } from './vite/stylesheetAfterShell'
 
 // The app version, injected at build time (VITE_APP_VERSION) so components can
@@ -18,6 +19,7 @@ export default defineConfig(async () => ({
   },
   plugins: [
     react(),
+    earlyScript(),
     stylesheetAfterShell(),
     // Opt-in bundle analysis: `ANALYZE=1 npm run build` writes reports/stats.html
     // (treemap of what each chunk is made of). Kept out of build/ so an analyze
@@ -70,12 +72,5 @@ export default defineConfig(async () => ({
     // Only run frontend tests — prevents Vitest from picking up server's Jest suite.
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
-    // react-loader-spinner v8 uses SVG features incompatible with jsdom
-    alias: {
-      'react-loader-spinner': path.resolve(
-        __dirname,
-        './src/test/mocks/react-loader-spinner.tsx'
-      ),
-    },
   },
 }))

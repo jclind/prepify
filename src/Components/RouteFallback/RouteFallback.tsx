@@ -1,5 +1,5 @@
 import React, { FC } from 'react'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { spinnerColor } from 'src/util/loadingStyles'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import './RouteFallback.scss'

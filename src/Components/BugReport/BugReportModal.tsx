@@ -1,7 +1,7 @@
 import React, { FC, useState } from 'react'
 import Modal from 'react-modal'
 import toast from 'react-hot-toast'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { BugReportCategory } from 'types'
 import { useAuth } from 'src/context/AuthContext'
 import BugReportAPI from 'src/api/bugReports'

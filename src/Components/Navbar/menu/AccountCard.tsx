@@ -6,7 +6,7 @@ import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
 
 type AccountCardProps = Pick<
   NavMenuData,
-  'isLoggedIn' | 'username' | 'email' | 'photoURL' | 'logout'
+  'isLoggedIn' | 'authLoading' | 'username' | 'email' | 'photoURL' | 'logout'
 > & {
   onClose: () => void
 }
@@ -17,6 +17,7 @@ type AccountCardProps = Pick<
  */
 const AccountCard: FC<AccountCardProps> = ({
   isLoggedIn,
+  authLoading,
   username,
   email,
   photoURL,
@@ -29,7 +30,11 @@ const AccountCard: FC<AccountCardProps> = ({
 
   if (!isLoggedIn) {
     return (
-      <div className='account-card account-card--logged-out'>
+      <div
+        className='account-card account-card--logged-out'
+        // Probably signed in: keep the room, but don't offer a log-in.
+        style={authLoading ? { visibility: 'hidden' } : undefined}
+      >
         <NavLink
           to='/login'
           state={{ from: location }}

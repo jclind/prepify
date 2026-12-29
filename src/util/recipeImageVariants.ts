@@ -32,6 +32,14 @@ export const RECIPE_IMAGE_VARIANT_WIDTHS = [400, 800, 1600] as const
 // bytes of the 800 one for a difference that's hard to see at that size.
 export const CARD_IMAGE_MAX_WIDTH = 800
 
+// `sizes` for each place a recipe photo shows. src/early.ts preloads with the same
+// ones, so the file it fetches is the file the <img> picks.
+export const CARD_IMAGE_SIZES = '(max-width: 700px) 90vw, 300px'
+// The grid in Home.scss: one column, then two, then four.
+export const HOME_CARD_IMAGE_SIZES =
+  '(max-width: 520px) 90vw, (max-width: 1100px) 45vw, 300px'
+export const HERO_IMAGE_SIZES = '(max-width: 820px) 100vw, 400px'
+
 // Output format the resizer emits (`IMAGE_TYPE=webp`).
 const VARIANT_EXTENSION = 'webp'
 

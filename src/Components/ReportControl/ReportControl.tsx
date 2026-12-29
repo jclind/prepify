@@ -2,7 +2,7 @@ import { FlagIcon, MoreIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useRef, useState } from 'react'
 import Modal from 'react-modal'
 import toast from 'react-hot-toast'
-import { TailSpin } from 'react-loader-spinner'
+import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { AxiosError } from 'axios'
 import { ReportReason, ReportTargetType } from 'types'
 import { useAuth } from 'src/context/AuthContext'
@@ -94,6 +94,8 @@ const ReportControl: FC<ReportControlProps> = ({ target, variant = 'link' }) => 
   // opening the modal.
   const handleTriggerClick = () => {
     setMenuOpen(false)
+    // Not known yet, so don't tell a signed-in user to log in.
+    if (authRes?.authLoading) return
     if (!authRes?.user) {
       toast.error(`Log in to report this ${noun}.`)
       return
