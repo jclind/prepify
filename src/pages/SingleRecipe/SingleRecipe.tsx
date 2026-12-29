@@ -432,7 +432,6 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 <Link
                   to={`/u/${currRecipe.authorUsername}`}
                   className='author-row'
-                  aria-label={`View @${currRecipe.authorUsername}'s profile`}
                 >
                   <UserAvatar
                     photoURL={currRecipe.authorPhotoURL}

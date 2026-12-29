@@ -118,7 +118,6 @@ const ImagePicker: React.FC<ImagePickerProps> = ({
         // button handles interaction), so we don't nest a control in a button.
         role={imagePreview ? undefined : 'button'}
         tabIndex={imagePreview ? undefined : 0}
-        aria-label={imagePreview ? undefined : 'Select an image'}
         aria-describedby={imagePreview ? undefined : describedBy}
         onKeyDown={
           imagePreview

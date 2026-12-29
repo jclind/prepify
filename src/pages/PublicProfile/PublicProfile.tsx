@@ -45,9 +45,9 @@ const PpTileSkeleton: FC = () => (
       <Skeleton className='pp-tile-media-sk' baseColor={skeletonColor} />
     </div>
     <div className='pp-tile-body'>
-      <h3 className='pp-tile-title pp-tile-title--sk'>
+      <h2 className='pp-tile-title pp-tile-title--sk'>
         <Skeleton height={13} count={2} baseColor={skeletonColor} />
-      </h3>
+      </h2>
       <div className='pp-tile-meta'>
         <Skeleton inline width={42} height={12} baseColor={skeletonColor} />
         <Skeleton inline width={34} height={12} baseColor={skeletonColor} />
@@ -462,7 +462,7 @@ const PublicProfile: FC = () => {
                       )}
                     </div>
                     <div className='pp-tile-body'>
-                      <h3 className='pp-tile-title'>{recipe.title}</h3>
+                      <h2 className='pp-tile-title'>{recipe.title}</h2>
                       <div className='pp-tile-meta'>
                         <span className='pp-tile-stat'>
                           <StarOutlineIcon />{' '}
