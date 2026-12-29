@@ -32,7 +32,7 @@ import { capitalize } from 'src/util/capitalize'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
-import { formatIngredientQuantity } from 'src/util/formatQuantity'
+import { ingredientText } from 'src/util/ingredientText'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
 import { readRememberedServings, rememberServings } from 'src/util/servingsMemory'
 import { RECIPES_PATH } from 'src/routes'
@@ -189,8 +189,7 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
 
   const renderIngredient = (ingr: IngredientsType) => {
     if ('parsedIngredient' in ingr) {
-      const { quantity, minQty, maxQty, unit, ingredient, comment } =
-        ingr.parsedIngredient
+      const { amount, name } = ingredientText(ingr.parsedIngredient)
       const isChecked = checked.has(ingr.id)
       const image = ingr.ingredientData?.imagePath
       return (
@@ -215,20 +214,14 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
             <span className='box'>{isChecked ? <CheckCircleIcon /> : null}</span>
             <span className='thumb'>
               {image ? (
-                <img src={image} alt={ingredient ?? ''} loading='lazy' />
+                <img src={image} alt={ingr.parsedIngredient.ingredient ?? ''} loading='lazy' />
               ) : (
                 <ShoppingBasketIcon className='no-img' />
               )}
             </span>
             <span className='ing-text'>
-              <span className='qty'>
-                {formatIngredientQuantity(quantity, minQty, maxQty)}
-                {unit ? ` ${unit}` : ''}
-              </span>{' '}
-              <span className='name'>
-                {ingredient}
-                {comment ? `, ${comment}` : ''}
-              </span>
+              <span className='qty'>{amount}</span>{' '}
+              <span className='name'>{name}</span>
             </span>
           </div>
         </li>

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { parseIngredientString } from '@jclind/ingredient-parser'
+import { ingredientText } from 'src/util/ingredientText'
+import { updateIngredients } from 'src/util/updateIngredients'
+import type { IngredientsType, ParsedIngredient } from 'types'
+
+const parse = (line: string) => parseIngredientString(line) as ParsedIngredient
+const read = (parsed: ParsedIngredient) => {
+  const { amount, name } = ingredientText(parsed)
+  return `${amount} ${name}`.trim()
+}
+
+describe('ingredientText', () => {
+  it.each([
+    '1 1/2 pounds ground beef',
+    '4 cloves garlic, minced',
+    '1 cup milk',
+    '1/2 cup peanut butter',
+    '2 carrots, shredded',
+    '1 can (15 oz) black beans, rinsed and drained',
+    '2 cans (15 oz) chickpeas, rinsed and drained',
+    '1 can (28 oz) crushed tomatoes',
+    // Words the parser leaves out of the name it prices by.
+    '1 1/2 cups dried brown lentils, rinsed',
+    '1/2 cup grated Parmesan cheese',
+    '10 large eggs',
+    '1/4 cup chopped fresh basil',
+    '1 onion (about 2 cups), diced',
+    '2 8-inch flour tortillas',
+  ])('reads as the author wrote it: %s', line => {
+    expect(read(parse(line))).toBe(line)
+  })
+
+  it.each([
+    ['2 tbsp olive oil', '2 tablespoons olive oil'],
+    ['200g dark chocolate, chopped', '200 grams dark chocolate, chopped'],
+    ['½ cup of sugar', '1/2 cup sugar'],
+    ['1-2 cups flour', '1–2 cups flour'],
+    ['2 15-oz cans black beans', '2 cans black beans'],
+  ])('writes the amount one way: %s', (line, shown) => {
+    expect(read(parse(line))).toMatch(new RegExp(`^${shown}`))
+  })
+
+  it('uses the singular for what rounds to 1', () => {
+    expect(ingredientText({ ...parse('1 cup flour'), quantity: 1.02 }).amount).toBe('1 cup')
+  })
+
+  it('follows a change in servings, and keeps the wording', () => {
+    const row = {
+      id: 'a',
+      parsedIngredient: parse('1 cup dried lentils, rinsed'),
+      ingredientData: null,
+    }
+    const at = (servings: number) => {
+      const [scaled] = updateIngredients([row] as unknown as IngredientsType[], 4, servings)
+      return read((scaled as typeof row).parsedIngredient)
+    }
+    expect(at(8)).toBe('2 cups dried lentils, rinsed')
+    expect(at(2)).toBe('1/2 cup dried lentils, rinsed')
+  })
+
+  it('falls back to the parsed name when the line says something else', () => {
+    const parsed = parse('2 cups flour, sifted')
+    expect(read({ ...parsed, originalIngredientString: 'flour' })).toBe('2 cups flour, sifted')
+    expect(read({ ...parsed, originalIngredientString: '2 cups sugar' })).toBe(
+      '2 cups flour, sifted'
+    )
+  })
+
+  it("doesn't repeat the second half of a two-part amount", () => {
+    expect(read(parse('2 cups plus 1 tablespoon flour'))).toMatch(/^2 1\/8 cups flour/)
+  })
+
+  it('survives a unit with characters that mean something in a pattern', () => {
+    const parsed = { ...parse('2 cups flour'), unit: '(', unitPlural: '[a' }
+    expect(read(parsed)).toBe('2 [a flour')
+  })
+
+  it('shows just the name when there is no amount', () => {
+    expect(read(parse('salt'))).toBe('salt')
+  })
+
+  it('reads an old row saved without the plural or the line', () => {
+    const old = {
+      ...parse('2 cups flour'),
+      unitPlural: undefined,
+      originalIngredientString: undefined,
+    } as unknown as ParsedIngredient
+    expect(read(old)).toBe('2 cup flour')
+  })
+})
