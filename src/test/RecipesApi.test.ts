@@ -213,6 +213,19 @@ describe('RecipeAPI.addRecipe when an earlier try was saved', () => {
     expect(result).toMatchObject({ status: 'success', id: 'srv-1', pendingReview: true })
   })
 
+  it("keeps the saved nutrition facts when this try's lookup fails", async () => {
+    nutritionPost.mockRejectedValue(new Error('Edamam unreachable'))
+    httpPost.mockResolvedValue({
+      data: { _id: 'srv-1', alreadySaved: true, nutritionData: { calories: 200 } },
+    })
+    httpPut.mockResolvedValue({ data: { _id: 'srv-1' } })
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
+
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ calories: 200, outdated: true })
+    expect(result).toMatchObject({ status: 'success', nutritionProblem: 'failed' })
+  })
+
   it("shows the reason and removes this try's photo when that save is refused", async () => {
     httpPut.mockRejectedValue(
       Object.assign(new Error('rejected'), {

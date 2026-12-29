@@ -588,8 +588,8 @@ export function useRecipeForm(
   ])
 
   // Names this form's publish, so the server can tell a second try from a second
-  // recipe. The draft's id when there is one, so a try after a reload matches too.
-  // Set on the first try and then kept: a draft can still appear after it.
+  // recipe. The draft's id, so a try after a reload matches too, or a random one
+  // if there's no draft and none can be saved. Set on the first try, then kept.
   const submitIdRef = useRef<string | null>(null)
 
   // Each skip is the author answering that warning with "go on anyway". Every
@@ -698,7 +698,7 @@ export function useRecipeForm(
       }
     } else {
       const recipeData: RecipeFormType = { ...formData, recipeImage: recipeImage! }
-      submitIdRef.current ??= draftId ?? uuidv4()
+      submitIdRef.current ??= draftId ?? (await saveAndGetId()) ?? uuidv4()
       const result = await RecipeAPI.addRecipe(
         recipeData,
         setLoadingProgress,

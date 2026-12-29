@@ -407,14 +407,20 @@ class RecipeAPIClass {
         _id: string
         pendingReview?: boolean
         alreadySaved?: boolean
+        nutritionData?: NutritionDataType | null
       }>('api/addRecipe', { ...returnRecipeData, submitId })
       let pendingReview = !!data.pendingReview
       if (data.alreadySaved) {
         // The saved copy is from the earlier try. Save this one over it, since the
-        // form may have changed and this try uploaded the photo again.
+        // form may have changed and this try uploaded the photo again. If only
+        // that try got nutrition facts, keep them, marked for the next edit to retry.
+        const keptNutrition =
+          nutritionProblem && data.nutritionData
+            ? { ...data.nutritionData, outdated: true as const }
+            : nutritionData
         const edited = await http.put<RecipeType>(
           `api/editRecipe?recipeId=${data._id}`,
-          returnRecipeData
+          { ...returnRecipeData, nutritionData: keptNutrition }
         )
         pendingReview = edited.data.status === 'pending_review'
       }

@@ -680,6 +680,15 @@ describe('AddRecipe form', () => {
       expect((await publishTwice(user))[0]).not.toBe(first)
     })
 
+    it('saves the draft first when there is none yet, and uses its id', async () => {
+      const user = userEvent.setup()
+      draftCreate.mockResolvedValue({ _id: 'd9', userId: 'u1', createdAt: '1', updatedAt: '1' })
+      renderAddRecipe()
+      await fillAllFields(user)
+      expect(draftCreate).not.toHaveBeenCalled()
+      expect(await publishTwice(user)).toEqual(['d9', 'd9'])
+    })
+
     it("uses a resumed draft's id, so a try after a reload matches the one before", async () => {
       const user = userEvent.setup()
       draftGet.mockResolvedValueOnce({ _id: 'draft-1', title: '', updatedAt: 'v1' })
