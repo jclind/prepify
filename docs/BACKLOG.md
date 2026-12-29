@@ -1855,7 +1855,7 @@ findings table.)*
   from the deliberately-NOT-rotated Edamam keys — that waiver is Edamam-only.)* *(2026-12-15: `Cluster0` no
   longer exists. Atlas terminated it with both app clusters on 2026-08-20, so it holds no parser data and is no
   restore fallback. See `docs/RELEASE_RUNBOOK.md`, the 2026-08-27 note on `Cluster0`.)*
-- `[ ]` **Social link previews need server-side prerendering (CSR-SPA limitation)** — track 3b (PR #170)
+- `[x]` **Social link previews need server-side prerendering (CSR-SPA limitation)** *(fixed 2026-12-28 without prerendering: `netlify/edge-functions/link-preview.ts` swaps the tags in `index.html` for link previewers and search engines only, and `sitemap.ts` adds every recipe to the sitemap)* — track 3b (PR #170)
   added per-route OG/Twitter tags + a branded 1200×630 card and strips the static `index.html` fallbacks on JS
   boot (React 19 hoists meta natively, no cross-`<Helmet>` dedupe). But non-JS social crawlers (Facebook,
   Slack, iMessage, LinkedIn) only read the served `index.html`, so **every shared link shows the generic site
