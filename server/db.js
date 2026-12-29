@@ -268,6 +268,14 @@ async function ensureIndexes() {
   } catch (err) {
     console.error('Failed to create TTL index on paidQuota.expireAt:', err.message)
   }
+
+  // One doc per publish of the create form, so a repeated try finds the recipe the
+  // first one saved (routes/recipes.js, recipeIdForSubmit). Gone after two days.
+  try {
+    await db.collection('recipeSubmits').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 })
+  } catch (err) {
+    console.error('Failed to create TTL index on recipeSubmits.expireAt:', err.message)
+  }
 }
 
 async function closeDB() {

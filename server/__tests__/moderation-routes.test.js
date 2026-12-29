@@ -128,6 +128,75 @@ describe('POST /addRecipe — moderation tiers', () => {
   })
 })
 
+describe('POST /addRecipe: the same submitId twice', () => {
+  beforeEach(seedCreatorUsername)
+  afterEach(() => getDB().collection('recipeSubmits').deleteMany({}))
+
+  const publish = (submitId, body = {}) =>
+    request(app).post('/api/addRecipe').set(AUTH).send({ ...RECIPE_BODY, ...body, submitId })
+  const recipes = () => getDB().collection('recipes').find({}).toArray()
+
+  it('answers with the saved recipe, unchanged and without another scan', async () => {
+    moderateText.mockResolvedValue(MEDIUM)
+    const nutritionData = { calories: 200 }
+    const first = await publish('draft-1', { nutritionData })
+    const again = await publish('draft-1', { title: 'New title' })
+
+    expect(first.status).toBe(201)
+    expect(first.body.alreadySaved).toBeUndefined()
+    expect(again.status).toBe(200)
+    expect(again.body).toEqual({
+      _id: first.body._id,
+      pendingReview: true,
+      alreadySaved: true,
+      nutritionData,
+    })
+    expect((await recipes()).map(r => r.title)).toEqual([RECIPE_BODY.title])
+    expect(moderateText).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one recipe when both tries run at once', async () => {
+    // Neither scan ends until both have started, so both tries pass the first check.
+    let bothStarted
+    const gate = new Promise(resolve => (bothStarted = resolve))
+    moderateText.mockImplementation(async () => {
+      if (moderateText.mock.calls.length === 2) bothStarted()
+      await gate
+      return CLEAN
+    })
+    const [a, b] = await Promise.all([publish('draft-1'), publish('draft-1')])
+
+    expect([a.status, b.status].sort()).toEqual([200, 201])
+    expect(a.body._id).toBe(b.body._id)
+    expect(await recipes()).toHaveLength(1)
+  })
+
+  it('saves after a refused try, and keeps other submits and accounts apart', async () => {
+    moderateText.mockResolvedValueOnce(HIGH)
+    expect((await publish('draft-1')).status).toBe(422)
+    expect((await publish('draft-1')).status).toBe(201)
+    expect((await publish('draft-2')).status).toBe(201)
+    expect((await publish(undefined)).status).toBe(201)
+    expect((await publish(undefined)).status).toBe(201)
+
+    await seedUser('other-uid', 'other_cook')
+    admin.__verifyIdToken.mockResolvedValueOnce({ uid: 'other-uid' })
+    expect((await publish('draft-1', { recipeImage: '' })).status).toBe(201)
+    expect(await recipes()).toHaveLength(5)
+  })
+
+  it('makes a new recipe once the first one is deleted', async () => {
+    await publish('draft-1')
+    await getDB().collection('recipes').deleteMany({})
+    expect((await publish('draft-1')).status).toBe(201)
+  })
+
+  it.each([null, '', 'a b', 'x'.repeat(65), { $ne: 1 }, ['a']])('refuses %p', async submitId => {
+    expect((await publish(submitId)).status).toBe(400)
+    expect(await recipes()).toHaveLength(0)
+  })
+})
+
 describe('PUT /editRecipe — takedown preservation & image re-scan', () => {
   // The image verdict is clean here, so only the text verdict can hold it.
   it('medium edit of an active recipe → pending_review + automod report', async () => {
