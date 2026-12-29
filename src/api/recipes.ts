@@ -104,6 +104,8 @@ export type AddRecipeResult =
       id: string
       pendingReview: boolean
       nutritionProblem?: NutritionProblem
+      // The lookup failed, but an earlier try's facts are on the recipe.
+      keptNutrition?: true
     }
   | { status: 'auth-error' }
   | { status: 'username-required' }
@@ -346,9 +348,13 @@ class RecipeAPIClass {
     }
   }
 
+  // `submitId` is the same on every try until one is confirmed. If an earlier try
+  // was saved and only its answer got lost, the server says so instead of saving a
+  // second recipe.
   async addRecipe(
     recipeData: RecipeFormType,
-    setProgress: (val: number) => void
+    setProgress: (val: number) => void,
+    submitId: string
   ): Promise<AddRecipeResult> {
     // Track the image uploaded in this submit so we can delete it if the server
     // rejects the recipe after the upload (create always uploads a fresh object).
@@ -399,15 +405,33 @@ class RecipeAPIClass {
         totalTime,
       })
       setProgress(90)
-      const result = await http.post<{ _id: string; pendingReview?: boolean }>(
-        'api/addRecipe',
-        returnRecipeData
-      )
+      const { data } = await http.post<{
+        _id: string
+        pendingReview?: boolean
+        alreadySaved?: boolean
+        nutritionData?: NutritionDataType | null
+      }>('api/addRecipe', { ...returnRecipeData, submitId })
+      let pendingReview = !!data.pendingReview
+      let keptNutrition = false
+      if (data.alreadySaved) {
+        // The saved copy is from the earlier try. Save this one over it, since the
+        // form may have changed and this try uploaded the photo again. If only
+        // that try got nutrition facts, keep them, marked for the next edit to retry.
+        keptNutrition = !!nutritionProblem && !!data.nutritionData
+        const edited = await http.put<RecipeType>(
+          `api/editRecipe?recipeId=${data._id}`,
+          keptNutrition
+            ? { ...returnRecipeData, nutritionData: { ...data.nutritionData, outdated: true } }
+            : returnRecipeData
+        )
+        pendingReview = edited.data.status === 'pending_review'
+      }
       return {
         status: 'success',
-        id: result.data._id,
-        pendingReview: !!result.data.pendingReview,
+        id: data._id,
+        pendingReview,
         ...(nutritionProblem && { nutritionProblem }),
+        ...(keptNutrition && { keptNutrition }),
       }
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)

@@ -10,6 +10,7 @@ import axios from 'axios'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-hot-toast'
+import { v4 as uuidv4 } from 'uuid'
 import {
   AddRecipeErrorType,
   IngredientsType,
@@ -25,6 +26,7 @@ import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { checkAchievements } from 'src/util/gamificationQuery'
 import { isStep, numberSteps } from 'src/util/numberSteps'
+import { unconfirmedPublish } from 'src/util/unconfirmedPublish'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
@@ -485,6 +487,18 @@ export function useRecipeForm(
     ]
   )
 
+  // Names a publish the server hasn't confirmed, so it can tell another try from
+  // another recipe. Kept with the draft too, for a try after a reload.
+  const submitIdRef = useRef<string | null>(null)
+  const draftIdRef = useRef(draftId)
+  draftIdRef.current = draftId
+  // The draft can be created after the first try.
+  useEffect(() => {
+    if (draftId && submitIdRef.current) {
+      unconfirmedPublish.set(draftId, submitIdRef.current)
+    }
+  }, [draftId])
+
   // A brand-new draft is created once the form holds any real content, not just
   // a title (see hasDraftableContent). An all-default form still never creates
   // one, keeping the Drafts list and the per-user draft count clean; updating
@@ -514,6 +528,8 @@ export function useRecipeForm(
       // id + URL param — mirroring the hydration-404 recovery above — so the next
       // edit re-creates a fresh draft instead of retrying a doomed PUT. Current
       // work isn't lost: it re-creates on the next change.
+      // Another tab may have published it, so the next try is a new recipe.
+      submitIdRef.current = null
       setDraftId(null)
       setDraftUpdatedAt(null)
       const next = new URLSearchParams(searchParams)
@@ -692,7 +708,17 @@ export function useRecipeForm(
       }
     } else {
       const recipeData: RecipeFormType = { ...formData, recipeImage: recipeImage! }
-      const result = await RecipeAPI.addRecipe(recipeData, setLoadingProgress)
+      // With a draft, only the stored id counts: another tab may have published
+      // this draft since the last try here.
+      const submitId =
+        (draftId ? unconfirmedPublish.get(draftId) : submitIdRef.current) ?? uuidv4()
+      submitIdRef.current = submitId
+      if (draftId) unconfirmedPublish.set(draftId, submitId)
+      const result = await RecipeAPI.addRecipe(recipeData, setLoadingProgress, submitId)
+      if (result.status === 'success') {
+        submitIdRef.current = null
+        if (draftIdRef.current) unconfirmedPublish.clear(draftIdRef.current)
+      }
       if (result.status === 'auth-error') {
         toast.error(SESSION_EXPIRED)
       } else if (result.status === 'username-required') {
@@ -737,7 +763,7 @@ export function useRecipeForm(
           // Only a public recipe counts, so a held one has nothing to check.
           void checkAchievements(queryClient, uid)
         }
-        notifyNutritionProblem('add', result.nutritionProblem)
+        notifyNutritionProblem(result.keptNutrition ? 'edit' : 'add', result.nutritionProblem)
         navigate(`/recipes/${result.id}`)
       } else {
         if (result.offline) toastOfflineSave(result.message)
