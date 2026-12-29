@@ -144,7 +144,12 @@ describe('POST /addRecipe: the same submitId twice', () => {
     expect(first.status).toBe(201)
     expect(first.body.alreadySaved).toBeUndefined()
     expect(again.status).toBe(200)
-    expect(again.body).toEqual({ _id: first.body._id, pendingReview: true, alreadySaved: true })
+    expect(again.body).toEqual({
+      _id: first.body._id,
+      pendingReview: true,
+      alreadySaved: true,
+      nutritionData: null,
+    })
     expect((await recipes()).map(r => r.title)).toEqual([RECIPE_BODY.title])
     expect(moderateText).toHaveBeenCalledTimes(1)
   })

@@ -626,12 +626,14 @@ async function recipeIdForSubmit(db, uid, submitId) {
 }
 
 // Answers a repeated publish with the recipe already saved. `alreadySaved` tells
-// the form to save what's on screen as an edit, since it may have changed.
+// the form to save what's on screen as an edit, since it may have changed. The
+// saved nutrition facts go along in case the form's new lookup fails.
 const sendAlreadySaved = (res, recipe) =>
   res.json({
     _id: recipe._id,
     pendingReview: recipe.status === 'pending_review',
     alreadySaved: true,
+    nutritionData: recipe.nutritionData ?? null,
   })
 
 // POST /addRecipe
