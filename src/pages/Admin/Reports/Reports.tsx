@@ -1,5 +1,6 @@
 import React, { FC, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
 import {
   useQuery,
   useMutation,
@@ -250,7 +251,12 @@ const Reports: FC = () => {
       return (
         <div className='preview recipe-preview'>
           {target.recipe.recipeImage && (
-            <img src={target.recipe.recipeImage} alt='' className='preview-thumb' />
+            <RecipeImage
+              src={target.recipe.recipeImage}
+              sizes='56px'
+              alt=''
+              className='preview-thumb'
+            />
           )}
           <div className='preview-body'>
             <Link to={`/recipes/${report.recipeId}`} className='preview-title'>

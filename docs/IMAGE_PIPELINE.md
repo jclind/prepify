@@ -60,7 +60,8 @@ If the photo is deleted while the function is resizing it, the function deletes 
 copies it wrote. It waits 5 seconds after writing them before it checks, because the
 app deletes an upload and its copies at the same moment.
 
-The browse-grid card and the single-recipe hero then render a `srcset` over those
+The browse-grid card, the home page cards, the single-recipe hero and the small
+thumbnails (`src/Components/RecipeImage/RecipeImage.tsx`) render a `srcset` over those
 variants, so a phone downloads a ~40 KB WebP instead of the ~190 KB original — the
 biggest remaining mobile-LCP lever after code-splitting.
 
