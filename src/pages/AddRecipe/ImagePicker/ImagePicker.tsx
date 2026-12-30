@@ -61,6 +61,12 @@ const ImagePicker: React.FC<ImagePickerProps> = ({
       reader.readAsDataURL(file)
       reader.onloadend = () => {
         const img = new Image()
+        // A damaged file has the right type and still can't be shown.
+        img.onerror = () => {
+          setImage(undefined)
+          resetInput()
+          toast.error("That photo couldn't be opened. Please try another one.")
+        }
         img.src = reader.result as string
         img.onload = () => {
           const canvas = document.createElement('canvas')

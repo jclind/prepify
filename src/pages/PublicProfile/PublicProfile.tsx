@@ -444,7 +444,7 @@ const PublicProfile: FC = () => {
                         <RecipeImage
                           src={recipe.recipeImage}
                           sizes='(max-width: 450px) 45vw, 240px'
-                          alt={recipe.title}
+                          alt='' // the title below names the link
                           loading='lazy'
                           decoding='async'
                         />

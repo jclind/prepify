@@ -141,6 +141,7 @@
       color: s.$secondary-accessible;
       font-weight: 600;
       text-decoration: underline;
+      &:hover { text-decoration-thickness: 2px; }
     }
   }
 }
