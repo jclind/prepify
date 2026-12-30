@@ -58,6 +58,12 @@ const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine ===
 const wasNotSaved = (error: unknown) =>
   !axios.isAxiosError(error) || (!!error.response && error.response.status < 500)
 
+// The live site's calls go through its own domain, and api-proxy.ts answers 502
+// when it loses the server, which can also be after the write.
+const gotNoAnswer = (error: unknown) =>
+  isUnreachableError(error) ||
+  (axios.isAxiosError(error) && [502, 504].includes(error.response?.status ?? 0))
+
 export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 
 // Matches the code server/middleware/writeLimiter.js's makeUserLimiter carries
@@ -444,7 +450,7 @@ class RecipeAPIClass {
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)
       if (wasNotSaved(error)) void this.deleteRecipeImage(uploadedImageUrl)
-      if (isUnreachableError(error)) {
+      if (gotNoAnswer(error)) {
         return { status: 'error', message: UNREACHABLE_SAVE_MESSAGES.add, unreachable: true }
       }
       if (axios.isAxiosError(error)) {
@@ -561,7 +567,7 @@ class RecipeAPIClass {
       // uploadedImageUrl is empty when the edit reused the existing image, so that
       // stays untouched.
       if (wasNotSaved(error)) void this.deleteRecipeImage(uploadedImageUrl)
-      if (isUnreachableError(error)) {
+      if (gotNoAnswer(error)) {
         return { status: 'error', message: UNREACHABLE_SAVE_MESSAGES.edit, unreachable: true }
       }
       if (axios.isAxiosError(error)) {

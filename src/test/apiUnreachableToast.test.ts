@@ -78,12 +78,20 @@ describe('unreachable-server notice', () => {
         expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID })
       )
 
-      // Back online with the server down is a different problem, so it's said.
+      // The same when the browser still thinks it's online.
       vi.stubGlobal('navigator', { ...navigator, onLine: true })
+      await expect(http.get('api/recipes')).rejects.toThrow()
+      expect(mockToastError).toHaveBeenCalledTimes(1)
+
+      // Once the server has answered, losing it again is news.
+      http.defaults.adapter = async config => ({ data: {}, status: 200, statusText: '', headers: {}, config })
+      await http.get('api/recipes')
+      http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
       await expect(http.get('api/recipes')).rejects.toThrow()
       expect(mockToastError).toHaveBeenLastCalledWith(API_UNREACHABLE_MESSAGE, expect.anything())
 
       vi.stubGlobal('navigator', { ...navigator, onLine: false })
+      toastUnreachable("The recipe wasn't published.")
       vi.advanceTimersByTime(8000)
       await expect(http.post('api/drafts')).rejects.toThrow()
       expect(mockToastError).toHaveBeenLastCalledWith(OFFLINE_MESSAGE, expect.anything())
@@ -108,6 +116,15 @@ describe('unreachable-server notice', () => {
     expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
       'Could not save your rating. Please try again.'
     )
+  })
+
+  it("adds nothing to a suspended account's notice", () => {
+    const refused = new AxiosError('x', 'ERR_BAD_REQUEST', undefined, undefined, {
+      status: 403,
+      data: { code: 'ACCOUNT_SUSPENDED' },
+    } as AxiosError['response'])
+    toastSaveError(refused, 'Could not save your rating. Please try again.')
+    expect(mockToastError).not.toHaveBeenCalled()
   })
 
   it('stays quiet for a cancelled request', async () => {

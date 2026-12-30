@@ -383,8 +383,9 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
     const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result.status).toBe('error')
-    // With no answer, the form's message replaces the shared connection notice.
-    expect('unreachable' in result).toBe(!response)
+    // With no answer from the server, the form's message replaces the shared
+    // connection notice. The edge's 502 means the same thing.
+    expect('unreachable' in result).toBe(response?.status !== 500)
     expect(deleteObject).not.toHaveBeenCalled()
   })
 

@@ -46,6 +46,9 @@ export const useSaveRecipe = (recipeId: string) => {
   const isLoading = authLoading || (!!uid && isPending)
 
   const mutation = useMutation({
+    // By default a tap while offline waits, showing the recipe as saved until the
+    // page closes and it's lost. This way it fails and says so.
+    networkMode: 'always',
     mutationFn: (nextSaved: boolean) =>
       nextSaved
         ? RecipeAPI.saveRecipe(recipeId)

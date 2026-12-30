@@ -21,10 +21,10 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => navigateFn }
 })
 
-vi.mock('react-hot-toast', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
-  default: { success: vi.fn(), error: vi.fn() },
-}))
+vi.mock('react-hot-toast', () => {
+  const toast = { success: vi.fn(), error: vi.fn() }
+  return { toast, default: toast }
+})
 
 vi.mock('src/api/recipes', () => ({
   default: { addRecipe: vi.fn() },

@@ -77,12 +77,12 @@ export const OFFLINE_MESSAGE =
 const UNREACHABLE_TOAST_MS = 8000
 
 // Something the user asked for that didn't reach the server. It takes the shared
-// notice's place, so there's one alert and it says what failed. While they're
-// offline it also holds it, so a background request that fails around the same
-// time (draft autosave) can't replace it.
-let offlineSaveToastUntil = 0
+// notice's place, so there's one alert and it says what failed. It holds that
+// place, so a background request failing around the same time (draft autosave, a
+// refetch) can't replace it. Any answer from the server ends the hold.
+let unreachableToastUntil = 0
 export function toastUnreachable(message: string): void {
-  offlineSaveToastUntil = Date.now() + UNREACHABLE_TOAST_MS
+  unreachableToastUntil = Date.now() + UNREACHABLE_TOAST_MS
   toast.error(message, {
     id: API_UNREACHABLE_TOAST_ID,
     duration: UNREACHABLE_TOAST_MS,
@@ -97,10 +97,16 @@ export function isUnreachableError(error: unknown): boolean {
   return axios.isAxiosError(error) && !error.response && error.code !== 'ERR_CANCELED'
 }
 
+const isAccountBlocked = (error: unknown): boolean =>
+  axios.isAxiosError(error) &&
+  ['ACCOUNT_SUSPENDED', 'ACCOUNT_BANNED'].includes(error.response?.data?.code)
+
 // For the catch of something the user asked for. When the server couldn't be
 // reached, the interceptor below has just shown the shared notice, and a second
 // toast beside it would be one problem told twice.
 export function toastSaveError(error: unknown, message: string): void {
+  // The interceptor below has said the account is suspended, which is the reason.
+  if (isAccountBlocked(error)) return
   if (!isUnreachableError(error)) toast.error(message)
   else {
     const what = message.replace(/ Please try again\.$/, '')
@@ -113,21 +119,22 @@ export function toastSaveError(error: unknown, message: string): void {
 // every gated action would just fail with a generic error. The rejection still
 // propagates so callers can handle it too.
 http.interceptors.response.use(
-  response => response,
+  response => {
+    unreachableToastUntil = 0
+    return response
+  },
   error => {
     const data = error.response?.data
-    if (data?.code === 'ACCOUNT_SUSPENDED' || data?.code === 'ACCOUNT_BANNED') {
+    if (isAccountBlocked(error)) {
       const base =
         data.code === 'ACCOUNT_BANNED'
           ? 'Your account has been banned.'
           : 'Your account is suspended.'
-      toast.error(data.reason ? `${base} ${data.reason}` : base)
+      // One id, since publishing makes two calls that are both refused.
+      toast.error(data.reason ? `${base} ${data.reason}` : base, { id: 'account-blocked' })
     }
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false
-    // Only while still offline: once they're back, a server that can't be
-    // reached is news.
-    const offlineSaveShowing = offline && Date.now() < offlineSaveToastUntil
-    if (isUnreachableError(error) && !offlineSaveShowing) {
+    if (isUnreachableError(error) && Date.now() >= unreachableToastUntil) {
       toast.error(offline ? OFFLINE_MESSAGE : API_UNREACHABLE_MESSAGE, {
         id: API_UNREACHABLE_TOAST_ID,
         duration: UNREACHABLE_TOAST_MS,
