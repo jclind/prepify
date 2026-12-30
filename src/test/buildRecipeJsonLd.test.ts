@@ -89,7 +89,7 @@ describe('buildRecipeJsonLd', () => {
   it('sends the course, cuisine, diets, and ingredients as the author wrote them', () => {
     const recipe = {
       ...baseRecipe,
-      mealTypes: ['Lunch', 'Dinner'],
+      mealTypes: ['Lunch', 'Quick', 'Dinner'],
       nutritionLabels: ['GLUTEN_FREE', 'High-Protein'],
       ingredients: [
         {
@@ -106,7 +106,7 @@ describe('buildRecipeJsonLd', () => {
     expect(buildRecipeJsonLd(recipe, PAGE_URL)).toMatchObject({
       recipeCategory: 'Lunch, Dinner',
       recipeCuisine: 'Mexican',
-      keywords: 'Gluten Free, High Protein',
+      keywords: 'Quick, Gluten Free, High Protein',
       recipeIngredient: ['12 ounces spaghetti'],
     })
   })

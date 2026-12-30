@@ -17,6 +17,9 @@ const isoDate = (stored: string | null | undefined): string | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 
+// Two of the meal types describe the recipe and aren't a course.
+const NOT_COURSES = ['Quick', 'Simple']
+
 const ingredientToString = (ing: IngredientsType): string | null => {
   if ('parsedIngredient' in ing) {
     const { quantity, unit, ingredient, comment, originalIngredientString } =
@@ -60,13 +63,17 @@ export const buildRecipeJsonLd = (
   const edited = isoDate(recipe.editedAt)
   if (published) jsonLd.datePublished = published
   if (edited) jsonLd.dateModified = edited
-  if (recipe.mealTypes?.length) jsonLd.recipeCategory = recipe.mealTypes.join(', ')
   if (recipe.cuisine) jsonLd.recipeCuisine = recipe.cuisine
-  if (recipe.nutritionLabels?.length) {
-    jsonLd.keywords = recipe.nutritionLabels
-      .map(tag => dietLabelsOptions.find(o => o.value === tag)?.label ?? tag)
-      .join(', ')
-  }
+  const mealTypes = recipe.mealTypes ?? []
+  const courses = mealTypes.filter(type => !NOT_COURSES.includes(type))
+  if (courses.length) jsonLd.recipeCategory = courses.join(', ')
+  const keywords = [
+    ...mealTypes.filter(type => NOT_COURSES.includes(type)),
+    ...(recipe.nutritionLabels ?? []).map(
+      tag => dietLabelsOptions.find(o => o.value === tag)?.label ?? tag
+    ),
+  ]
+  if (keywords.length) jsonLd.keywords = keywords.join(', ')
 
   const prep = isoDuration(recipe.prepTime)
   const cook = isoDuration(recipe.cookTime)
@@ -94,7 +101,7 @@ export const buildRecipeJsonLd = (
   // Edamam's totals are for the whole recipe, so divide by the recipe's servings,
   // as the page does. Its own `yield` is a guess that ignores them.
   const calories = getQuantity(recipe.nutritionData?.calories, recipe.servings)
-  if (calories) {
+  if (calories && calories > 0) {
     jsonLd.nutrition = {
       '@type': 'NutritionInformation',
       calories: `${calories} calories`,
