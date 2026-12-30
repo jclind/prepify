@@ -13,6 +13,7 @@ export async function callApi(path: string, visitorIp: string): Promise<Response
   if (!target || !secret) throw new Error('The API proxy is not configured')
   return fetch(new URL(path, target), {
     headers: { 'x-prepify-edge': secret, 'x-prepify-client-ip': visitorIp },
+    redirect: 'manual', // so the secret never follows one to another host
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   })
 }
