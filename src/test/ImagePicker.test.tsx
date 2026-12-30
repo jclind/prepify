@@ -35,7 +35,11 @@ it('says so when a photo is damaged, instead of keeping it with no preview', asy
   const file = new File(['not a photo'], 'a.png', { type: 'image/png' })
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
 
-  await waitFor(() => expect(setImage).toHaveBeenLastCalledWith(undefined))
+  await waitFor(() => expect(setImage).toHaveBeenCalledTimes(2))
+  const drop = setImage.mock.calls[1][0]
+  expect(drop(file)).toBeUndefined()
+  const pickedSince = new File(['x'], 'b.png', { type: 'image/png' })
+  expect(drop(pickedSince)).toBe(pickedSince)
   expect(toast.error).toHaveBeenCalledWith("That photo couldn't be opened. Please try another one.")
   vi.unstubAllGlobals()
 })
