@@ -216,7 +216,8 @@ const PublicProfile: FC = () => {
   }
 
   const handleShare = async () => {
-    const url = window.location.href
+    // Not the address bar's, which can carry a tracking query.
+    const url = `${window.location.origin}/u/${data?.username ?? username}`
     const title = data ? `${data.displayName} on Prepify` : 'Prepify'
     await shareLink({ title, url }, PROFILE_LINK_COPIED)
   }

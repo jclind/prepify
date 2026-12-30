@@ -322,21 +322,25 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 Hidden for the owner; logged-out clicks nudge to log in. */}
             {currRecipe && (
               <div className='sr-corner'>
-                <button
-                  type='button'
-                  className='sr-share'
-                  onClick={() =>
-                    shareLink(
-                      {
-                        title: recipeTitleTag,
-                        url: `${window.location.origin}/recipes/${currRecipe._id}`,
-                      },
-                      'Recipe link copied.'
-                    )
-                  }
-                >
-                  <ShareIcon /> Share
-                </button>
+                {/* A recipe held for review or taken down is "not found" for
+                    everyone the link would go to. */}
+                {(currRecipe.status ?? 'active') === 'active' && (
+                  <button
+                    type='button'
+                    className='sr-share'
+                    onClick={() =>
+                      shareLink(
+                        {
+                          title: recipeTitleTag,
+                          url: `${window.location.origin}/recipes/${currRecipe._id}`,
+                        },
+                        'Recipe link copied.'
+                      )
+                    }
+                  >
+                    <ShareIcon /> Share
+                  </button>
+                )}
                 {!isOwner && (
                   <ReportControl
                     variant='menu'

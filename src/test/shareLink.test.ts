@@ -25,8 +25,11 @@ describe('shareLink', () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
-  it('does nothing when the sheet is closed without sharing', async () => {
-    withShare(() => Promise.reject(new DOMException('closed', 'AbortError')))
+  it.each([
+    ['the sheet is closed without sharing', 'AbortError'],
+    ['a second tap finds the sheet open', 'InvalidStateError'],
+  ])('does nothing when %s', async (_name, error) => {
+    withShare(() => Promise.reject(new DOMException('', error)))
     await shareLink(LINK, 'Copied.')
     expect(writeText).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()

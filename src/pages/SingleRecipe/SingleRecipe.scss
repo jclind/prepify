@@ -39,7 +39,7 @@ $soft-radius: 16px;
     .sr-corner { display: flex; align-items: center; gap: 0.5rem; }
     .sr-share {
       gap: 0.45rem;
-      height: 30px;
+      min-height: 30px;
       padding: 0 0.35rem;
       border: none;
       background: none;

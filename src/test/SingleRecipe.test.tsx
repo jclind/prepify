@@ -138,6 +138,18 @@ describe('SingleRecipe page', () => {
     expect(mockGetRecipe).toHaveBeenCalledTimes(1)
   })
 
+  it('offers Share only for a recipe other people can open', async () => {
+    mockGetRecipe.mockResolvedValue(baseRecipe)
+    const { unmount } = renderSingleRecipe()
+    expect(await screen.findByRole('button', { name: 'Share' })).toBeInTheDocument()
+    unmount()
+
+    mockGetRecipe.mockResolvedValue({ ...baseRecipe, status: 'pending_review' })
+    renderSingleRecipe()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Chicken Tacos' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
+  })
+
   it('shows RecipeNotFound when the API returns null', async () => {
     mockGetRecipe.mockResolvedValue(null)
     renderSingleRecipe()

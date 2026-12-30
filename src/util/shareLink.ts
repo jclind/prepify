@@ -14,7 +14,9 @@ export async function shareLink(
       await navigator.share(link)
       return
     } catch (err) {
-      if ((err as Error | null)?.name === 'AbortError') return
+      // Closed without sharing, or tapped twice and the sheet is already open.
+      const name = (err as Error | null)?.name
+      if (name === 'AbortError' || name === 'InvalidStateError') return
     }
   }
   try {
