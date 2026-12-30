@@ -125,6 +125,7 @@ http.interceptors.response.use(
   },
   error => {
     const data = error.response?.data
+    if (error.response) unreachableToastUntil = 0
     if (isAccountBlocked(error)) {
       const base =
         data.code === 'ACCOUNT_BANNED'
