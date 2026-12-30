@@ -32,9 +32,11 @@ describe('ingredientText', () => {
     '1 can (15 OZ) black beans, drained',
     '1 tub (16 oz) ricotta cheese',
     '1 cup 2% milk',
+    '2 8 oz boneless chicken breasts',
     // No amount, so nothing to rewrite.
     'salt, to taste',
     'an onion, diced',
+    'grated zest of 1 orange',
   ])('reads as the author wrote it: %s', line => {
     expect(read(parse(line))).toBe(line)
   })
@@ -53,6 +55,7 @@ describe('ingredientText', () => {
     ['1 can black beans (15 oz), drained', '1 can \\(15 oz\\) black beans, drained'],
     ['juice of 2 lemons', '2 lemons, juice only'],
     ['2 bay leaves', '2 bay leaves$'],
+    ['2 bay leaves, dried', '2 bay leaves, dried$'],
   ])('writes the amount one way: %s', (line, shown) => {
     expect(read(parse(line))).toMatch(new RegExp(`^${shown}`))
   })
@@ -105,7 +108,7 @@ describe('ingredientText', () => {
 
   it('never shows an empty name', () => {
     const parsed = { ...parse('2 cups flour'), ingredient: '  ', comment: 'sifted' }
-    expect(ingredientText(parsed).name).toContain('sifted')
+    expect(ingredientText(parsed).name).toBe('sifted')
   })
 
   it('shows just the name when there is no amount', () => {

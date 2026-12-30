@@ -68,9 +68,10 @@ function nameAsWritten(parsed: ParsedIngredient, sizeInParens: string | null): s
   )
   if (!amount.test(line)) return null
   let name = line.replace(amount, '').trim()
-  // The amount already counts these: "2 cups plus 1 tablespoon flour".
-  if (ADDED_AMOUNT.test(name) || SECOND_MEASURE.test(name)) return null
-  if (sizeInParens) name = name.replace(sizeInParens, '').replace(/\s+(?=,|\s)/g, '').trim()
+  // The amount already counts these: "2 cups plus 1 tablespoon flour". With no unit
+  // before it, a measure is each one's size: "2 8 oz chicken breasts".
+  if (ADDED_AMOUNT.test(name) || (unit && SECOND_MEASURE.test(name))) return null
+  if (sizeInParens) name = name.replace(sizeInParens, '').replace(/\s+(?=,|\s)/g, '').replace(/^[,\s]+/, '')
   return name.toLowerCase().includes(noun) ? name : null
 }
 
@@ -102,15 +103,16 @@ export function ingredientText(parsed: ParsedIngredient): {
       : null
   if (size) note = note.slice(0, -size.length).trim()
 
-  // "bay leaf" is both the unit and the ingredient of "2 bay leaves".
-  const named = unit === ingredient ? null : ingredient
   const part = line?.match(PART_OF)?.[1].toLowerCase()
+  const shownUnit = unit && ((isMany && unitPlural) || unit)
+  // "2 bay leaves": the parser gives "bay leaf" as both the unit and the ingredient.
+  if (unit && unit === ingredient) {
+    return { amount: count, name: [shownUnit, note].filter(Boolean).join(', ') }
+  }
   return {
-    amount: [count, unit && ((isMany && unitPlural) || unit), size && `(${size})`]
-      .filter(Boolean)
-      .join(' '),
+    amount: [count, shownUnit, size && `(${size})`].filter(Boolean).join(' '),
     name:
       nameAsWritten(parsed, (size && inParens) || null) ??
-      [named, note, part && `${part} only`].filter(Boolean).join(', '),
+      [ingredient?.trim(), part && `${part} only`, note].filter(Boolean).join(', '),
   }
 }
