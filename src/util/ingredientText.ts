@@ -12,12 +12,16 @@ const CONTAINERS = [
 const SHORT_UNITS: Record<string, string> = {
   teaspoon: 'tsps?|tspn|t',
   tablespoon: 'tbsps?|tbspn|tblsp|tbls?|t',
+  cup: 'c',
   'fluid ounce': 'fl\\.?\\s*oz',
   pint: 'pts?',
   quart: 'qts?',
   gallon: 'gals?',
   milliliter: 'ml|millilit(?:er|re)s?',
   liter: 'l|lit(?:er|re)s?',
+  centiliter: 'cl|centilit(?:er|re)s?',
+  deciliter: 'dl|decilit(?:er|re)s?',
+  milligram: 'mgs?',
   gram: 'g|gr|gms?',
   kilogram: 'kgs?',
   ounce: 'oz',
@@ -34,7 +38,9 @@ const RANGE = `(?:an?|${NUMBER}(?:\\s*(?:[-–\\u2014]|to|or)\\s*${NUMBER})?)`
 const ADDED_AMOUNT = new RegExp(`(?:\\b(?:plus|and)|\\+|&)\\s*${NUMBER}`, 'i')
 // "1 pound 2 ounces beef", "100 g / 3.5 oz butter"
 const SECOND_MEASURE = new RegExp(
-  `^(?:[/|]|${NUMBER}\\s*(?:cups?|(?:tea|table)spoons?|(?:fluid )?ounces?|pounds?|grams?|${Object.values(SHORT_UNITS).join('|')})\\b)`,
+  `^(?:[/|]|${NUMBER}\\s*(?:${Object.entries(SHORT_UNITS)
+    .map(([unit, short]) => `${unit}s?|${short}`)
+    .join('|')})\\b)`,
   'i'
 )
 const STARTS_WITH_NUMBER = new RegExp(`^\\s*${NUMBER}`)

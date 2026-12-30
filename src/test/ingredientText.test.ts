@@ -92,8 +92,28 @@ describe('ingredientText', () => {
     ['1 cup + .5 cup flour', /^1 1\/2 cups flour/],
     ['1 pound 2 ounces ground beef', /^1 1\/8 pounds ground beef/],
     ['100 g / 3.5 oz butter', /^100 grams butter/],
+    ['2 quarts 1 pint broth', /^2 1\/2 quarts broth/],
   ])("doesn't repeat the second half of a two-part amount: %s", (line, shown) => {
     expect(read(parse(line))).toMatch(shown)
+  })
+
+  // The parser adds "2 quarts 1 pint" up to 2.5 quarts. Every pair it does that with
+  // has to lose the "1 pint" before the name, or the cook adds it twice.
+  it('drops the second amount for every pair of units the parser adds up', () => {
+    const units = [
+      'teaspoon', 'teaspoons', 'tsp', 'tablespoon', 'tablespoons', 'tbsp', 'T', 't', 'cup', 'cups', 'c',
+      'pint', 'pints', 'pt', 'quart', 'quarts', 'qt', 'gallon', 'gallons', 'gal', 'fluid ounce',
+      'fluid ounces', 'fl oz', 'milliliter', 'milliliters', 'millilitres', 'ml', 'centiliter', 'cl',
+      'deciliter', 'decilitres', 'dl', 'liter', 'liters', 'litres', 'l', 'ounce', 'ounces', 'oz', 'pound',
+      'pounds', 'lb', 'lbs', 'milligram', 'milligrams', 'mg', 'gram', 'grams', 'g', 'kilogram',
+      'kilograms', 'kg',
+    ]
+    const added = units
+      .flatMap(first => units.map(second => parse(`2 ${first} 3 ${second} broth`)))
+      .filter(parsed => parsed.unit && parsed.quantity !== 2)
+    expect(added.length).toBeGreaterThan(500)
+    const repeated = added.filter(parsed => !ingredientText(parsed).name.startsWith('broth'))
+    expect(repeated.map(parsed => parsed.originalIngredientString)).toEqual([])
   })
 
   it('sends a second amount after the name back to the parsed name', () => {
