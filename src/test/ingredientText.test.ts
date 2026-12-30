@@ -27,6 +27,14 @@ describe('ingredientText', () => {
     '1/4 cup chopped fresh basil',
     '1 onion (about 2 cups), diced',
     '2 8-inch flour tortillas',
+    '2 cans black beans (drained)',
+    '1 jar marinara sauce (homemade or store-bought)',
+    '1 can (15 OZ) black beans, drained',
+    '1 tub (16 oz) ricotta cheese',
+    '1 cup 2% milk',
+    // No amount, so nothing to rewrite.
+    'salt, to taste',
+    'an onion, diced',
   ])('reads as the author wrote it: %s', line => {
     expect(read(parse(line))).toBe(line)
   })
@@ -37,6 +45,14 @@ describe('ingredientText', () => {
     ['½ cup of sugar', '1/2 cup sugar'],
     ['1-2 cups flour', '1–2 cups flour'],
     ['2 15-oz cans black beans', '2 cans black beans'],
+    ['2 tbsp chopped fresh parsley', '2 tablespoons chopped fresh parsley'],
+    ['3-4 lbs fresh chicken thighs', '3–4 pounds fresh chicken thighs'],
+    ['1 fl. oz. fresh lime juice', '1 fluid ounce fresh lime juice'],
+    ['2 T freshly grated Parmesan', '2 tablespoons freshly grated Parmesan'],
+    ['a pinch of freshly ground black pepper', '1 pinch freshly ground black pepper'],
+    ['1 can black beans (15 oz), drained', '1 can \\(15 oz\\) black beans, drained'],
+    ['juice of 2 lemons', '2 lemons, juice only'],
+    ['2 bay leaves', '2 bay leaves$'],
   ])('writes the amount one way: %s', (line, shown) => {
     expect(read(parse(line))).toMatch(new RegExp(`^${shown}`))
   })
@@ -71,6 +87,8 @@ describe('ingredientText', () => {
     ['2 cups plus 1 tablespoon flour', /^2 1\/8 cups flour/],
     ['½ cup plus ½ cup flour', /^1 cup flour/],
     ['1 cup + .5 cup flour', /^1 1\/2 cups flour/],
+    ['1 pound 2 ounces ground beef', /^1 1\/8 pounds ground beef/],
+    ['100 g / 3.5 oz butter', /^100 grams butter/],
   ])("doesn't repeat the second half of a two-part amount: %s", (line, shown) => {
     expect(read(parse(line))).toMatch(shown)
   })
@@ -83,6 +101,11 @@ describe('ingredientText', () => {
   it('survives a unit with characters that mean something in a pattern', () => {
     const parsed = { ...parse('2 cups flour'), unit: '(', unitPlural: '[a' }
     expect(read(parsed)).toBe('2 [a flour')
+  })
+
+  it('never shows an empty name', () => {
+    const parsed = { ...parse('2 cups flour'), ingredient: '  ', comment: 'sifted' }
+    expect(ingredientText(parsed).name).toContain('sifted')
   })
 
   it('shows just the name when there is no amount', () => {
