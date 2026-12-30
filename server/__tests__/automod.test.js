@@ -44,7 +44,7 @@ describe('gatherRecipeText — real client payload shapes', () => {
   })
 
   // The recipe page shows each of these, so each has to reach moderation.
-  it.each(['originalIngredientString', 'ingredient', 'comment', 'unit'])(
+  it.each(['originalIngredientString', 'ingredient', 'comment', 'unit', 'unitPlural'])(
     'gathers parsedIngredient.%s',
     (field) => {
       const row = { id: 'i1', parsedIngredient: { [field]: 'SLURWORD' } }
