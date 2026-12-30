@@ -277,7 +277,7 @@ From [`REFACTOR.md`](./archive/REFACTOR.md) / [`API_CONTRACT.md`](./API_CONTRACT
 `firebase-admin` is on **v14** (modular API only — the legacy `admin.*` namespace is gone). Import from
 `firebase-admin/app` (`initializeApp`, `getApps`, `cert`), `firebase-admin/auth` (`getAuth`), and
 `firebase-admin/storage` (`getStorage`). Init is guarded with `if (!getApps().length)`. See
-[`CLAUDE.md`](../CLAUDE.md) for the `uuid` override that rides along with this (and its removal condition).
+[`CLAUDE.md`](../CLAUDE.md) for why the server lists `@google-cloud/storage` itself.
 
 ---
 
@@ -397,9 +397,9 @@ re-renders"). Gates green + a failing-then-passing test + a runtime observation 
 - **Env target:** the local `.env` files point at **dev** infra (Firebase `prepify-dev-58579`, `prepify-dev`
   Mongo), not prod. Confirm `VITE_FIREBASE_PROJECT_ID` / the `MONGO_URI` host before assuming an environment
   (see the [`CLAUDE.md`](../CLAUDE.md) callout).
-- The `uuid ^11.1.1` override in both `package.json` trees is a temporary CVE workaround under the
-  `firebase-admin` subtree — **remove it once `@google-cloud/storage` ships a patched-uuid release**
-  (tracked in `CLAUDE.md`).
+- The `@grpc/grpc-js` override in the root `package.json` is a temporary fix for an advisory under
+  `@firebase/firestore`, which Prepify doesn't use. **Remove it on the move to Firebase 13** (tracked in
+  `CLAUDE.md`).
 
 ---
 
