@@ -12,7 +12,9 @@
 // The tags match the ones SingleRecipe.tsx and PublicProfile.tsx render, and keep
 // `data-rh-default`, so the app removes them when it starts (src/util/seo.ts).
 
-type EdgeContext = { next: () => Promise<Response> }
+import { callApi } from '../api.ts'
+
+type EdgeContext = { ip: string; next: () => Promise<Response> }
 type Preview = {
   type: 'article' | 'profile'
   title: string
@@ -24,7 +26,6 @@ type Preview = {
 const SITE_URL = 'https://prepifymeals.com'
 const DEFAULT_IMAGE = `${SITE_URL}/images/og-card.png`
 const MAX_DESCRIPTION = 200
-const API_TIMEOUT_MS = 4000
 
 const escapeHtml = (text: string) =>
   text
@@ -103,33 +104,38 @@ function tagsFor({ type, title, description, image, path }: Preview): string {
 }
 
 export default async (request: Request, context: EdgeContext) => {
-  const { pathname, origin } = new URL(request.url)
-  const [, section, segment] = pathname.split('/')
+  const [, section, segment] = new URL(request.url).pathname.split('/')
   const id = encodeURIComponent(decodeURIComponent(segment))
   const isRecipe = section === 'recipes'
-  // Through the site's own /api, so api-proxy.ts handles reaching the server.
   // `prefetch=1` keeps a robot from counting as a view.
-  const api = isRecipe
-    ? `/api/getRecipe?prefetch=1&id=${id}`
-    : `/api/getPublicProfile?username=${id}`
-  const answer = await fetch(new URL(api, origin), {
-    signal: AbortSignal.timeout(API_TIMEOUT_MS),
-  })
-  // Only a 404 means it's gone. Anything else is our trouble, and a search engine
-  // told 404 during an outage would drop the page.
+  const answer = await callApi(
+    isRecipe ? `/api/getRecipe?prefetch=1&id=${id}` : `/api/getPublicProfile?username=${id}`,
+    context.ip
+  )
+  // Only our own 404 means it's gone. Anything else is our trouble, the host's
+  // "Application not found" included, and a search engine told 404 during an outage
+  // would drop the page.
   if (!answer.ok && answer.status !== 404) return
+  const data = await answer.json()
+  const isGone = answer.status === 404
+  if (isGone ? !/not found$/i.test(data.error) : !(isRecipe ? data._id && data.title : data.username)) {
+    return
+  }
+  const tags = isGone ? '' : tagsFor(isRecipe ? recipePreview(data) : profilePreview(data))
 
   const page = await context.next()
+  if (!page.ok) return page
   const html = await page.text()
   const headers = new Headers(page.headers)
-  for (const name of ['content-length', 'content-encoding', 'etag']) headers.delete(name)
-  if (answer.status === 404) {
+  // The last two describe index.html, not this page.
+  for (const name of ['content-length', 'content-encoding', 'etag', 'last-modified']) {
+    headers.delete(name)
+  }
+  headers.append('vary', 'User-Agent')
+  if (isGone) {
     headers.set('x-robots-tag', 'noindex')
     return new Response(html, { status: 404, headers })
   }
-
-  const data = await answer.json()
-  const tags = tagsFor(isRecipe ? recipePreview(data) : profilePreview(data))
   return new Response(
     html
       .replace(/<meta\b[^>]*\bdata-rh-default\b[^>]*>\s*/g, '')
@@ -143,7 +149,9 @@ export const config = {
   path: ['/recipes/:id', '/u/:username'],
   header: {
     'user-agent':
-      '(facebookexternalhit|Facebot|Twitterbot|Slackbot|LinkedInBot|Discordbot|WhatsApp|TelegramBot|Pinterest|redditbot|SkypeUriPreview|Snapchat|Cardyb|Mastodon|Iframely|Embedly|Applebot|[Gg]ooglebot|[Bb]ingbot|DuckDuckBot)',
+      // People browse inside the Pinterest and Snapchat apps, whose names are in their
+      // user agent too, so those two match only the previewer.
+      '(facebookexternalhit|Facebot|Twitterbot|Slackbot|LinkedInBot|Discordbot|WhatsApp|TelegramBot|Pinterestbot|Pinterest/0|redditbot|SkypeUriPreview|Snap URL Preview|Cardyb|Mastodon|Iframely|Embedly|Applebot|[Gg]ooglebot|Google-InspectionTool|[Bb]ingbot|BingPreview|DuckDuckBot)',
   },
   onError: 'bypass',
 }

@@ -14,6 +14,7 @@ const RECIPE = {
 
 const fetchMock = vi.fn()
 const page = (body: string) => ({
+  ip: '203.0.113.7',
   next: vi.fn(async () => new Response(body, { headers: { etag: 'x', 'x-kept': '1' } })),
 })
 const preview = async (path: string, answer: Response) => {
@@ -29,6 +30,8 @@ const contents = (html: string, id: string) =>
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  const env: Record<string, string> = { API_PROXY_TARGET: 'https://api.test', EDGE_PROXY_SECRET: 's' }
+  vi.stubGlobal('Netlify', { env: { get: (name: string) => env[name] } })
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -52,9 +55,11 @@ describe('link previews', () => {
     expect(html).toContain('<div id="root">')
     // The app removes tags with this mark when it starts.
     expect(html.match(/<(title|meta|link)\b[^>]*data-rh-default/g)).toHaveLength(13)
-    expect(String(fetchMock.mock.calls[0][0])).toBe(
-      'https://site.test/api/getRecipe?prefetch=1&id=r1'
-    )
+    // Straight to the server, with the robot's own address for the rate limit.
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('https://api.test/api/getRecipe?prefetch=1&id=r1')
+    expect(init.headers).toEqual({ 'x-prepify-edge': 's', 'x-prepify-client-ip': '203.0.113.7' })
+    expect(response?.headers.get('vary')).toBe('User-Agent')
   })
 
   it('describes a profile, with the site card when it has no photo', async () => {
@@ -67,13 +72,21 @@ describe('link previews', () => {
   })
 
   it('answers 404 only when the API says the recipe is gone', async () => {
-    const gone = await preview('/recipes/r1', Response.json({}, { status: 404 }))
+    const missing = { error: 'Not found' }
+    const gone = await preview('/recipes/r1', Response.json(missing, { status: 404 }))
     expect(gone.response?.status).toBe(404)
     expect(gone.response?.headers.get('x-robots-tag')).toBe('noindex')
 
-    const down = await preview('/recipes/r1', Response.json({}, { status: 502 }))
-    expect(down.response).toBeUndefined()
-    expect(down.context.next).not.toHaveBeenCalled()
+    const hostGone = { status: 'error', message: 'Application not found' }
+    for (const answer of [
+      Response.json(missing, { status: 502 }),
+      Response.json(hostGone, { status: 404 }),
+      Response.json({}),
+    ]) {
+      const down = await preview('/recipes/r1', answer)
+      expect(down.response).toBeUndefined()
+      expect(down.context.next).not.toHaveBeenCalled()
+    }
   })
 
   it('runs for link previewers and search engines, not for browsers', () => {
@@ -85,12 +98,17 @@ describe('link previews', () => {
       'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
       'WhatsApp/2.23.20.0',
       'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
+      'Mozilla/5.0 (compatible; Pinterestbot/1.0; +http://www.pinterest.com/bot.html)',
     ]) {
       expect(agent).toMatch(runsFor)
     }
     for (const agent of [
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+      // People browsing inside these apps.
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [Pinterest/iOS]',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Snapchat/12.90.0.41',
     ]) {
       expect(agent).not.toMatch(runsFor)
     }
@@ -109,10 +127,15 @@ describe('sitemap', () => {
       new Request('https://site.test/sitemap.xml'),
       page(readFileSync('public/sitemap.xml', 'utf8'))
     )
-    const xml = await response.text()
+    const xml = await response!.text()
     expect(xml.match(/<loc>/g)).toHaveLength(6 + 53)
     expect(xml).toContain('<loc>https://prepifymeals.com/recipes/r52</loc>')
     expect(xml.trim().endsWith('</urlset>')).toBe(true)
+  })
+
+  it("leaves a HEAD alone, so an empty sitemap can't be kept", async () => {
+    const head = new Request('https://site.test/sitemap.xml', { method: 'HEAD' })
+    expect(await sitemap(head, page(''))).toBeUndefined()
   })
 
   it('throws when the API fails, so Netlify serves the fixed file', async () => {

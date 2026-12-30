@@ -7,6 +7,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    // Netlify's edge functions need the extension on a relative import.
+    "allowImportingTsExtensions": true,
     // The suite runs on Node 24 / modern jsdom, so ES2022 runtime APIs like
     // Array.prototype.at() are available. The base app targets ES2020 for the
     // browser bundle; widen the lib here (typecheck-only, no emit) so test code

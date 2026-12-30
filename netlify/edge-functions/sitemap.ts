@@ -2,19 +2,20 @@
 // pages, and this adds the recipes, so search engines find a new one without
 // running the site's code. If the API can't be reached, they get the fixed pages.
 
-type EdgeContext = { next: () => Promise<Response> }
+import { callApi } from '../api.ts'
+
+type EdgeContext = { ip: string; next: () => Promise<Response> }
 
 const SITE_URL = 'https://prepifymeals.com'
 const PER_PAGE = 50 // the most the API gives at once
 const MAX_PAGES = 100
-const API_TIMEOUT_MS = 4000
 
-async function recipeIds(origin: string): Promise<string[]> {
+async function recipeIds(visitorIp: string): Promise<string[]> {
   const ids = new Set<string>()
   for (let page = 0; page < MAX_PAGES; page++) {
-    const response = await fetch(
-      new URL(`/api/recipes?order=new&page=${page}&recipesPerPage=${PER_PAGE}`, origin),
-      { signal: AbortSignal.timeout(API_TIMEOUT_MS) }
+    const response = await callApi(
+      `/api/recipes?order=new&page=${page}&recipesPerPage=${PER_PAGE}`,
+      visitorIp
     )
     if (!response.ok) throw new Error(`recipes answered ${response.status}`)
     const { recipeList } = await response.json()
@@ -25,8 +26,11 @@ async function recipeIds(origin: string): Promise<string[]> {
 }
 
 export default async (request: Request, context: EdgeContext) => {
-  const ids = await recipeIds(new URL(request.url).origin)
+  // A HEAD has no body to add to, and an empty sitemap would be kept for an hour.
+  if (request.method !== 'GET') return
+  const ids = await recipeIds(context.ip)
   const page = await context.next()
+  if (!page.ok) return page
   const recipes = ids
     .map(id => `  <url>\n    <loc>${SITE_URL}/recipes/${id}</loc>\n  </url>\n`)
     .join('')
