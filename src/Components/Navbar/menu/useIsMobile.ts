@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 // Matches the mobile breakpoint where the hamburger menu is used (Navbar.scss).
-const MOBILE_QUERY = '(max-width: 725px)'
+export const MOBILE_QUERY = '(max-width: 725px)'
 
 const hasMatchMedia = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
