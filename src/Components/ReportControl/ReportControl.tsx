@@ -1,3 +1,4 @@
+import { toastSaveError } from 'src/api/http-common'
 import { FlagIcon, MoreIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useRef, useState } from 'react'
 import Modal from 'react-modal'
@@ -138,7 +139,7 @@ const ReportControl: FC<ReportControlProps> = ({ target, variant = 'link' }) => 
         )
         setIsOpen(false)
       } else {
-        toast.error('Could not submit your report. Please try again.')
+        toastSaveError(err, 'Could not submit your report. Please try again.')
       }
     } finally {
       setSubmitting(false)

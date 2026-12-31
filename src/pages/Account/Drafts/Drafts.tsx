@@ -1,14 +1,13 @@
 import { AlertCircleIcon, EditIcon } from 'src/Components/icons'
 import React, { FC } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-hot-toast'
 import axios from 'axios'
 import 'react-loading-skeleton/dist/skeleton.css'
 
 import './Drafts.scss'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
 import DraftAPI from 'src/api/drafts'
-import { isUnreachableError } from 'src/api/http-common'
+import { toastSaveError } from 'src/api/http-common'
 import DraftCard from './DraftCard'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 
@@ -24,12 +23,9 @@ const Drafts: FC = () => {
     try {
       await DraftAPI.deleteDraft(id)
     } catch (err) {
-      // A 404 means it's already gone, say from another tab. When the API can't
-      // be reached, http-common has already said so.
+      // A 404 means it's already gone, say from another tab.
       const alreadyGone = axios.isAxiosError(err) && err.response?.status === 404
-      if (!alreadyGone && !isUnreachableError(err)) {
-        toast.error('Could not delete the draft. Please try again.')
-      }
+      if (!alreadyGone) toastSaveError(err, 'Could not delete the draft. Please try again.')
     }
     queryClient.invalidateQueries({ queryKey: ['drafts'] })
     // The number on the Drafts tab.

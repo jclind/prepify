@@ -30,7 +30,7 @@ import { unconfirmedPublish } from 'src/util/unconfirmedPublish'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
 import DraftAPI from 'src/api/drafts'
-import { toastOfflineSave } from 'src/api/http-common'
+import { toastUnreachable } from 'src/api/http-common'
 import { useAuth } from 'src/context/AuthContext'
 import { usePreloadSaveCode } from 'src/util/saveCode'
 import {
@@ -537,7 +537,10 @@ export function useRecipeForm(
       setSearchParams(next, { replace: true })
       toast.error(message)
     },
-    onSavedOnLeave: () => toast.success('Draft saved.'),
+    onSavedOnLeave: () => {
+      // On the way to pick a username, that message already covers it.
+      if (!leavingRef.current) toast.success('Draft saved.')
+    },
   })
 
   // Set when the form sends the user to another page. A draft created on the
@@ -703,7 +706,7 @@ export function useRecipeForm(
         )
         navigate(`/recipes/${initialRecipe._id}`)
       } else {
-        if (result.offline) toastOfflineSave(result.message)
+        if (result.unreachable) toastUnreachable(result.message)
         else toast.error(result.message)
       }
     } else {
@@ -766,7 +769,7 @@ export function useRecipeForm(
         notifyNutritionProblem(result.keptNutrition ? 'edit' : 'add', result.nutritionProblem)
         navigate(`/recipes/${result.id}`)
       } else {
-        if (result.offline) toastOfflineSave(result.message)
+        if (result.unreachable) toastUnreachable(result.message)
         else toast.error(result.message)
       }
     }
