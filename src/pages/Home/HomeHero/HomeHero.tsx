@@ -34,7 +34,7 @@ const HomeHero: FC = () => {
         <SearchRecipesInput autoComplete={true} />
         <div className='hero-actions'>
           <HomeCookSuggestion />
-          <Link to={`${RECIPES_PATH}?maxPrice=300`} className='hero-budget btn'>
+          <Link to={`${RECIPES_PATH}?priceUnder=300`} className='hero-budget btn'>
             Browse under $3
           </Link>
         </div>
