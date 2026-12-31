@@ -6,7 +6,7 @@ before changing `index.html`, `AuthContext`, or anything every page imports.
 ## The first page
 
 1. `index.html` arrives with the loading shell (`#shell`) drawn in plain CSS. On Home the shell
-   paints the hero photo itself, in the same files `HomeHero.tsx` picks: a 23 kB square on phones, 84 kB on
+   paints the hero photo itself, in the same files `HomeHero.tsx` picks: a 51 kB square on phones, 84 kB on
    most desktops, and the full 304 kB one only for 2x or wider screens.
 2. `src/early.ts` is inlined in that HTML (`vite/earlyScript.ts`). It asks the API for what the page is
    about to need, and preloads the photos on screen as soon as it knows them. The paths come from

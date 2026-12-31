@@ -11,9 +11,9 @@ const HomeHero: FC = () => {
     <div className='home-hero'>
       {/* The loading shell in index.html paints the same files at the same widths,
           so this one is already loaded. Change the two together. The phone file is
-          the middle 1000 px of the wide one, all a phone shows of it. */}
+          a square from the right of the wide one, where the food is. */}
       <picture>
-        <source media='(max-width: 500px)' srcSet={heroPhone} width={1000} height={1000} />
+        <source media='(max-width: 500px)' srcSet={heroPhone} width={800} height={800} />
         <source media='(min-width: 1601px)' srcSet={hero3178} />
         <img
           src={hero1600}
