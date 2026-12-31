@@ -3143,4 +3143,17 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   recipes open from the card that was clicked. On a slow phone in Lighthouse, Home's main photo went from 10.3 s to 2.3 s,
   the recipe list from 8.6 s to 3.2 s, and a recipe from 7.9 s to 3.7 s. How it works is in `PERFORMANCE.md`. Codex found
   nothing new in round 1. Neon found 7 issues that were fixed, the worst being that every Google popup after the first in a
-  tab failed. Checked live on dev, old build against new. Not released yet.
+  tab failed. Codex's round 2 found that a tap on the Google button before its code loads could be blocked, also fixed.
+  Checked live on dev, old build against new. [#533](https://github.com/jclind/prepify/pull/533) (small thumbnails on the account, profile, saved and report pages) and
+  [#528](https://github.com/jclind/prepify/pull/528) (the Help link for signed-out phone visitors, by xjlldw) went out with it.
+  Released in [#534](https://github.com/jclind/prepify/pull/534); `/version` showed `9717c37`. In the same Lighthouse test on the live site, Home's main photo went from
+  10.6 s to 2.3 s and the recipe list from 9.9 s to 3.4 s. The production API also moved from US West to US East that day,
+  next to its database: search suggestions went from 372 ms to 41 ms.
+- **2026-12-31** — 1.2.30 on `development`: [#535](https://github.com/jclind/prepify/pull/535) and [#536](https://github.com/jclind/prepify/pull/536), publishing again after a lost answer updates the saved
+  recipe instead of making a second one, plus ten more. [#538](https://github.com/jclind/prepify/pull/538) one message when a save can't reach the server, [#539](https://github.com/jclind/prepify/pull/539) and
+  [#540](https://github.com/jclind/prepify/pull/540) clear the npm advisories, [#541](https://github.com/jclind/prepify/pull/541) sends search engines the right calories and dates, [#542](https://github.com/jclind/prepify/pull/542) gives shared links
+  the recipe's own title, price and photo and lists every recipe in the sitemap, [#543](https://github.com/jclind/prepify/pull/543) counts visits on the live site only,
+  [#544](https://github.com/jclind/prepify/pull/544) five accessibility fixes, [#545](https://github.com/jclind/prepify/pull/545) a Share button on recipe pages, [#547](https://github.com/jclind/prepify/pull/547) and [#546](https://github.com/jclind/prepify/pull/546) ingredient lines read the
+  way the author typed them. Codex and Neon reviewed all ten. All of it was tested together as [#563](https://github.com/jclind/prepify/pull/563), a preview that was
+  closed unmerged: the whole user journey in Chromium and WebKit at phone and laptop sizes, and the link previews on
+  Netlify's own servers. Not released yet.

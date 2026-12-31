@@ -33,6 +33,8 @@ vi.mock('src/api/http-common', () => ({
     put: (...args: unknown[]) => httpPut(...args),
     get: (...args: unknown[]) => httpGet(...args),
   },
+  isUnreachableError: (error: { isAxiosError?: boolean; response?: unknown }) =>
+    !!error.isAxiosError && !error.response,
 }))
 
 // Import after mocks are in place.
@@ -92,7 +94,7 @@ describe('RecipeAPI.addRecipe — nutrition soft-fail (High #4)', () => {
     // Server accepts and returns an _id
     httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result).toEqual({
       status: 'success',
@@ -131,7 +133,7 @@ describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', 
   it('does not fetch the username or send authorUsername', async () => {
     httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result.status).toBe('success')
     expect(AuthAPI.getUsername).not.toHaveBeenCalled()
@@ -152,7 +154,7 @@ describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', 
       })
     )
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result).toEqual({ status: 'username-required' })
     expect(deleteObject).toHaveBeenCalledTimes(1)
@@ -170,12 +172,86 @@ describe('RecipeAPI.addRecipe — author handle comes from the server (DV-27)', 
       })
     )
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result).toEqual({
       status: 'error',
       message: 'You must set a username before publishing a recipe',
     })
+    expect(deleteObject).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The first try was saved but its answer never came back, and the author
+// published again. The server answers with the recipe it already has.
+describe('RecipeAPI.addRecipe when an earlier try was saved', () => {
+  beforeEach(() => {
+    httpPost.mockReset()
+    httpPut.mockReset()
+    nutritionPost.mockReset()
+    nutritionPost.mockResolvedValue({ data: null })
+    vi.mocked(deleteObject).mockClear()
+    vi.stubEnv('VITE_CYPRESS', 'false')
+    httpPost.mockResolvedValue({
+      data: { _id: 'srv-1', pendingReview: false, alreadySaved: true },
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('saves this try over it, and reports what that save says', async () => {
+    httpPut.mockResolvedValue({ data: { _id: 'srv-1', status: 'pending_review' } })
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
+
+    const { submitId, ...content } = httpPost.mock.calls[0][1]
+    expect(submitId).toBe('submit-1')
+    expect(content.title).toBe('Soft-fail Test Recipe')
+    expect(httpPut).toHaveBeenCalledExactlyOnceWith(
+      'api/editRecipe?recipeId=srv-1',
+      content
+    )
+    expect(result).toMatchObject({ status: 'success', id: 'srv-1', pendingReview: true })
+  })
+
+  it("keeps the saved nutrition facts when this try's lookup fails", async () => {
+    nutritionPost.mockRejectedValue(new Error('Edamam unreachable'))
+    httpPost.mockResolvedValue({
+      data: { _id: 'srv-1', alreadySaved: true, nutritionData: { calories: 200 } },
+    })
+    httpPut.mockResolvedValue({ data: { _id: 'srv-1' } })
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
+
+    expect(httpPut.mock.calls[0][1].nutritionData).toEqual({ calories: 200, outdated: true })
+    expect(result).toMatchObject({
+      status: 'success',
+      nutritionProblem: 'failed',
+      keptNutrition: true,
+    })
+  })
+
+  it("keeps this try's photo when that save gets no answer, since it may be in use", async () => {
+    httpPut.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }))
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
+
+    expect(result.status).toBe('error')
+    expect(deleteObject).not.toHaveBeenCalled()
+  })
+
+  it("shows the reason and removes this try's photo when that save is refused", async () => {
+    httpPut.mockRejectedValue(
+      Object.assign(new Error('rejected'), {
+        isAxiosError: true,
+        response: { status: 422, data: { error: 'Moderation block' } },
+      })
+    )
+
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
+
+    expect(result).toEqual({ status: 'error', message: 'Moderation block' })
     expect(deleteObject).toHaveBeenCalledTimes(1)
   })
 })
@@ -199,9 +275,9 @@ describe('RecipeAPI save while offline', () => {
   it('stops a create before the upload when the browser is offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
-    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add, offline: true })
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.add, unreachable: true })
     expect(uploadBytes).not.toHaveBeenCalled()
     expect(nutritionPost).not.toHaveBeenCalled()
     expect(httpPost).not.toHaveBeenCalled()
@@ -217,7 +293,7 @@ describe('RecipeAPI save while offline', () => {
       () => {}
     )
 
-    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, offline: true })
+    expect(result).toEqual({ status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, unreachable: true })
     expect(httpPut).not.toHaveBeenCalled()
   })
 
@@ -225,7 +301,7 @@ describe('RecipeAPI save while offline', () => {
     nutritionPost.mockResolvedValue({ data: null })
     httpPost.mockResolvedValue({ data: { _id: 'srv-1' } })
 
-    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     const storage = vi.mocked(ref).mock.calls[0][0] as {
       maxUploadRetryTime?: number
@@ -257,7 +333,7 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
       })
     )
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     // The failure is still surfaced to the caller...
     expect(result).toEqual({ status: 'error', message: 'Moderation block' })
@@ -269,7 +345,7 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
   it('does NOT delete the image when creation succeeds', async () => {
     httpPost.mockResolvedValue({ data: { _id: 'srv-ok' } })
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result.status).toBe('success')
     expect(deleteObject).not.toHaveBeenCalled()
@@ -284,7 +360,7 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
     )
     vi.mocked(deleteObject).mockRejectedValueOnce(new Error('storage down'))
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     // A cleanup failure must not throw or mask the original create error.
     expect(result).toEqual({
@@ -304,16 +380,19 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
       Object.assign(new Error('failed'), { isAxiosError: true, response })
     )
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result.status).toBe('error')
+    // With no answer from the server, the form's message replaces the shared
+    // connection notice. The edge's 502 means the same thing.
+    expect('unreachable' in result).toBe(response?.status !== 500)
     expect(deleteObject).not.toHaveBeenCalled()
   })
 
   it('deletes the image when the request never went out', async () => {
     httpPost.mockRejectedValue(new Error('token refresh failed'))
 
-    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(deleteObject).toHaveBeenCalledTimes(1)
   })
@@ -326,7 +405,7 @@ describe('RecipeAPI.addRecipe — orphaned-image cleanup (X3)', () => {
     )
     vi.mocked(deleteObject).mockReturnValueOnce(new Promise(() => {}))
 
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
 
     expect(result.status).toBe('error')
     expect(deleteObject).toHaveBeenCalledTimes(1)
@@ -373,7 +452,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
 
   it('deletes the upload and its three copies', async () => {
     refused()
-    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     expect(deletedUrls()).toEqual([STORED, copy('400x400'), copy('800x800'), copy('1600x1600')])
   })
 
@@ -383,7 +462,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     vi.mocked(deleteObject)
       .mockResolvedValueOnce(undefined)
       .mockRejectedValue(Object.assign(new Error('gone'), { code: 'storage/object-not-found' }))
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     expect(result).toEqual({ status: 'error', message: 'Moderation block' })
     expect(deletedUrls()).toHaveLength(4)
     await cleanupSettled()
@@ -396,7 +475,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     vi.mocked(deleteObject)
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'storage/unauthorized' }))
-    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     await cleanupSettled()
     expect(cleanupErrors(logged)).toHaveLength(1)
   })
@@ -407,7 +486,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     vi.mocked(deleteObject).mockRejectedValueOnce(
       Object.assign(new Error('gone'), { code: 'storage/object-not-found' })
     )
-    await RecipeAPI.addRecipe(makeFormData(), () => {})
+    await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     await cleanupSettled()
     expect(cleanupErrors(logged)).toHaveLength(1)
   })
@@ -422,7 +501,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
       return { path: url } as never
     })
     try {
-      const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+      const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
       expect(result).toEqual({ status: 'error', message: 'Moderation block' })
       await cleanupSettled()
     } finally {
@@ -434,7 +513,7 @@ describe('RecipeAPI.addRecipe — resized copies of a refused upload', () => {
     refused()
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(deleteObject).mockRejectedValueOnce(new Error('storage down'))
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     expect(result).toEqual({ status: 'error', message: 'Moderation block' })
     expect(deletedUrls()).toHaveLength(4)
     await cleanupSettled()
@@ -459,7 +538,7 @@ describe('RecipeAPI.addRecipe — why nutrition is missing (DV-20)', () => {
         data: { error: 'Daily limit reached.', code: 'DAILY_QUOTA_EXCEEDED' },
       },
     })
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     expect(result).toMatchObject({ status: 'success', nutritionProblem: 'daily-limit' })
     expect(httpPost.mock.calls[0][1].nutritionData).toBeNull()
   })
@@ -469,13 +548,13 @@ describe('RecipeAPI.addRecipe — why nutrition is missing (DV-20)', () => {
     ['an Edamam failure', 502, 'UPSTREAM_FAILED'],
   ])('reports %s as failed, not the daily limit', async (_case, status, code) => {
     nutritionPost.mockRejectedValue({ isAxiosError: true, response: { status, data: { code } } })
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     expect(result).toMatchObject({ status: 'success', nutritionProblem: 'failed' })
   })
 
   it("reports nothing when Edamam answers that it can't compute nutrition", async () => {
     nutritionPost.mockResolvedValue({ data: null })
-    const result = await RecipeAPI.addRecipe(makeFormData(), () => {})
+    const result = await RecipeAPI.addRecipe(makeFormData(), () => {}, 'submit-1')
     expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
   })
 
@@ -492,7 +571,7 @@ describe('RecipeAPI.addRecipe — why nutrition is missing (DV-20)', () => {
         },
       },
     ]
-    const result = await RecipeAPI.addRecipe(form, () => {})
+    const result = await RecipeAPI.addRecipe(form, () => {}, 'submit-1')
     expect(nutritionPost).not.toHaveBeenCalled()
     expect(result).toEqual({ status: 'success', id: 'srv-1', pendingReview: false })
   })

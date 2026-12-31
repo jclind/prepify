@@ -638,7 +638,7 @@ describe('AddRecipe form', () => {
 
     it('shows an offline publish in the shared connection notice', async () => {
       const user = userEvent.setup()
-      mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Not published.', offline: true })
+      mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Not published.', unreachable: true })
       renderAddRecipe()
       await fillAllFields(user)
       await waitFor(() =>
@@ -651,6 +651,94 @@ describe('AddRecipe form', () => {
           expect.objectContaining({ id: 'api-unreachable' })
         )
       )
+    })
+
+    describe('the id a publish is sent with', () => {
+      const FAILED = { status: 'error', message: 'No answer.' }
+      const DRAFT = { _id: 'draft-1', title: '', updatedAt: 'v1' }
+      const fromDraft = { initialEntries: ['/add-recipe?draftId=draft-1'] }
+
+      beforeEach(() => {
+        localStorage.clear()
+        draftGet.mockResolvedValue(DRAFT)
+      })
+
+      const openAndFill = async (
+        user: ReturnType<typeof userEvent.setup>,
+        options?: Parameters<typeof renderAddRecipe>[0]
+      ) => {
+        const view = renderAddRecipe(options)
+        if (options) await waitFor(() => expect(draftGet).toHaveBeenCalled())
+        await fillAllFields(user)
+        return view
+      }
+      const publish = async (user: ReturnType<typeof userEvent.setup>, result: object) => {
+        mockAddRecipe.mockClear()
+        mockAddRecipe.mockResolvedValue(result)
+        await waitFor(() =>
+          expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
+        )
+        await user.click(screen.getByText('Create Recipe'))
+        await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
+        return mockAddRecipe.mock.calls[0][2]
+      }
+
+      it('stays the same on the next try, and another form gets another', async () => {
+        const user = userEvent.setup()
+        const { unmount } = await openAndFill(user)
+        const first = await publish(user, FAILED)
+        expect(first).toMatch(/^[\w-]{1,64}$/)
+        expect(await publish(user, FAILED)).toBe(first)
+        unmount()
+
+        await openAndFill(user)
+        expect(await publish(user, FAILED)).not.toBe(first)
+      })
+
+      it('survives a reload of the draft', async () => {
+        const user = userEvent.setup()
+        const { unmount } = await openAndFill(user, fromDraft)
+        const first = await publish(user, FAILED)
+        unmount()
+
+        await openAndFill(user, fromDraft)
+        expect(await publish(user, FAILED)).toBe(first)
+      })
+
+      it('survives a reload when the draft is only saved after the first try', async () => {
+        const user = userEvent.setup()
+        draftCreate.mockResolvedValue({ ...DRAFT, userId: 'u1', createdAt: '1' })
+        const { unmount } = await openAndFill(user)
+        expect(draftCreate).not.toHaveBeenCalled()
+        const first = await publish(user, FAILED)
+        await waitFor(() => expect(draftCreate).toHaveBeenCalled(), { timeout: 3000 })
+        await waitFor(() => expect(localStorage).toHaveLength(1))
+        unmount()
+
+        await openAndFill(user, fromDraft)
+        expect(await publish(user, FAILED)).toBe(first)
+      })
+
+      // The draft can outlive its publish: a failed delete, or Back right after it.
+      it('is not used again once a publish is confirmed', async () => {
+        const user = userEvent.setup()
+        const { unmount } = await openAndFill(user, fromDraft)
+        const first = await publish(user, FAILED)
+        expect(await publish(user, { status: 'success', id: 'r1', pendingReview: false })).toBe(first)
+        await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/r1'))
+        unmount()
+
+        await openAndFill(user, fromDraft)
+        expect(await publish(user, FAILED)).not.toBe(first)
+      })
+
+      it('is not used again when another tab published the draft since', async () => {
+        const user = userEvent.setup()
+        await openAndFill(user, fromDraft)
+        const first = await publish(user, FAILED)
+        localStorage.clear() // what the other tab's confirmed publish does
+        expect(await publish(user, FAILED)).not.toBe(first)
+      })
     })
 
     it('does not navigate when addRecipe returns null', async () => {

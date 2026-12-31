@@ -4,6 +4,8 @@ import toast from 'react-hot-toast'
 import { useAuth } from 'src/context/AuthContext'
 import { useGooglePopup } from 'src/util/googlePopup'
 import AuthAPI from 'src/api/auth'
+import { toastSaveError } from 'src/api/http-common'
+import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import { TextField } from '../components/controls'
 import { PASSWORD_INCORRECT } from 'src/util/toastMessages'
 import { googleReauthError, pickReauthMethod } from 'src/util/reauthMethod'
@@ -40,7 +42,7 @@ const DangerSection: FC = () => {
     setExporting(true)
     AuthAPI.exportMyData()
       .then(() => toast.success('Your data is downloading.'))
-      .catch(err => toast.error(err.message || 'Could not export your data.'))
+      .catch(err => toastSaveError(err, 'Could not export your data. Please try again.'))
       .finally(() => setExporting(false))
   }
 
@@ -95,7 +97,8 @@ const DangerSection: FC = () => {
         ) {
           toast.error(PASSWORD_INCORRECT)
         } else {
-          toast.error(err.message || 'Could not delete your account.')
+          const message = 'Could not delete your account. Please try again.'
+          toastSaveError(err, getApiErrorMessage(err, message))
         }
       })
   }

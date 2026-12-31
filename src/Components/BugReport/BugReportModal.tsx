@@ -1,6 +1,7 @@
 import React, { FC, useState } from 'react'
 import Modal from 'react-modal'
 import toast from 'react-hot-toast'
+import { toastSaveError } from 'src/api/http-common'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { BugReportCategory } from 'types'
 import { useAuth } from 'src/context/AuthContext'
@@ -71,8 +72,8 @@ const BugReportModal: FC<BugReportModalProps> = ({ variant = 'link' }) => {
       toast.success('Thanks — your report has been sent.')
       setIsOpen(false)
       reset()
-    } catch {
-      toast.error('Could not send your report. Please try again.')
+    } catch (err) {
+      toastSaveError(err, 'Could not send your report. Please try again.')
     } finally {
       setSubmitting(false)
     }

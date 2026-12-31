@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
-import toast from 'react-hot-toast'
 import './PublicProfile.scss'
 import PublicProfileAPI from 'src/api/publicProfile'
 import AuthAPI from 'src/api/auth'
@@ -18,10 +17,8 @@ import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
 import { formatRating } from 'src/util/formatRating'
 import { formatCompactCount } from 'src/util/formatCompactCount'
 import { formatPrice } from 'src/util/formatPrice'
-import {
-  PROFILE_LINK_COPIED,
-  PROFILE_LINK_COPY_ERROR,
-} from 'src/util/toastMessages'
+import { shareLink } from 'src/util/shareLink'
+import { PROFILE_LINK_COPIED } from 'src/util/toastMessages'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
 import { RecipeCardType } from 'types'
 
@@ -45,9 +42,9 @@ const PpTileSkeleton: FC = () => (
       <Skeleton className='pp-tile-media-sk' baseColor={skeletonColor} />
     </div>
     <div className='pp-tile-body'>
-      <h3 className='pp-tile-title pp-tile-title--sk'>
+      <h2 className='pp-tile-title pp-tile-title--sk'>
         <Skeleton height={13} count={2} baseColor={skeletonColor} />
-      </h3>
+      </h2>
       <div className='pp-tile-meta'>
         <Skeleton inline width={42} height={12} baseColor={skeletonColor} />
         <Skeleton inline width={34} height={12} baseColor={skeletonColor} />
@@ -219,22 +216,10 @@ const PublicProfile: FC = () => {
   }
 
   const handleShare = async () => {
-    const url = window.location.href
+    // Not the address bar's, which can carry a tracking query.
+    const url = `${window.location.origin}/u/${data?.username ?? username}`
     const title = data ? `${data.displayName} on Prepify` : 'Prepify'
-    try {
-      if (navigator.share) {
-        await navigator.share({ title, url })
-        return
-      }
-    } catch {
-      // User dismissed the share sheet, or it failed — fall through to copy.
-    }
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success(PROFILE_LINK_COPIED)
-    } catch {
-      toast.error(PROFILE_LINK_COPY_ERROR)
-    }
+    await shareLink({ title, url }, PROFILE_LINK_COPIED)
   }
 
   if (isLoading) {
@@ -444,7 +429,7 @@ const PublicProfile: FC = () => {
                         <RecipeImage
                           src={recipe.recipeImage}
                           sizes='(max-width: 450px) 45vw, 240px'
-                          alt={recipe.title}
+                          alt='' // the title below names the link
                           loading='lazy'
                           decoding='async'
                         />
@@ -462,7 +447,7 @@ const PublicProfile: FC = () => {
                       )}
                     </div>
                     <div className='pp-tile-body'>
-                      <h3 className='pp-tile-title'>{recipe.title}</h3>
+                      <h2 className='pp-tile-title'>{recipe.title}</h2>
                       <div className='pp-tile-meta'>
                         <span className='pp-tile-stat'>
                           <StarOutlineIcon />{' '}

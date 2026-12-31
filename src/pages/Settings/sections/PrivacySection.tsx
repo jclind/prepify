@@ -1,6 +1,7 @@
 import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toastSaveError } from 'src/api/http-common'
 import AuthAPI from 'src/api/auth'
 import { Toggle, SettingRow, SaveBar } from '../components/controls'
 import { useSettingsDirty } from '../SettingsDirtyContext'
@@ -58,7 +59,7 @@ const PrivacySection: FC = () => {
       })
       .catch(err => {
         setSaving(false)
-        toast.error(err.message || 'Could not save privacy settings.')
+        toastSaveError(err, 'Could not save privacy settings. Please try again.')
       })
   }
 

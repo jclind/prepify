@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
+import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShareIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useParams, Link } from 'react-router-dom'
@@ -23,6 +23,7 @@ import PrintableRecipe from 'src/pages/SingleRecipe/PrintableRecipe/PrintableRec
 import ReportControl from 'src/Components/ReportControl/ReportControl'
 import AdminRecipeControls from 'src/Components/AdminRecipeControls/AdminRecipeControls'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
+import { shareLink } from 'src/util/shareLink'
 import UserAvatar from 'src/Components/UserAvatar/UserAvatar'
 
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
@@ -32,7 +33,7 @@ import { capitalize } from 'src/util/capitalize'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
-import { formatIngredientQuantity } from 'src/util/formatQuantity'
+import { ingredientText } from 'src/util/ingredientText'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
 import { readRememberedServings, rememberServings } from 'src/util/servingsMemory'
 import { RECIPES_PATH } from 'src/routes'
@@ -168,12 +169,6 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
   const isOwner = !!currUID && !!currRecipe?.userId && currUID === currRecipe.userId
   const instructions = currRecipe?.instructions ?? []
 
-  const pageUrl =
-    typeof window !== 'undefined' ? window.location.href : ''
-  // Pre-serialized (and `</script>`-escaped) so the raw string can go straight into
-  // the ld+json script tag below — see serializeRecipeJsonLd for why the escape matters.
-  const recipeJsonLd = currRecipe ? serializeRecipeJsonLd(currRecipe, pageUrl) : null
-
   // Social/meta values for this recipe. Canonical is built from the production
   // origin (not window.location, which is localhost in dev) so crawlers resolve it.
   const recipeName = currRecipe?.title ? capitalize(currRecipe.title) : ''
@@ -186,11 +181,15 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
     ? `${SITE_URL}/recipes/${currRecipe._id}`
     : ''
   const recipeOgImage = currRecipe?.recipeImage || DEFAULT_OG_IMAGE
+  // Pre-serialized (and `</script>`-escaped) so the raw string can go straight into
+  // the ld+json script tag below — see serializeRecipeJsonLd for why the escape matters.
+  const recipeJsonLd = currRecipe
+    ? serializeRecipeJsonLd(currRecipe, recipeCanonical)
+    : null
 
   const renderIngredient = (ingr: IngredientsType) => {
     if ('parsedIngredient' in ingr) {
-      const { quantity, minQty, maxQty, unit, ingredient, comment } =
-        ingr.parsedIngredient
+      const { amount, name } = ingredientText(ingr.parsedIngredient)
       const isChecked = checked.has(ingr.id)
       const image = ingr.ingredientData?.imagePath
       return (
@@ -215,20 +214,14 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
             <span className='box'>{isChecked ? <CheckCircleIcon /> : null}</span>
             <span className='thumb'>
               {image ? (
-                <img src={image} alt={ingredient ?? ''} loading='lazy' />
+                <img src={image} alt={ingr.parsedIngredient.ingredient ?? ''} loading='lazy' />
               ) : (
                 <ShoppingBasketIcon className='no-img' />
               )}
             </span>
             <span className='ing-text'>
-              <span className='qty'>
-                {formatIngredientQuantity(quantity, minQty, maxQty)}
-                {unit ? ` ${unit}` : ''}
-              </span>{' '}
-              <span className='name'>
-                {ingredient}
-                {comment ? `, ${comment}` : ''}
-              </span>
+              <span className='qty'>{amount}</span>{' '}
+              <span className='name'>{name}</span>
             </span>
           </div>
         </li>
@@ -319,11 +312,34 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
             </Link>
             {/* Quick-access report kebab (the quiet footer link below stays too).
                 Hidden for the owner; logged-out clicks nudge to log in. */}
-            {currRecipe && !isOwner && (
-              <ReportControl
-                variant='menu'
-                target={{ targetType: 'recipe', recipeId: currRecipe._id }}
-              />
+            {currRecipe && (
+              <div className='sr-corner'>
+                {/* A recipe held for review or taken down is "not found" for
+                    everyone the link would go to. */}
+                {(currRecipe.status ?? 'active') === 'active' && (
+                  <button
+                    type='button'
+                    className='sr-share'
+                    onClick={() =>
+                      shareLink(
+                        {
+                          title: recipeTitleTag,
+                          url: `${window.location.origin}/recipes/${currRecipe._id}`,
+                        },
+                        'Recipe link copied.'
+                      )
+                    }
+                  >
+                    <ShareIcon /> Share
+                  </button>
+                )}
+                {!isOwner && (
+                  <ReportControl
+                    variant='menu'
+                    target={{ targetType: 'recipe', recipeId: currRecipe._id }}
+                  />
+                )}
+              </div>
             )}
           </div>
 
@@ -432,7 +448,6 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 <Link
                   to={`/u/${currRecipe.authorUsername}`}
                   className='author-row'
-                  aria-label={`View @${currRecipe.authorUsername}'s profile`}
                 >
                   <UserAvatar
                     photoURL={currRecipe.authorPhotoURL}
