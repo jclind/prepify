@@ -7,6 +7,7 @@ import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import SingleRecipe from 'src/pages/SingleRecipe/SingleRecipe'
 import RecipeAPI from 'src/api/recipes'
+import AuthAPI from 'src/api/auth'
 
 vi.mock('src/api/recipes', () => ({
   default: {
@@ -306,5 +307,18 @@ describe('SingleRecipe page', () => {
     expect(screen.getByText('200')).toBeInTheDocument()
     // no detailed facts table without nutrient maps
     expect(screen.queryByText('Total Fat')).toBeNull()
+  })
+
+  it.each([
+    ['the author', 'author-uid', false],
+    ['anyone else', 'someone-else', true],
+  ])('Rate button for %s', async (_who, uid, shown) => {
+    const getUID = AuthAPI.getUID as ReturnType<typeof vi.fn>
+    getUID.mockReturnValue(uid)
+    mockGetRecipe.mockResolvedValue({ ...baseRecipe, userId: 'author-uid' })
+    renderSingleRecipe()
+    await screen.findByRole('button', { name: /print/i })
+    expect(!!screen.queryByRole('button', { name: 'Rate' })).toBe(shown)
+    getUID.mockReturnValue(null)
   })
 })
