@@ -83,7 +83,7 @@ describe('Recipes (Browse) page', () => {
     })
     const Where = () => {
       const { pathname, state } = useLocation()
-      return <output>{JSON.stringify({ pathname, state })}</output>
+      return <p data-testid='where'>{JSON.stringify({ pathname, state })}</p>
     }
     render(
       <QueryClientProvider client={createTestQueryClient()}>
@@ -96,12 +96,37 @@ describe('Recipes (Browse) page', () => {
       </QueryClientProvider>
     )
     await userEvent.click(await screen.findByRole('link', { name: /Recipe r1/ }))
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByTestId('where')).toHaveTextContent(
       JSON.stringify({
         pathname: '/recipes/r1',
         state: { recipesSearch: '?cuisine=Italian' },
       })
     )
+  })
+
+  it('says how many recipes match', async () => {
+    mockGetAllRecipes.mockResolvedValue({
+      recipeList: [makeRecipe('r1')],
+      total_results: 18,
+    })
+    renderRecipes('/recipes')
+    expect(await screen.findByText('18 recipes')).toBeInTheDocument()
+  })
+
+  it('says so when none match, for screen readers too', async () => {
+    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
+    renderRecipes('/recipes')
+    await screen.findByText('No recipes found')
+    expect(screen.getByRole('status')).toHaveTextContent('0 recipes')
+  })
+
+  it('counts one recipe as "1 recipe"', async () => {
+    mockGetAllRecipes.mockResolvedValue({
+      recipeList: [makeRecipe('r1')],
+      total_results: 1,
+    })
+    renderRecipes('/recipes')
+    expect(await screen.findByText('1 recipe')).toBeInTheDocument()
   })
 
   it('"Browse all recipes" navigates to a bare /recipes and refetches unfiltered', async () => {
