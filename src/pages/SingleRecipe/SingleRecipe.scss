@@ -453,23 +453,22 @@ $soft-radius: 16px;
     }
   }
 
-  // ── instructions (two-column newspaper flow) ────────────────────────────────
+  // ── instructions ────────────────────────────────
   .instructions-card {
     .step-list {
       list-style: none;
       padding: 0;
       margin: 0;
-      column-count: 2;
-      column-gap: 2.75rem;
-      @include s.below(720px) { column-count: 1; }
+      // One column, so step 4 is never beside step 1, at a width that reads well.
+      max-width: 75ch;
 
       .step {
         display: grid;
         grid-template-columns: 38px 1fr;
         gap: 1rem;
         align-items: start;
-        break-inside: avoid;
         margin-bottom: 1.6rem;
+        &:last-child { margin-bottom: 0; }
         .num {
           width: 34px;
           height: 34px;
@@ -484,7 +483,6 @@ $soft-radius: 16px;
         p { line-height: 1.7; }
       }
       .step-group-label {
-        break-inside: avoid;
         font-weight: 700;
         color: s.$primary;
         margin-bottom: 0.75rem;
@@ -571,16 +569,14 @@ $soft-radius: 16px;
       grid-template-columns: 1fr 1fr;
       gap: 1.5rem 2.5rem;
       align-items: start;
+      margin-top: 1rem;
       @include s.below(700px) { grid-template-columns: 1fr; }
     }
     .nd-cal {
       font-size: s.$text-base;
       color: s.$secondary-text;
-      margin-bottom: 1rem;
       strong { font-size: s.$text-2xl; color: s.$primary-text; }
-      &.solo { margin-bottom: 0; strong { font-size: s.$text-3xl; } }
     }
-    .nd-facts-only { max-width: 420px; }
     .nd-macros { display: flex; flex-direction: column; gap: 0.65rem; }
     .nd-macro {
       .nd-macro-top {
@@ -589,22 +585,31 @@ $soft-radius: 16px;
         font-size: s.$text-sm;
         font-weight: 700;
         margin-bottom: 0.3rem;
-        span:last-child { color: s.$secondary; }
       }
       .nd-track { height: 8px; background: s.$primary-background; border-radius: s.$radius-pill; overflow: hidden; }
       .nd-fill { height: 100%; border-radius: s.$radius-pill; background: linear-gradient(90deg, s.$secondary, #2fd0d8); }
     }
+    // The percents line up in a column of their own.
+    .nd-dv {
+      display: inline-block;
+      min-width: 3.4em;
+      text-align: right;
+      color: s.$tertiary-text;
+      font-weight: 600;
+    }
     .nd-facts {
       width: 100%;
       border-collapse: collapse;
-      td {
-        padding: 0.5rem 0;
+      font-size: s.$text-sm;
+      th, td {
+        padding: 0.55rem 0;
         border-bottom: 1px solid s.$gray-200;
-        font-size: s.$text-base;
-        &:last-child { text-align: right; font-weight: 700; }
+        text-align: left;
+        font-weight: 700;
       }
-      tr:first-child td { font-weight: 800; font-size: s.$text-base; }
-      tr:last-child td { border-bottom: none; }
+      td { text-align: right; }
+      tr:first-child > * { padding-top: 0; }
+      tr:last-child > * { border-bottom: none; padding-bottom: 0; }
     }
   }
 

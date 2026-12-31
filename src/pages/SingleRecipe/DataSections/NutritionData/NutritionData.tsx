@@ -1,115 +1,96 @@
 import React, { FC } from 'react'
 import { NutritionDataType } from 'types'
-import { getQuantity, safeNutrientMap } from 'src/util/nutrition'
+import { getQuantity, percentDailyValue, safeNutrientMap } from 'src/util/nutrition'
 
 type NutritionDataProps = {
   data: NutritionDataType
   servings: number
 }
 
+// The four people plan meals around get a bar. The rest are listed beside them.
+const MACROS = [
+  { key: 'PROCNT', label: 'Protein', unit: 'g' },
+  { key: 'CHOCDF', label: 'Carbs', unit: 'g' },
+  { key: 'FAT', label: 'Fat', unit: 'g' },
+  { key: 'FIBTG', label: 'Fiber', unit: 'g' },
+]
+const OTHERS = [
+  { key: 'FASAT', label: 'Saturated fat', unit: 'g' },
+  { key: 'SUGAR', label: 'Sugars', unit: 'g' },
+  { key: 'CHOLE', label: 'Cholesterol', unit: 'mg' },
+  { key: 'NA', label: 'Sodium', unit: 'mg' },
+]
+
 const NutritionData: FC<NutritionDataProps> = ({ data, servings }) => {
-  const tNutr = safeNutrientMap(data.totalNutrients)
-  const caloriesPerServing = getQuantity(data.calories, servings)
-  const hasCalories = caloriesPerServing != null
+  const nutrients = safeNutrientMap(data.totalNutrients)
+  const calories = getQuantity(data.calories, servings)
 
-  const macros = [
-    { key: 'PROCNT', label: 'Protein' },
-    { key: 'FAT', label: 'Fat' },
-    { key: 'CHOCDF', label: 'Carbs' },
-    { key: 'FIBTG', label: 'Fiber' },
-  ].map(m => ({ ...m, value: getQuantity(tNutr[m.key]?.quantity, servings) }))
-  const macroMax = Math.max(1, ...macros.map(m => m.value ?? 0))
-  const hasMacros = macros.some(m => m.value != null)
+  // Only the ones with a value: older recipes can be missing some, or all.
+  const withValues = (rows: typeof MACROS) =>
+    rows.flatMap(({ key, label, unit }) => {
+      const total = nutrients[key]?.quantity
+      const amount = getQuantity(total, servings)
+      if (amount == null) return []
+      const percent = percentDailyValue(key, total, servings)
+      return [{ label, amount: `${amount.toLocaleString('en-US')} ${unit}`, percent }]
+    })
+  const macros = withValues(MACROS)
+  const others = withValues(OTHERS)
 
-  const fact = (key: string, unit: string) => {
-    const q = getQuantity(tNutr[key]?.quantity, servings)
-    return q != null ? `${q} ${unit}` : null
-  }
-  // Only keep facts that actually have a value.
-  const allFacts: { label: string; value: string }[] = [
-    hasCalories ? { label: 'Calories', value: `${caloriesPerServing}` } : null,
-    { label: 'Total Fat', value: fact('FAT', 'g') },
-    { label: 'Total Carbohydrate', value: fact('CHOCDF', 'g') },
-    { label: 'Dietary Fiber', value: fact('FIBTG', 'g') },
-    { label: 'Sugars', value: fact('SUGAR', 'g') },
-    { label: 'Protein', value: fact('PROCNT', 'g') },
-    { label: 'Sodium', value: fact('NA', 'mg') },
-  ].filter((f): f is { label: string; value: string } => !!f && f.value != null)
-  const detailFacts = allFacts.filter(f => f.label !== 'Calories')
-  const showFactsTable = detailFacts.length > 0
-
-  // Nothing usable → render nothing (no empty card).
-  if (!hasCalories && !hasMacros && !showFactsTable) return null
-
-  const caloriesEl = hasCalories && (
-    <div className='nd-cal'>
-      <strong>{caloriesPerServing}</strong> calories
-    </div>
-  )
-  const macroBars = hasMacros && (
-    <div className='nd-macros'>
-      {macros.map(m => (
-        <div className='nd-macro' key={m.key}>
-          <div className='nd-macro-top'>
-            <span>{m.label}</span>
-            <span>{m.value != null ? `${m.value}g` : '—'}</span>
-          </div>
-          <div className='nd-track'>
-            <div
-              className='nd-fill'
-              style={{ width: `${((m.value ?? 0) / macroMax) * 100}%` }}
-            />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-  const factsTable = showFactsTable && (
-    <table className='nd-facts'>
-      <tbody>
-        {detailFacts.map(f => (
-          <tr key={f.label}>
-            <td>{f.label}</td>
-            <td>{f.value}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
+  // Nothing usable, so no empty card.
+  if (calories == null && !macros.length && !others.length) return null
 
   return (
     <section className='card nutrition-card'>
       <div className='recipe-nutrition-data'>
         <div className='nd-head'>
           <h3>Nutrition</h3>
-          <span className='nd-per'>per serving</span>
+          <span className='nd-per'>
+            Per serving{macros.length || others.length ? ' · % daily value' : ''}
+          </span>
         </div>
-
-        {hasMacros && showFactsTable ? (
-          // full data: macro bars beside a facts table
+        {calories != null && (
+          <div className='nd-cal'>
+            <strong>{calories}</strong> calories
+          </div>
+        )}
+        {(macros.length > 0 || others.length > 0) && (
           <div className='nd-grid'>
-            <div className='nd-macros-col'>
-              {caloriesEl}
-              {macroBars}
-            </div>
-            {factsTable}
-          </div>
-        ) : hasMacros ? (
-          // macros only (no detailed facts)
-          <div className='nd-macros-col'>
-            {caloriesEl}
-            {macroBars}
-          </div>
-        ) : showFactsTable ? (
-          // facts only (no macro breakdown)
-          <div className='nd-facts-only'>
-            {caloriesEl}
-            {factsTable}
-          </div>
-        ) : (
-          // calories only
-          <div className='nd-cal solo'>
-            <strong>{caloriesPerServing}</strong> calories per serving
+            {macros.length > 0 && (
+              <div className='nd-macros'>
+                {macros.map(({ label, amount, percent }) => (
+                  <div className='nd-macro' key={label}>
+                    <div className='nd-macro-top'>
+                      <span>{label}</span>
+                      <span>
+                        {amount} <span className='nd-dv'>{percent}%</span>
+                      </span>
+                    </div>
+                    <div className='nd-track'>
+                      <div
+                        className='nd-fill'
+                        style={{ width: `${Math.min(percent ?? 0, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {others.length > 0 && (
+              <table className='nd-facts'>
+                <tbody>
+                  {others.map(({ label, amount, percent }) => (
+                    <tr key={label}>
+                      <th scope='row'>{label}</th>
+                      <td>
+                        {amount}{' '}
+                        <span className='nd-dv'>{percent != null && `${percent}%`}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
       </div>

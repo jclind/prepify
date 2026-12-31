@@ -292,7 +292,34 @@ describe('SingleRecipe page', () => {
     expect(screen.getByText('Nutrition')).toBeInTheDocument()
     // 800 / 4 servings = 200 calories per serving
     expect(screen.getByText('200')).toBeInTheDocument()
-    // no detailed facts table without nutrient maps
-    expect(screen.queryByText('Total Fat')).toBeNull()
+    // no bars or table without nutrient maps
+    expect(screen.queryByText('Protein')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('shows each nutrient once, with its share of the daily value', async () => {
+    mockGetRecipe.mockResolvedValue({
+      ...baseRecipe,
+      nutritionData: {
+        calories: 800,
+        totalNutrients: {
+          PROCNT: { quantity: 212 },
+          FIBTG: { quantity: 22.4 },
+          SUGAR: { quantity: 16 },
+          NA: { quantity: 4168 },
+        },
+      },
+    })
+    renderSingleRecipe()
+    // 212 / 4 servings is 53 g, over the 50 g daily value, so its bar is full.
+    const protein = (await screen.findByText('Protein')).closest<HTMLElement>('.nd-macro')!
+    expect(protein).toHaveTextContent('Protein53 g 106%')
+    expect(protein.querySelector<HTMLElement>('.nd-fill')!.style.width).toBe('100%')
+    expect(screen.getByText('Fiber').closest('.nd-macro')).toHaveTextContent('Fiber6 g 20%')
+    expect(screen.getByRole('row', { name: /Sodium/ })).toHaveTextContent('Sodium1,042 mg 45%')
+    // Sugars have no daily value, and this recipe has no fat on record.
+    expect(screen.getByRole('row', { name: /Sugars/ })).not.toHaveTextContent('%')
+    expect(screen.queryByText('Fat')).toBeNull()
+    expect(screen.queryAllByText(/protein/i)).toHaveLength(1)
   })
 })
