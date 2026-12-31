@@ -216,8 +216,15 @@
 
     /* Section → single detail pane with a back link, no list/title */
     &.at-section {
+      // Out of sight, but still the page's heading for a screen reader.
       .settings-title {
-        display: none;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
       }
       .settings-nav {
         display: none;

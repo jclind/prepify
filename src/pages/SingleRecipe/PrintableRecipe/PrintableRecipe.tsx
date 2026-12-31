@@ -4,7 +4,7 @@ import './PrintableRecipe.scss'
 
 import { formatDietLabel } from 'src/recipeData/dietLabels'
 import { capitalize } from 'src/util/capitalize'
-import { formatIngredientQuantity } from 'src/util/formatQuantity'
+import { ingredientText } from 'src/util/ingredientText'
 import { formatDuration } from 'src/util/formatDuration'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
@@ -102,20 +102,10 @@ const PrintableRecipe: FC<PrintableRecipeProps> = ({
               'parsedIngredient' in ingr ? (
                 <li key={ingr.id} className='pr-ing'>
                   <span className='pr-qty'>
-                    {formatIngredientQuantity(
-                      ingr.parsedIngredient.quantity,
-                      ingr.parsedIngredient.minQty,
-                      ingr.parsedIngredient.maxQty
-                    )}
-                    {ingr.parsedIngredient.unit
-                      ? ` ${ingr.parsedIngredient.unit}`
-                      : ''}
+                    {ingredientText(ingr.parsedIngredient).amount}
                   </span>{' '}
                   <span className='pr-name'>
-                    {ingr.parsedIngredient.ingredient}
-                    {ingr.parsedIngredient.comment
-                      ? `, ${ingr.parsedIngredient.comment}`
-                      : ''}
+                    {ingredientText(ingr.parsedIngredient).name}
                   </span>
                 </li>
               ) : (

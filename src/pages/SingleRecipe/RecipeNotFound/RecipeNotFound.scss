@@ -139,7 +139,8 @@
     .contact-link {
       color: s.$secondary-accessible;
       font-weight: 600;
-      &:hover { text-decoration: underline; }
+      text-decoration: underline;
+      &:hover { text-decoration-thickness: 2px; }
     }
   }
 }

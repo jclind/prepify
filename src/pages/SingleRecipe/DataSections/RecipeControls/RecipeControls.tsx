@@ -3,11 +3,11 @@ import React, { FC, useState } from 'react'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import Modal from 'react-modal'
 import { useNavigate } from 'react-router-dom'
-import { isAxiosError } from 'axios'
 import toast from 'react-hot-toast'
 import { useUid } from 'src/hooks/useUid'
 import RecipeAPI from 'src/api/recipes'
 import { useQueryClient } from '@tanstack/react-query'
+import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import { forgetRecipe } from 'src/util/recipePrefetch'
 import { panelModalStyles } from 'src/util/modalStyles'
 import './RecipeControls.scss'
@@ -66,10 +66,7 @@ const RecipeControls: FC<RecipeControlsType> = ({
       toast.success(`"${recipeTitle}" deleted.`)
       navigate('/')
     } catch (err: unknown) {
-      const message = isAxiosError(err)
-        ? err.response?.data?.error ?? err.message
-        : 'Failed to delete recipe. Please try again.'
-      setDeleteError(message)
+      setDeleteError(getApiErrorMessage(err, 'Failed to delete recipe. Please try again.'))
     } finally {
       setDeleteLoading(false)
     }

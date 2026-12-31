@@ -6,7 +6,8 @@ import {
   API_UNREACHABLE_MESSAGE,
   API_UNREACHABLE_TOAST_ID,
   OFFLINE_MESSAGE,
-  toastOfflineSave,
+  toastSaveError,
+  toastUnreachable,
 } from 'src/api/http-common'
 
 vi.mock('react-hot-toast', () => ({
@@ -68,7 +69,7 @@ describe('unreachable-server notice', () => {
     try {
       vi.stubGlobal('navigator', { ...navigator, onLine: false })
       http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
-      toastOfflineSave("The recipe wasn't published.")
+      toastUnreachable("The recipe wasn't published.")
       await expect(http.post('api/drafts')).rejects.toThrow()
       expect(mockToastError).toHaveBeenCalledTimes(1)
       // The shared id, so it also replaces a notice already on screen.
@@ -77,18 +78,53 @@ describe('unreachable-server notice', () => {
         expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID })
       )
 
-      // Back online with the server down is a different problem, so it's said.
+      // The same when the browser still thinks it's online.
       vi.stubGlobal('navigator', { ...navigator, onLine: true })
+      await expect(http.get('api/recipes')).rejects.toThrow()
+      expect(mockToastError).toHaveBeenCalledTimes(1)
+
+      // Once the server has answered, losing it again is news.
+      http.defaults.adapter = async config => ({ data: {}, status: 200, statusText: '', headers: {}, config })
+      await http.get('api/recipes')
+      http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
       await expect(http.get('api/recipes')).rejects.toThrow()
       expect(mockToastError).toHaveBeenLastCalledWith(API_UNREACHABLE_MESSAGE, expect.anything())
 
       vi.stubGlobal('navigator', { ...navigator, onLine: false })
+      toastUnreachable("The recipe wasn't published.")
       vi.advanceTimersByTime(8000)
       await expect(http.post('api/drafts')).rejects.toThrow()
       expect(mockToastError).toHaveBeenLastCalledWith(OFFLINE_MESSAGE, expect.anything())
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('says what failed in the same notice when a save gets no response', async () => {
+    http.defaults.adapter = failWith(new AxiosError('Network Error', 'ERR_NETWORK'))
+    await http
+      .post('api/addRating')
+      .catch(err => toastSaveError(err, 'Could not save your rating. Please try again.'))
+    expect(mockToastError).toHaveBeenLastCalledWith(
+      'Could not save your rating. Check your connection and try again.',
+      expect.objectContaining({ id: API_UNREACHABLE_TOAST_ID })
+    )
+  })
+
+  it("leaves a refused save's message as it is", () => {
+    toastSaveError(new Error('refused'), 'Could not save your rating. Please try again.')
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      'Could not save your rating. Please try again.'
+    )
+  })
+
+  it("adds nothing to a suspended account's notice", () => {
+    const refused = new AxiosError('x', 'ERR_BAD_REQUEST', undefined, undefined, {
+      status: 403,
+      data: { code: 'ACCOUNT_SUSPENDED' },
+    } as AxiosError['response'])
+    toastSaveError(refused, 'Could not save your rating. Please try again.')
+    expect(mockToastError).not.toHaveBeenCalled()
   })
 
   it('stays quiet for a cancelled request', async () => {
