@@ -3164,4 +3164,7 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#562](https://github.com/jclind/prepify/pull/562) a "Browse under $3" button. Recipe page: [#557](https://github.com/jclind/prepify/pull/557) steps in one column and daily values. Create Recipe:
   [#549](https://github.com/jclind/prepify/pull/549) the bottom bar sticks, [#559](https://github.com/jclind/prepify/pull/559) clearer labels. Admin: [#548](https://github.com/jclind/prepify/pull/548) the New recipes chart, [#552](https://github.com/jclind/prepify/pull/552) a menu that
   fits a phone. Also [#553](https://github.com/jclind/prepify/pull/553) small fixes and [#558](https://github.com/jclind/prepify/pull/558) the Privacy page. Codex reviewed all fifteen. They were tested
-  together on top of 1.2.30. Not released yet.
+  together on top of 1.2.30. Released in
+  [#567](https://github.com/jclind/prepify/pull/567); `/version` showed `91334ff`.
+- **2026-12-31** — 1.2.32 on `development`: [#568](https://github.com/jclind/prepify/pull/568) tapping the Home search on a phone brings it to the top of the
+  screen, so the suggestions show above the keyboard. Not released yet.
