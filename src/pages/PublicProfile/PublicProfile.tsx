@@ -1,4 +1,4 @@
-import { AlertCircleIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon, StarOutlineIcon } from 'src/Components/icons'
+import { AlertCircleIcon, BookOpenIcon, BookmarkIcon, ChevronDownIcon, ClockIcon, MapPinIcon, ShareIcon } from 'src/Components/icons'
 import React, { FC, useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
@@ -15,7 +15,9 @@ import { useUid } from 'src/hooks/useUid'
 import ReportControl from 'src/Components/ReportControl/ReportControl'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
 import DefaultAvatar from 'src/Components/DefaultAvatar/DefaultAvatar'
-import { formatRating } from 'src/util/formatRating'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
+import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
 import { formatCompactCount } from 'src/util/formatCompactCount'
 import { formatPrice } from 'src/util/formatPrice'
 import {
@@ -428,10 +430,9 @@ const PublicProfile: FC = () => {
           <>
             <div className='pp-grid'>
               {shownRecipes.map(recipe => {
-                const rated = recipe.rating.rateCount > 0
                 const cost =
                   recipe.servingPrice != null && recipe.servingPrice > 0
-                    ? formatPrice(recipe.servingPrice)
+                    ? `${formatPrice(recipe.servingPrice)}/serving`
                     : null
                 return (
                   <Link
@@ -462,19 +463,11 @@ const PublicProfile: FC = () => {
                       )}
                     </div>
                     <div className='pp-tile-body'>
-                      <h3 className='pp-tile-title'>{recipe.title}</h3>
+                      <h3 className='pp-tile-title'>{capitalize(recipe.title)}</h3>
                       <div className='pp-tile-meta'>
+                        <RecipeRating rating={recipe.rating} />
                         <span className='pp-tile-stat'>
-                          <StarOutlineIcon />{' '}
-                          {rated
-                            ? formatRating(
-                                recipe.rating.rateValue,
-                                recipe.rating.rateCount
-                              )
-                            : 'New'}
-                        </span>
-                        <span className='pp-tile-stat'>
-                          <ClockIcon /> {recipe.totalTime}m
+                          <ClockIcon /> {formatDuration(recipe.totalTime)}
                         </span>
                         {cost && (
                           <span className='pp-tile-stat pp-tile-cost'>

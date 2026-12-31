@@ -1,12 +1,13 @@
-import { ClockIcon, StarFilledIcon } from 'src/Components/icons'
+import { ClockIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import 'react-loading-skeleton/dist/skeleton.css'
 import RecipePlaceholder from 'src/Components/RecipePlaceholder/RecipePlaceholder'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
 import SaveControl from 'src/Components/AddToCollection/SaveControl'
-import { formatRating } from 'src/util/formatRating'
+import { capitalize } from 'src/util/capitalize'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatDuration } from 'src/util/formatDuration'
 import { RECIPES_PATH } from 'src/routes'
@@ -16,28 +17,6 @@ import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType, SavedRecipeCardType } from 'types'
 import './RecipeCard.scss'
 
-
-/**
- * Filled star + numeric rating + count (compact, single-star). `rateValue` /
- * `rateCount` come off the API as strings, so coerce via Number/formatRating.
- */
-const Rating: FC<{ value: number; count: number }> = ({ value, count }) => {
-  const c = Number(count)
-  if (!c) {
-    return (
-      <span className='recipe-card__rating recipe-card__rating--none'>
-        No ratings
-      </span>
-    )
-  }
-  return (
-    <span className='recipe-card__rating'>
-      <StarFilledIcon className='star' />
-      <span className='val'>{formatRating(Number(value), c)}</span>
-      <span className='count'>({c})</span>
-    </span>
-  )
-}
 
 type RecipeCardProps = {
   // Fed by both the browse grid (`RecipeCardType`) and the Saved tab
@@ -168,12 +147,12 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
           <span className='recipe-card__cuisine'>
             {recipe.cuisine || ' '}
           </span>
-          <h3 className='recipe-card__title'>{recipe.title}</h3>
+          <h3 className='recipe-card__title'>{capitalize(recipe.title)}</h3>
           <div className='recipe-card__meta'>
             <span className='recipe-card__time'>
               <ClockIcon /> {time}
             </span>
-            <Rating value={recipe.rating.rateValue} count={recipe.rating.rateCount} />
+            <RecipeRating rating={recipe.rating} />
           </div>
         </div>
       </Link>

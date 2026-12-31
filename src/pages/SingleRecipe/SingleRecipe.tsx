@@ -29,6 +29,7 @@ import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import { updateIngredients } from 'src/util/updateIngredients'
 import { getPrefetchedRecipe, getRecipePreview } from 'src/util/recipePrefetch'
 import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatDietLabel } from 'src/recipeData/dietLabels'
@@ -458,7 +459,7 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 <span className='m-top'>
                   <ClockIcon className='m-ic' />
                   <span className='m-v'>
-                    {!top && loading ? textSkeleton('3.9em') : `${top?.totalTime ?? '—'} min`}
+                    {!top && loading ? textSkeleton('3.9em') : top?.totalTime != null ? formatDuration(top.totalTime) : '—'}
                   </span>
                 </span>
                 <span className='m-l'>Total time</span>

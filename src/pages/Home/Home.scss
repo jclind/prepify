@@ -102,7 +102,7 @@
         &.is-loaded { opacity: 1; }
       }
       .price-chip {
-        position: absolute; bottom: 0.6rem; right: 0.6rem;
+        position: absolute; bottom: 0.6rem; left: 0.6rem;
         background: rgba(255, 255, 255, 0.95); color: s.$primary;
         font-weight: 800; font-size: s.$text-fine; padding: 0.28rem 0.6rem;
         border-radius: s.$radius-pill; box-shadow: s.$elevation-2;
@@ -111,13 +111,15 @@
     .body { padding: 0.85rem 1rem 1rem; }
     h3 {
       font-size: s.$text-md; font-weight: 600; line-height: 1.3;
-      text-transform: capitalize; margin-bottom: 0.55rem; min-height: 2.6em;
+      margin-bottom: 0.55rem; min-height: 2.6em;
     }
     .meta {
       display: flex; align-items: center; gap: 0.85rem;
-      font-size: s.$text-sm; color: s.$secondary-text; font-weight: 600; flex-wrap: wrap;
+      font-size: s.$text-sm; color: s.$secondary-text; font-weight: 600;
+      // One line on every card, so a row of cards stays one height.
+      white-space: nowrap;
       svg { vertical-align: -2px; margin-right: 0.15rem; }
-      .cuisine { margin-left: auto; color: s.$tertiary-text; }
+      .cuisine { margin-left: auto; color: s.$tertiary-text; overflow: hidden; text-overflow: ellipsis; }
     }
   }
 
@@ -128,7 +130,7 @@
     gap: 1.5rem;
     // Mid-range: three columns get tight — pull the gap in before collapsing.
     @include s.below(s.$bp-4xl) { gap: 1rem; }
-    @include s.below(850px) { grid-template-columns: 1fr; gap: 1.5rem; }
+    @include s.below(1000px) { grid-template-columns: 1fr; gap: 1.5rem; }
   }
   .home-meal-col {
     background: s.$white;
@@ -173,10 +175,11 @@
     // skeleton (which reserves exactly two title lines) — keeps the swap
     // shift-free.
     .title {
-      font-weight: 600; font-size: s.$text-base; text-transform: capitalize; line-height: 1.25;
+      font-weight: 600; font-size: s.$text-base; line-height: 1.25;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     }
     .sub {
+      display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem;
       font-size: s.$text-caption; color: s.$tertiary-text; font-weight: 600;
       svg { vertical-align: -2px; }
     }

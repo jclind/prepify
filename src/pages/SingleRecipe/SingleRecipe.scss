@@ -90,7 +90,6 @@ $soft-radius: 16px;
       font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.18;
-      text-transform: capitalize;
       margin: 0;
       .title-skeleton { display: block; }
     }
@@ -135,7 +134,7 @@ $soft-radius: 16px;
       margin-block: -0.2rem;
       font-size: s.$text-base;
       color: s.$primary-text;
-      .hr-star { color: #f5a623; font-size: s.$text-md; }
+      .hr-star { color: s.$star; font-size: s.$text-md; }
       .hr-val { font-weight: 700; }
       .hr-count { color: s.$tertiary-text; font-weight: 500; }
     }

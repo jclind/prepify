@@ -1,10 +1,11 @@
-import { ClockIcon, CloseIcon, SearchIcon, StarOutlineIcon } from 'src/Components/icons'
+import { ClockIcon, CloseIcon, SearchIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useRef, useId } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import './SearchRecipesInput.scss'
 import { formatDuration } from 'src/util/formatDuration'
 import { formatPrice } from 'src/util/formatPrice'
-import { formatRating } from 'src/util/formatRating'
+import { capitalize } from 'src/util/capitalize'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
 import RecipeAPI from 'src/api/recipes'
 import { useDebounce } from 'src/hooks/useDebounce'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
@@ -364,20 +365,12 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
                       <ResultPhoto url={recipe.recipeImage} />
                     </div>
                     <div className='ac-item__body'>
-                      <span className='ac-item__title'>{recipe.title}</span>
+                      <span className='ac-item__title'>{capitalize(recipe.title)}</span>
                       <span className='ac-item__meta'>
                         <span className='ac-item__stat'>
                           <ClockIcon /> {formatDuration(recipe.totalTime)}
                         </span>
-                        {Number(recipe.rating?.rateCount) > 0 && (
-                          <span className='ac-item__stat'>
-                            <StarOutlineIcon />{' '}
-                            {formatRating(
-                              Number(recipe.rating.rateValue),
-                              Number(recipe.rating.rateCount)
-                            )}
-                          </span>
-                        )}
+                        <RecipeRating rating={recipe.rating} />
                         {recipe.servingPrice > 0 && (
                           <span className='ac-item__stat'>
                             {formatPrice(recipe.servingPrice)}/serving

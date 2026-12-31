@@ -1,4 +1,4 @@
-import { ClockIcon, StarOutlineIcon } from 'src/Components/icons'
+import { ClockIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
@@ -7,7 +7,11 @@ import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH, HOME_CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType } from 'types'
-import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
+import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
+import { formatPrice } from 'src/util/formatPrice'
+import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 
 // Shared recipe card for the Home rows (Trending, For You). A lightweight
 // thumbnail+meta link — intentionally simpler than the full RecipeCard (no save
@@ -45,14 +49,14 @@ export const HomeRecipeCard: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
         />
         {!imgLoaded && <Skeleton baseColor={skeletonColor} />}
         {recipe.servingPrice != null && recipe.servingPrice > 0 && (
-          <span className='price-chip'>{fmtPrice(recipe.servingPrice)}/serv</span>
+          <span className='price-chip'>{formatPrice(recipe.servingPrice)}/serving</span>
         )}
       </div>
       <div className='body'>
-        <h3>{recipe.title}</h3>
+        <h3>{capitalize(recipe.title)}</h3>
         <div className='meta'>
-          <span><ClockIcon /> {recipe.totalTime}m</span>
-          <span><StarOutlineIcon /> {ratingLabel(recipe.rating)}</span>
+          <span><ClockIcon /> {formatDuration(recipe.totalTime)}</span>
+          <RecipeRating rating={recipe.rating} />
           {recipe.cuisine && <span className='cuisine'>{recipe.cuisine}</span>}
         </div>
       </div>

@@ -127,7 +127,6 @@
     font-size: s.$text-md;
     font-weight: 600;
     line-height: 1.3;
-    text-transform: capitalize;
     margin-bottom: 0.55rem;
     // Reserve two lines so 1- and 2-line titles make the same-height card — the
     // grid rows stay uniform and the skeleton (which draws 2 title lines) matches
@@ -162,30 +161,6 @@
     gap: 0.25rem;
     svg {
       font-size: s.$text-md;
-    }
-  }
-  &__rating {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25em;
-    line-height: 1;
-    white-space: nowrap;
-    .star {
-      color: #f5a623;
-      font-size: 1.05em;
-      flex-shrink: 0;
-    }
-    .val {
-      font-weight: 700;
-      color: s.$secondary-text;
-    }
-    .count {
-      color: s.$tertiary-text;
-    }
-    &--none {
-      color: s.$tertiary-text;
-      font-weight: 600;
-      font-size: s.$text-fine;
     }
   }
 }

@@ -2,6 +2,7 @@ import React, { FC, useMemo } from 'react'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { IngredientsType } from 'types'
 import { calculateServingPrice } from 'src/util/calculateServingPrice'
+import { formatDuration } from 'src/util/formatDuration'
 import { hrMinToMin } from 'src/util/hrMinToMin'
 import './AddRecipeSummaryBar.scss'
 
@@ -21,15 +22,6 @@ interface AddRecipeSummaryBarProps {
   submitLabel?: string
   // When provided (edit mode), renders a Cancel button alongside submit.
   onCancel?: () => void
-}
-
-const formatTime = (totalMin: number): string => {
-  if (totalMin <= 0) return '—'
-  const h = Math.floor(totalMin / 60)
-  const m = totalMin % 60
-  if (h && m) return `${h}h ${m}m`
-  if (h) return `${h}h`
-  return `${m} min`
 }
 
 // Sticky bar pinned to the bottom of the create-recipe page. Shows a live
@@ -69,7 +61,7 @@ const AddRecipeSummaryBar: FC<AddRecipeSummaryBarProps> = ({
           </div>
           <div className='stat'>
             <dt>Total time</dt>
-            <dd>{formatTime(totalMin)}</dd>
+            <dd>{totalMin > 0 ? formatDuration(totalMin) : '—'}</dd>
           </div>
           <div className='stat'>
             <dt>Ingredients</dt>
