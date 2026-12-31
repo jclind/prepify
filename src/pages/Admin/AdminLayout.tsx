@@ -1,6 +1,7 @@
 import React, { FC } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
+import { ArrowLeftIcon } from 'src/Components/icons'
 import './AdminLayout.scss'
 
 // Shell for the admin section. Deliberately separate from the public Layout
@@ -49,6 +50,9 @@ const AdminLayout: FC = () => {
             </NavLink>
           ))}
         </nav>
+        <Link to='/' className='admin-back'>
+          <ArrowLeftIcon /> Back to site
+        </Link>
       </aside>
       <main className='admin-content'>
         <Outlet />

@@ -15,7 +15,12 @@ const Sparkbars: FC<{ data: TimeBucket[]; tone: string }> = ({ data, tone }) => 
   const total = data.reduce((sum, b) => sum + b.count, 0)
   return (
     <div className='sparkbars'>
-      <div className='bars' role='img' aria-label={`${total} over ${data.length} days`}>
+      <div
+        className={total ? 'bars' : 'bars empty'}
+        role='img'
+        aria-label={`${total} over ${data.length} days`}
+      >
+        {!total && <span aria-hidden='true'>None in this window</span>}
         {data.map(b => (
           <div
             key={b.date}

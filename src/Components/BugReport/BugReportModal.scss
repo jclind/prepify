@@ -76,6 +76,11 @@
         border-color: s.$admin-action;
       }
     }
+    select {
+      background-color: s.$white;
+      color: inherit;
+      @include s.select-chevron;
+    }
   }
 
   .bug-report-modal-actions {
