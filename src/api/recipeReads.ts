@@ -58,7 +58,8 @@ export const homeMealParams = (meal: string): GetAllRecipesParams => ({
   recipesPerPage: HOME_MEAL_ROWS * 3,
 })
 
-const BROWSE_PAGE_SIZE = 10
+// Fills the last row of the recipe grid at every width: 4, 3, 2 or 1 across.
+const BROWSE_PAGE_SIZE = 12
 
 /** The search and filters in the recipe list's URL. */
 export const browseFilters = (search: string) => {

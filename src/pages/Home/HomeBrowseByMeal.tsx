@@ -13,6 +13,7 @@ import {
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
+import { RECIPES_PATH } from 'src/routes'
 import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType } from 'types'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
@@ -110,7 +111,13 @@ const HomeBrowseByMeal: FC = () => {
         <div className='home-meal-col' key={meal}>
           <div className='meal-col-head'>
             <h3>{meal}</h3>
-            <Link to='/recipes' className='see-all'>See all <ChevronRightIcon /></Link>
+            <Link
+              to={`${RECIPES_PATH}?mealTypes=${meal}`}
+              className='see-all'
+              aria-label={`See all ${meal.toLowerCase()} recipes`}
+            >
+              See all <ChevronRightIcon />
+            </Link>
           </div>
           <ul className={isLoading && !failed && !showSkeleton ? 'sk-hold' : ''}>
             {failed ? (

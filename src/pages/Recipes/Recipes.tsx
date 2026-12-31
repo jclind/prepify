@@ -138,7 +138,15 @@ const Recipes: FC = () => {
       </Helmet>
       <div className='page recipes-page'>
         <header className='recipes-header'>
-          <h1>Recipes</h1>
+          <div className='recipes-header__row'>
+            <h1>Recipes</h1>
+            {/* Always here, so screen readers hear the count change. */}
+            <span className='recipes-header__count' role='status'>
+              {!!totalResults &&
+                !failed &&
+                `${totalResults} ${totalResults === 1 ? 'recipe' : 'recipes'}`}
+            </span>
+          </div>
           <p>Healthy, budget-friendly meals with real prices per serving.</p>
         </header>
 

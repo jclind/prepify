@@ -8,6 +8,18 @@
 
   .recipes-header {
     margin-bottom: 1.4rem;
+    &__row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    &__count {
+      flex-shrink: 0;
+      font-size: s.$text-sm;
+      font-weight: 600;
+      color: s.$secondary-text;
+    }
     h1 {
       font-size: s.$text-3xl;
       font-weight: 800;
