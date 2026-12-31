@@ -1,40 +1,19 @@
 import React, { FC } from 'react'
-import { formatIngredientQuantity } from 'src/util/formatQuantity'
+import { ingredientText } from 'src/util/ingredientText'
+import { ParsedIngredient } from 'types'
 import './IngredientItemText.scss'
 
-type IngredientItemTextProps = {
-  quantity: number | null
-  minQty: number | null
-  maxQty: number | null
-  unit: string | null
-  ingredientName: string | null
-  comment: string | null
-}
-
-const IngredientItemText: FC<IngredientItemTextProps> = ({
-  quantity,
-  minQty,
-  maxQty,
-  unit,
-  ingredientName,
-  comment,
-}) => {
-  const quantityText = formatIngredientQuantity(quantity, minQty, maxQty)
+const IngredientItemText: FC<{ parsed: ParsedIngredient }> = ({ parsed }) => {
+  const { amount, name } = ingredientText(parsed)
   return (
     <div className='ingredient-item-text'>
       <p>
-        {quantityText ? (
+        {amount && (
           <>
-            <strong>{quantityText}</strong>{' '}
+            <strong>{amount}</strong>{' '}
           </>
-        ) : null}
-        {unit ? (
-          <>
-            <strong>{unit}</strong>{' '}
-          </>
-        ) : null}
-        {ingredientName && <span>{ingredientName}</span>}
-        {comment && <span>, {comment}</span>}
+        )}
+        <span>{name}</span>
       </p>
     </div>
   )

@@ -252,24 +252,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
   const renderIngredientText = () => {
     if (typeof ingredient !== 'undefined' && 'parsedIngredient' in ingredient) {
-      const {
-        quantity,
-        minQty,
-        maxQty,
-        unit,
-        ingredient: ingredientName,
-        comment,
-      } = ingredient.parsedIngredient
-      return (
-        <IngredientItemText
-          quantity={quantity}
-          minQty={minQty}
-          maxQty={maxQty}
-          unit={unit}
-          ingredientName={ingredientName}
-          comment={comment}
-        />
-      )
+      return <IngredientItemText parsed={ingredient.parsedIngredient} />
     }
     return null
   }
