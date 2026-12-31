@@ -14,6 +14,10 @@ export type GetAllRecipesParams = {
   mealTypes?: string[]
   /** Conjunctive (AND) diet filter — recipe must carry every label. */
   diets?: string[]
+  /** What a serving must cost less than, in cents. */
+  priceUnder?: number | null
+  /** Most minutes it may take. */
+  maxTime?: number | null
 }
 
 export const recipesPath = ({
@@ -27,6 +31,8 @@ export const recipesPath = ({
   query = '',
   mealTypes = [],
   diets = [],
+  priceUnder,
+  maxTime,
 }: GetAllRecipesParams = {}): string => {
   // Build via URLSearchParams so every value is encoded — search terms and
   // multi-word cuisines (e.g. "Middle Eastern") would otherwise corrupt the
@@ -41,6 +47,8 @@ export const recipesPath = ({
   if (tags.length > 0) params.set('tags', tags.join(','))
   if (mealTypes.length > 0) params.set('mealTypes', mealTypes.join(','))
   if (diets.length > 0) params.set('diets', diets.join(','))
+  if (priceUnder) params.set('priceUnder', String(priceUnder))
+  if (maxTime) params.set('maxTime', String(maxTime))
   return `api/recipes?${params.toString()}`
 }
 
@@ -65,17 +73,23 @@ const BROWSE_PAGE_SIZE = 12
 export const browseFilters = (search: string) => {
   const params = new URLSearchParams(search)
   const list = (name: string) => params.get(name)?.split(',').filter(Boolean) ?? []
+  const limit = (name: string) => {
+    const value = Number(params.get(name))
+    return Number.isFinite(value) && value > 0 ? value : null
+  }
   return {
     query: params.get('q')?.trim() ?? '',
     sort: params.get('order') || 'popular',
     diets: list('dietTags'),
     cuisine: params.get('cuisine') ?? '',
     meals: list('mealTypes'),
+    priceUnder: limit('priceUnder'),
+    maxTime: limit('maxTime'),
   }
 }
 
 export const browseParams = (
-  { query, sort, diets, cuisine, meals }: ReturnType<typeof browseFilters>,
+  { query, sort, diets, cuisine, meals, priceUnder, maxTime }: ReturnType<typeof browseFilters>,
   page = 0
 ): GetAllRecipesParams => ({
   page,
@@ -85,6 +99,8 @@ export const browseParams = (
   query,
   mealTypes: meals,
   diets,
+  priceUnder,
+  maxTime,
 })
 
 // ─── Answers src/early.ts asked for ──────────────────────────────────────────
