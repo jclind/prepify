@@ -52,7 +52,7 @@ const Recipes: FC = () => {
   // The URL is the only copy of the search and filters, so Back, Forward, and a
   // shared link always match what's on screen.
   const filters = browseFilters(location.search)
-  const { query, sort, diets, cuisine, meals, maxPrice, maxTime } = filters
+  const { query, sort, diets, cuisine, meals, priceUnder, maxTime } = filters
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerPanelRef = useRef<HTMLDivElement>(null)
@@ -64,7 +64,7 @@ const Recipes: FC = () => {
     diets?: string[]
     cuisine?: string
     meals?: string[]
-    maxPrice?: number | null
+    priceUnder?: number | null
     maxTime?: number | null
   }) => {
     const params = new URLSearchParams(location.search)
@@ -77,8 +77,8 @@ const Recipes: FC = () => {
     c ? params.set('cuisine', c) : params.delete('cuisine')
     m.length ? params.set('mealTypes', m.join(',')) : params.delete('mealTypes')
     // null turns a limit off, and leaving it out keeps it.
-    const { maxPrice: price = maxPrice, maxTime: time = maxTime } = next
-    price ? params.set('maxPrice', String(price)) : params.delete('maxPrice')
+    const { priceUnder: price = priceUnder, maxTime: time = maxTime } = next
+    price ? params.set('priceUnder', String(price)) : params.delete('priceUnder')
     time ? params.set('maxTime', String(time)) : params.delete('maxTime')
     navigate({ pathname: RECIPES_PATH, search: params.toString() })
   }
@@ -92,7 +92,7 @@ const Recipes: FC = () => {
   const toggleMeal = (value: string) => setFilters({ meals: toggled(meals, value) })
   // Keeps the search term and the sort.
   const clearFilters = () =>
-    setFilters({ diets: [], cuisine: '', meals: [], maxPrice: null, maxTime: null })
+    setFilters({ diets: [], cuisine: '', meals: [], priceUnder: null, maxTime: null })
   // The empty state's way out: drops the search term and the sort too.
   const browseAll = () => navigate(RECIPES_PATH)
 
@@ -120,7 +120,7 @@ const Recipes: FC = () => {
   const totalResults = data?.pages[0]?.total_results ?? null
   // The ones in the drawer. The price and time buttons show their own state.
   const activeFilterCount = diets.length + meals.length + (cuisine ? 1 : 0)
-  const isFiltered = activeFilterCount > 0 || !!maxPrice || !!maxTime
+  const isFiltered = activeFilterCount > 0 || !!priceUnder || !!maxTime
   const hasResults = recipeList.length > 0
   const { failed, retrying } = loadErrorView(recipesQuery)
   const isInitialLoading = !data && !failed
@@ -195,13 +195,13 @@ const Recipes: FC = () => {
         </div>
 
         <div className='recipes-quick' role='group' aria-label='Price and time'>
-          {withCurrent(PRICE_LIMITS, maxPrice).map(cents => (
+          {withCurrent(PRICE_LIMITS, priceUnder).map(cents => (
             <button
               key={`price-${cents}`}
               type='button'
-              className={`recipes-chip ${maxPrice === cents ? 'is-active' : ''}`}
-              aria-pressed={maxPrice === cents}
-              onClick={() => setFilters({ maxPrice: maxPrice === cents ? null : cents })}
+              className={`recipes-chip ${priceUnder === cents ? 'is-active' : ''}`}
+              aria-pressed={priceUnder === cents}
+              onClick={() => setFilters({ priceUnder: priceUnder === cents ? null : cents })}
             >
               Under {formatPrice(cents).replace('.00', '')}
             </button>

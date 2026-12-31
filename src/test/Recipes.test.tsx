@@ -278,21 +278,21 @@ describe('Recipes (Browse) page', () => {
     await user.click(button('Under $3'))
     await user.click(button('30 min or less'))
     await waitFor(() =>
-      expect(lastCall()).toMatchObject({ maxPrice: 300, maxTime: 30, cuisine: 'Italian' })
+      expect(lastCall()).toMatchObject({ priceUnder: 300, maxTime: 30, cuisine: 'Italian' })
     )
     expect(button('Under $3')).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(button('Under $2'))
-    await waitFor(() => expect(lastCall()).toMatchObject({ maxPrice: 200, maxTime: 30 }))
+    await waitFor(() => expect(lastCall()).toMatchObject({ priceUnder: 200, maxTime: 30 }))
     expect(button('Under $3')).toHaveAttribute('aria-pressed', 'false')
 
     await user.click(button('Under $2'))
-    await waitFor(() => expect(lastCall()).toMatchObject({ maxPrice: null, maxTime: 30 }))
+    await waitFor(() => expect(lastCall()).toMatchObject({ priceUnder: null, maxTime: 30 }))
   })
 
   it('shows a limit from a shared link that has no button of its own', async () => {
     mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
-    renderRecipes('/recipes?maxPrice=250&maxTime=abc')
+    renderRecipes('/recipes?priceUnder=250&maxTime=abc')
     expect(await screen.findByRole('button', { name: 'Under $2.50' })).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -300,7 +300,7 @@ describe('Recipes (Browse) page', () => {
     // Nothing matched, and the way out clears the limit too.
     await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
     await waitFor(() =>
-      expect(mockGetAllRecipes.mock.lastCall?.[0]).toMatchObject({ maxPrice: null, maxTime: null })
+      expect(mockGetAllRecipes.mock.lastCall?.[0]).toMatchObject({ priceUnder: null, maxTime: null })
     )
   })
 })

@@ -14,8 +14,8 @@ export type GetAllRecipesParams = {
   mealTypes?: string[]
   /** Conjunctive (AND) diet filter — recipe must carry every label. */
   diets?: string[]
-  /** Most a serving may cost, in cents. */
-  maxPrice?: number | null
+  /** What a serving must cost less than, in cents. */
+  priceUnder?: number | null
   /** Most minutes it may take. */
   maxTime?: number | null
 }
@@ -31,7 +31,7 @@ export const recipesPath = ({
   query = '',
   mealTypes = [],
   diets = [],
-  maxPrice,
+  priceUnder,
   maxTime,
 }: GetAllRecipesParams = {}): string => {
   // Build via URLSearchParams so every value is encoded — search terms and
@@ -47,7 +47,7 @@ export const recipesPath = ({
   if (tags.length > 0) params.set('tags', tags.join(','))
   if (mealTypes.length > 0) params.set('mealTypes', mealTypes.join(','))
   if (diets.length > 0) params.set('diets', diets.join(','))
-  if (maxPrice) params.set('maxPrice', String(maxPrice))
+  if (priceUnder) params.set('priceUnder', String(priceUnder))
   if (maxTime) params.set('maxTime', String(maxTime))
   return `api/recipes?${params.toString()}`
 }
@@ -83,13 +83,13 @@ export const browseFilters = (search: string) => {
     diets: list('dietTags'),
     cuisine: params.get('cuisine') ?? '',
     meals: list('mealTypes'),
-    maxPrice: limit('maxPrice'),
+    priceUnder: limit('priceUnder'),
     maxTime: limit('maxTime'),
   }
 }
 
 export const browseParams = (
-  { query, sort, diets, cuisine, meals, maxPrice, maxTime }: ReturnType<typeof browseFilters>,
+  { query, sort, diets, cuisine, meals, priceUnder, maxTime }: ReturnType<typeof browseFilters>,
   page = 0
 ): GetAllRecipesParams => ({
   page,
@@ -99,7 +99,7 @@ export const browseParams = (
   query,
   mealTypes: meals,
   diets,
-  maxPrice,
+  priceUnder,
   maxTime,
 })
 

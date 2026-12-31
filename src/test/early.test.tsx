@@ -64,7 +64,7 @@ describe('what a landing page asks for before the app loads', () => {
   })
 
   it('is the recipe list with the filters in its URL', async () => {
-    const search = '?q=mac%20%26%20cheese&dietTags=VEGAN,GLUTEN_FREE&cuisine=Middle%20Eastern&order=new&maxPrice=300&maxTime=30'
+    const search = '?q=mac%20%26%20cheese&dietTags=VEGAN,GLUTEN_FREE&cuisine=Middle%20Eastern&order=new&priceUnder=300&maxTime=30'
     await land(`/recipes${search}`)
     await RecipeAPI.getAllRecipes(browseParams(browseFilters(search)))
     await RecipeAPI.getRecipeFacets()

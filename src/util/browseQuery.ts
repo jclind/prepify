@@ -4,9 +4,9 @@ import { browseFilters, browseParams } from 'src/api/recipeReads'
 
 /** The recipe list for a set of filters, a page at a time. */
 export const browseQuery = (filters: ReturnType<typeof browseFilters>) => {
-  const { sort, diets, cuisine, query, meals, maxPrice, maxTime } = filters
+  const { sort, diets, cuisine, query, meals, priceUnder, maxTime } = filters
   return infiniteQueryOptions({
-    queryKey: ['recipes', { sort, diets, cuisine, search: query, meals, maxPrice, maxTime }],
+    queryKey: ['recipes', { sort, diets, cuisine, search: query, meals, priceUnder, maxTime }],
     queryFn: ({ pageParam }) => RecipeAPI.getAllRecipes(browseParams(filters, pageParam)),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {
