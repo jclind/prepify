@@ -8,7 +8,7 @@ import RecipePlaceholder from 'src/Components/RecipePlaceholder/RecipePlaceholde
 import SaveControl from 'src/Components/AddToCollection/SaveControl'
 import { formatRating } from 'src/util/formatRating'
 import { formatPrice } from 'src/util/formatPrice'
-import { minToHrMin } from 'src/util/minToHrMin'
+import { formatDuration } from 'src/util/formatDuration'
 import { RECIPES_PATH } from 'src/routes'
 import { CARD_IMAGE_MAX_WIDTH, CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
@@ -106,12 +106,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
       ? `${formatPrice(recipe.servingPrice)}/serving`
       : null
 
-  const hm = minToHrMin(recipe.totalTime)
-  const time = !hm
-    ? `${recipe.totalTime} min`
-    : hm.hours
-    ? `${hm.hours}h${hm.minutes ? ` ${hm.minutes}m` : ''}`
-    : `${hm.minutes} min`
+  const time = formatDuration(recipe.totalTime)
 
   return (
     <article className='recipe-card'>

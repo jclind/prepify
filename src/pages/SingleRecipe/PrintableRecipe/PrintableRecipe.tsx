@@ -2,6 +2,7 @@ import React, { FC } from 'react'
 
 import './PrintableRecipe.scss'
 
+import { formatDietLabel } from 'src/recipeData/dietLabels'
 import { capitalize } from 'src/util/capitalize'
 import { formatIngredientQuantity } from 'src/util/formatQuantity'
 import { formatRating } from 'src/util/formatRating'
@@ -165,7 +166,7 @@ const PrintableRecipe: FC<PrintableRecipeProps> = ({
         {tags.length > 0 && (
           <section className='pr-section pr-tags'>
             <h2>Tags</h2>
-            <p>{tags.join(' · ')}</p>
+            <p>{tags.map(formatDietLabel).join(' · ')}</p>
           </section>
         )}
       </div>

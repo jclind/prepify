@@ -16,7 +16,7 @@ import { browseQuery, facetsQuery } from 'src/util/browseQuery'
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
 import { RECIPES_PATH } from 'src/routes'
-import { dietLabelsOptions } from 'src/recipeData/dietLabels'
+import { dietLabelsOptions, formatDietLabel } from 'src/recipeData/dietLabels'
 import cuisinesList from 'src/recipeData/cuisinesList'
 import mealTypesList from 'src/recipeData/mealTypesList'
 
@@ -29,10 +29,6 @@ const SORT_OPTIONS = [
   { value: 'shortest', label: 'Quickest' },
   { value: 'longest', label: 'Longest' },
 ]
-
-const dietLabelOf = (value: string) =>
-  dietLabelsOptions.find(o => o.value === value)?.label ??
-  value.replace(/[-_]/g, ' ')
 
 const Recipes: FC = () => {
   const location = useLocation()
@@ -181,7 +177,7 @@ const Recipes: FC = () => {
                 className='recipes-active__chip'
                 onClick={() => toggleDiet(d)}
               >
-                {dietLabelOf(d)} ✕
+                {formatDietLabel(d)} ✕
               </button>
             ))}
             {meals.map(m => (

@@ -31,6 +31,7 @@ import { getPrefetchedRecipe, getRecipePreview } from 'src/util/recipePrefetch'
 import { capitalize } from 'src/util/capitalize'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
+import { formatDietLabel } from 'src/recipeData/dietLabels'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatIngredientQuantity } from 'src/util/formatQuantity'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
@@ -674,7 +675,7 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 <div className='tag-list'>
                   {currRecipe.nutritionLabels.map(tag => (
                     <Link key={tag} className='tag' to={`/recipes?dietTags=${tag}`}>
-                      {tag}
+                      {formatDietLabel(tag)}
                     </Link>
                   ))}
                 </div>
