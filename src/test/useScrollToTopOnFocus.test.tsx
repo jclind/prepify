@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { useScrollToTopOnFocus } from 'src/hooks/useScrollToTopOnFocus'
 
-const scrollIntoView = vi.fn()
-let viewport: EventTarget
+// Where the box sits on the page, before any scrolling.
+const PAGE_TOP = 250
+let viewport: EventTarget & { offsetTop: number }
 let phone: boolean
 
 const Box = ({ enabled = true }: { enabled?: boolean }) => {
@@ -18,48 +19,79 @@ const Box = ({ enabled = true }: { enabled?: boolean }) => {
 }
 
 const focus = () => act(() => screen.getByLabelText('box').focus())
-const keyboardOpens = () => act(() => void viewport.dispatchEvent(new Event('resize')))
+const blur = () => act(() => screen.getByLabelText('box').blur())
+// Safari shifts what's visible by `px` as the keyboard opens.
+const shiftScreen = (px: number, event = 'scroll') => {
+  viewport.offsetTop = px
+  act(() => void viewport.dispatchEvent(new Event(event)))
+}
+const fromVisibleTop = () => PAGE_TOP - document.body.scrollTop - viewport.offsetTop
 
 describe('useScrollToTopOnFocus', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     phone = true
-    viewport = new EventTarget()
-    scrollIntoView.mockClear()
+    viewport = Object.assign(new EventTarget(), { offsetTop: 0 })
+    document.body.scrollTop = 0
     vi.stubGlobal('visualViewport', viewport)
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('max-width') && phone,
-    }))
-    Element.prototype.scrollIntoView = scrollIntoView
+    vi.stubGlobal('matchMedia', () => ({ matches: phone }))
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: PAGE_TOP - document.body.scrollTop }) as DOMRect
+    )
   })
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.scrollTop = 0
   })
 
-  it('scrolls on focus, and again when the keyboard has opened', () => {
+  it('puts the box 12px from the top as soon as it is tapped', () => {
     render(<Box />)
     focus()
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
-    keyboardOpens()
-    expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    expect(fromVisibleTop()).toBe(12)
+  })
+
+  it.each(['scroll', 'resize'])('takes out the shift Safari adds (%s)', event => {
+    render(<Box />)
+    focus()
+    shiftScreen(62, event)
+    expect(fromVisibleTop()).toBe(12)
+  })
+
+  it('checks once more at the end, in case no event came', () => {
+    render(<Box />)
+    focus()
+    viewport.offsetTop = 62
+    vi.advanceTimersByTime(1000)
+    expect(fromVisibleTop()).toBe(12)
   })
 
   it('leaves the page alone once the keyboard has settled', () => {
     render(<Box />)
     focus()
     vi.advanceTimersByTime(1000)
-    keyboardOpens()
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    document.body.scrollTop = 40
+    shiftScreen(0, 'resize')
+    expect(document.body.scrollTop).toBe(40)
   })
 
-  it("doesn't pull back a visitor who tapped away", () => {
+  it("doesn't pull back a visitor who dragged the page or tapped away", () => {
     render(<Box />)
     focus()
-    act(() => screen.getByLabelText('box').blur())
-    keyboardOpens()
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event('touchmove'))
+    document.body.scrollTop = 40
+    shiftScreen(0, 'resize')
+    vi.advanceTimersByTime(1000)
+    expect(document.body.scrollTop).toBe(40)
+
+    blur()
+    focus()
+    blur()
+    document.body.scrollTop = 40
+    shiftScreen(0, 'resize')
+    vi.advanceTimersByTime(1000)
+    expect(document.body.scrollTop).toBe(40)
   })
 
   it('does nothing on a wide screen, or where it is off', () => {
@@ -70,6 +102,6 @@ describe('useScrollToTopOnFocus', () => {
     phone = true
     render(<Box enabled={false} />)
     focus()
-    expect(scrollIntoView).not.toHaveBeenCalled()
+    expect(document.body.scrollTop).toBe(0)
   })
 })
