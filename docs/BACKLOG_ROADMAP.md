@@ -3149,3 +3149,11 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Released in [#534](https://github.com/jclind/prepify/pull/534); `/version` showed `9717c37`. In the same Lighthouse test on the live site, Home's main photo went from
   10.6 s to 2.3 s and the recipe list from 9.9 s to 3.4 s. The production API also moved from US West to US East that day,
   next to its database: search suggestions went from 372 ms to 41 ms.
+- **2026-12-31** — 1.2.30 on `development`: [#535](https://github.com/jclind/prepify/pull/535) and [#536](https://github.com/jclind/prepify/pull/536), publishing again after a lost answer updates the saved
+  recipe instead of making a second one, plus ten more. [#538](https://github.com/jclind/prepify/pull/538) one message when a save can't reach the server, [#539](https://github.com/jclind/prepify/pull/539) and
+  [#540](https://github.com/jclind/prepify/pull/540) clear the npm advisories, [#541](https://github.com/jclind/prepify/pull/541) sends search engines the right calories and dates, [#542](https://github.com/jclind/prepify/pull/542) gives shared links
+  the recipe's own title, price and photo and lists every recipe in the sitemap, [#543](https://github.com/jclind/prepify/pull/543) counts visits on the live site only,
+  [#544](https://github.com/jclind/prepify/pull/544) five accessibility fixes, [#545](https://github.com/jclind/prepify/pull/545) a Share button on recipe pages, [#547](https://github.com/jclind/prepify/pull/547) and [#546](https://github.com/jclind/prepify/pull/546) ingredient lines read the
+  way the author typed them. Codex and Neon reviewed all ten. All of it was tested together as [#563](https://github.com/jclind/prepify/pull/563), a preview that was
+  closed unmerged: the whole user journey in Chromium and WebKit at phone and laptop sizes, and the link previews on
+  Netlify's own servers. Not released yet.
