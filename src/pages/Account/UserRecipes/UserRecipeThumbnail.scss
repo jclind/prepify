@@ -58,7 +58,6 @@
       font-size: s.$text-md;
       font-weight: 700;
       line-height: 1.25;
-      text-transform: capitalize;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -72,8 +71,6 @@
       .price {
         font-size: s.$text-caption;
         font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
         color: s.$primary;
       }
       .date {
@@ -136,7 +133,7 @@
       font-size: s.$text-sm;
       font-weight: 700;
       color: s.$secondary-text;
-      svg {
+      &:not(.recipe-rating) svg {
         color: s.$secondary;
         font-size: s.$text-md;
       }

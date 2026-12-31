@@ -1,4 +1,4 @@
-import { ChevronRightIcon, ClockIcon, StarOutlineIcon } from 'src/Components/icons'
+import { ChevronRightIcon, ClockIcon } from 'src/Components/icons'
 import React, { FC } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueries } from '@tanstack/react-query'
@@ -13,10 +13,15 @@ import {
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
+import { RECIPES_PATH } from 'src/routes'
 import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType } from 'types'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
-import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
+import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
+import { formatPrice } from 'src/util/formatPrice'
+import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 
 const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
   const { srcSet, onVariantError } = useRecipeImageSrcSet(
@@ -37,12 +42,15 @@ const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
           onError={onVariantError}
         />
         <div className='info'>
-          <span className='title'>{recipe.title}</span>
+          <span className='title'>{capitalize(recipe.title)}</span>
           <span className='sub'>
-            <ClockIcon /> {recipe.totalTime}m
-            {' · '}
-            <StarOutlineIcon /> {ratingLabel(recipe.rating)}
-            {recipe.servingPrice != null && recipe.servingPrice > 0 && <> {' · '} {fmtPrice(recipe.servingPrice)}</>}
+            <span>
+              <ClockIcon /> {formatDuration(recipe.totalTime)}
+            </span>
+            {recipe.servingPrice != null && recipe.servingPrice > 0 && (
+              <span>{formatPrice(recipe.servingPrice)}/serving</span>
+            )}
+            <RecipeRating rating={recipe.rating} />
           </span>
         </div>
       </Link>
@@ -110,7 +118,13 @@ const HomeBrowseByMeal: FC = () => {
         <div className='home-meal-col' key={meal}>
           <div className='meal-col-head'>
             <h3>{meal}</h3>
-            <Link to='/recipes' className='see-all'>See all <ChevronRightIcon /></Link>
+            <Link
+              to={`${RECIPES_PATH}?mealTypes=${meal}`}
+              className='see-all'
+              aria-label={`See all ${meal.toLowerCase()} recipes`}
+            >
+              See all <ChevronRightIcon />
+            </Link>
           </div>
           <ul className={isLoading && !failed && !showSkeleton ? 'sk-hold' : ''}>
             {failed ? (

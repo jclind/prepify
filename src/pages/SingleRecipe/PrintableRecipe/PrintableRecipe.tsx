@@ -2,8 +2,10 @@ import React, { FC } from 'react'
 
 import './PrintableRecipe.scss'
 
+import { formatDietLabel } from 'src/recipeData/dietLabels'
 import { capitalize } from 'src/util/capitalize'
 import { ingredientText } from 'src/util/ingredientText'
+import { formatDuration } from 'src/util/formatDuration'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
@@ -75,7 +77,7 @@ const PrintableRecipe: FC<PrintableRecipeProps> = ({
         <ul className='pr-meta'>
           <li>
             <span className='pr-meta-label'>Total time</span>
-            <span className='pr-meta-value'>{recipe.totalTime ?? '—'} min</span>
+            <span className='pr-meta-value'>{recipe.totalTime != null ? formatDuration(recipe.totalTime) : '—'}</span>
           </li>
           <li>
             <span className='pr-meta-label'>Servings</span>
@@ -155,7 +157,7 @@ const PrintableRecipe: FC<PrintableRecipeProps> = ({
         {tags.length > 0 && (
           <section className='pr-section pr-tags'>
             <h2>Tags</h2>
-            <p>{tags.join(' · ')}</p>
+            <p>{tags.map(formatDietLabel).join(' · ')}</p>
           </section>
         )}
       </div>

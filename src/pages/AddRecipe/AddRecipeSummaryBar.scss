@@ -150,4 +150,22 @@
       font-size: s.$text-base;
     }
   }
+  // On a phone all four stats wrap to three rows, and the bar stays over the
+  // form. The price is the one number the form shows nowhere else, so keep that.
+  @include s.below(s.$bp-md) {
+    .summary-inner {
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+    }
+    .summary-stats {
+      flex: 1 0 auto;
+
+      .stat:not(:last-child) {
+        display: none;
+      }
+    }
+    .summary-actions {
+      margin-left: auto;
+    }
+  }
 }

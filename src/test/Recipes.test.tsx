@@ -83,7 +83,7 @@ describe('Recipes (Browse) page', () => {
     })
     const Where = () => {
       const { pathname, state } = useLocation()
-      return <output>{JSON.stringify({ pathname, state })}</output>
+      return <p data-testid='where'>{JSON.stringify({ pathname, state })}</p>
     }
     render(
       <QueryClientProvider client={createTestQueryClient()}>
@@ -96,12 +96,37 @@ describe('Recipes (Browse) page', () => {
       </QueryClientProvider>
     )
     await userEvent.click(await screen.findByRole('link', { name: /Recipe r1/ }))
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByTestId('where')).toHaveTextContent(
       JSON.stringify({
         pathname: '/recipes/r1',
         state: { recipesSearch: '?cuisine=Italian' },
       })
     )
+  })
+
+  it('says how many recipes match', async () => {
+    mockGetAllRecipes.mockResolvedValue({
+      recipeList: [makeRecipe('r1')],
+      total_results: 18,
+    })
+    renderRecipes('/recipes')
+    expect(await screen.findByText('18 recipes')).toBeInTheDocument()
+  })
+
+  it('says so when none match, for screen readers too', async () => {
+    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
+    renderRecipes('/recipes')
+    await screen.findByText('No recipes found')
+    expect(screen.getByRole('status')).toHaveTextContent('0 recipes')
+  })
+
+  it('counts one recipe as "1 recipe"', async () => {
+    mockGetAllRecipes.mockResolvedValue({
+      recipeList: [makeRecipe('r1')],
+      total_results: 1,
+    })
+    renderRecipes('/recipes')
+    expect(await screen.findByText('1 recipe')).toBeInTheDocument()
   })
 
   it('"Browse all recipes" navigates to a bare /recipes and refetches unfiltered', async () => {
@@ -240,6 +265,42 @@ describe('Recipes (Browse) page', () => {
     await user.click(screen.getByText('Go forward'))
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^Italian/ })).toBeNull()
+    )
+  })
+
+  it('the price and time buttons filter the list, one of each at a time', async () => {
+    const user = userEvent.setup()
+    mockGetAllRecipes.mockResolvedValue({ recipeList: [makeRecipe('1')], total_results: 1 })
+    renderRecipes('/recipes?cuisine=Italian')
+    const lastCall = () => mockGetAllRecipes.mock.lastCall?.[0]
+    const button = (name: string) => screen.getByRole('button', { name })
+
+    await user.click(button('Under $3'))
+    await user.click(button('30 min or less'))
+    await waitFor(() =>
+      expect(lastCall()).toMatchObject({ priceUnder: 300, maxTime: 30, cuisine: 'Italian' })
+    )
+    expect(button('Under $3')).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(button('Under $2'))
+    await waitFor(() => expect(lastCall()).toMatchObject({ priceUnder: 200, maxTime: 30 }))
+    expect(button('Under $3')).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(button('Under $2'))
+    await waitFor(() => expect(lastCall()).toMatchObject({ priceUnder: null, maxTime: 30 }))
+  })
+
+  it('shows a limit from a shared link that has no button of its own', async () => {
+    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
+    renderRecipes('/recipes?priceUnder=250&maxTime=abc')
+    expect(await screen.findByRole('button', { name: 'Under $2.50' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    // Nothing matched, and the way out clears the limit too.
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
+    await waitFor(() =>
+      expect(mockGetAllRecipes.mock.lastCall?.[0]).toMatchObject({ priceUnder: null, maxTime: null })
     )
   })
 })

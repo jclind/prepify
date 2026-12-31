@@ -14,11 +14,23 @@ import SortDropdown from 'src/Components/SortDropdown/SortDropdown'
 import { browseFilters } from 'src/api/recipeReads'
 import { browseQuery, facetsQuery } from 'src/util/browseQuery'
 import LoadError, { loadErrorView } from 'src/Components/LoadError/LoadError'
+import { formatPrice } from 'src/util/formatPrice'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
 import { RECIPES_PATH } from 'src/routes'
-import { dietLabelsOptions } from 'src/recipeData/dietLabels'
+import { dietLabelsOptions, formatDietLabel } from 'src/recipeData/dietLabels'
 import cuisinesList from 'src/recipeData/cuisinesList'
 import mealTypesList from 'src/recipeData/mealTypesList'
+
+// One tap each, always in view. In cents a serving, and in minutes.
+const PRICE_LIMITS = [200, 300]
+const TIME_LIMITS = [30]
+
+// A shared link can carry a limit that isn't one of ours. It gets a button too, so
+// it can be seen and turned off.
+const withCurrent = (limits: number[], current: number | null) =>
+  current && !limits.includes(current)
+    ? [...limits, current].sort((a, b) => a - b)
+    : limits
 
 const SORT_OPTIONS = [
   { value: 'popular', label: 'Popular' },
@@ -30,17 +42,13 @@ const SORT_OPTIONS = [
   { value: 'longest', label: 'Longest' },
 ]
 
-const dietLabelOf = (value: string) =>
-  dietLabelsOptions.find(o => o.value === value)?.label ??
-  value.replace(/[-_]/g, ' ')
-
 const Recipes: FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
   // The URL is the only copy of the search and filters, so Back, Forward, and a
   // shared link always match what's on screen.
   const filters = browseFilters(location.search)
-  const { query, sort, diets, cuisine, meals } = filters
+  const { query, sort, diets, cuisine, meals, priceUnder, maxTime } = filters
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerPanelRef = useRef<HTMLDivElement>(null)
@@ -52,6 +60,8 @@ const Recipes: FC = () => {
     diets?: string[]
     cuisine?: string
     meals?: string[]
+    priceUnder?: number | null
+    maxTime?: number | null
   }) => {
     const params = new URLSearchParams(location.search)
     const s = next.sort ?? sort
@@ -62,6 +72,10 @@ const Recipes: FC = () => {
     d.length ? params.set('dietTags', d.join(',')) : params.delete('dietTags')
     c ? params.set('cuisine', c) : params.delete('cuisine')
     m.length ? params.set('mealTypes', m.join(',')) : params.delete('mealTypes')
+    // null turns a limit off, and leaving it out keeps it.
+    const { priceUnder: price = priceUnder, maxTime: time = maxTime } = next
+    price ? params.set('priceUnder', String(price)) : params.delete('priceUnder')
+    time ? params.set('maxTime', String(time)) : params.delete('maxTime')
     navigate({ pathname: RECIPES_PATH, search: params.toString() })
   }
 
@@ -73,7 +87,8 @@ const Recipes: FC = () => {
     setFilters({ cuisine: cuisine === value ? '' : value })
   const toggleMeal = (value: string) => setFilters({ meals: toggled(meals, value) })
   // Keeps the search term and the sort.
-  const clearFilters = () => setFilters({ diets: [], cuisine: '', meals: [] })
+  const clearFilters = () =>
+    setFilters({ diets: [], cuisine: '', meals: [], priceUnder: null, maxTime: null })
   // The empty state's way out: drops the search term and the sort too.
   const browseAll = () => navigate(RECIPES_PATH)
 
@@ -99,7 +114,9 @@ const Recipes: FC = () => {
 
   const recipeList = data?.pages.flatMap(p => p.recipeList) ?? []
   const totalResults = data?.pages[0]?.total_results ?? null
+  // The ones in the drawer. The price and time buttons show their own state.
   const activeFilterCount = diets.length + meals.length + (cuisine ? 1 : 0)
+  const isFiltered = activeFilterCount > 0 || !!priceUnder || !!maxTime
   const hasResults = recipeList.length > 0
   const { failed, retrying } = loadErrorView(recipesQuery)
   const isInitialLoading = !data && !failed
@@ -138,7 +155,15 @@ const Recipes: FC = () => {
       </Helmet>
       <div className='page recipes-page'>
         <header className='recipes-header'>
-          <h1>Recipes</h1>
+          <div className='recipes-header__row'>
+            <h1>Recipes</h1>
+            {/* Always here, so screen readers hear the count change. */}
+            <span className='recipes-header__count' role='status'>
+              {totalResults !== null &&
+                !failed &&
+                `${totalResults} ${totalResults === 1 ? 'recipe' : 'recipes'}`}
+            </span>
+          </div>
           <p>Healthy, budget-friendly meals with real prices per serving.</p>
         </header>
 
@@ -165,6 +190,31 @@ const Recipes: FC = () => {
           />
         </div>
 
+        <div className='recipes-quick' role='group' aria-label='Price and time'>
+          {withCurrent(PRICE_LIMITS, priceUnder).map(cents => (
+            <button
+              key={`price-${cents}`}
+              type='button'
+              className={`recipes-chip ${priceUnder === cents ? 'is-active' : ''}`}
+              aria-pressed={priceUnder === cents}
+              onClick={() => setFilters({ priceUnder: priceUnder === cents ? null : cents })}
+            >
+              Under {formatPrice(cents).replace('.00', '')}
+            </button>
+          ))}
+          {withCurrent(TIME_LIMITS, maxTime).map(minutes => (
+            <button
+              key={`time-${minutes}`}
+              type='button'
+              className={`recipes-chip ${maxTime === minutes ? 'is-active' : ''}`}
+              aria-pressed={maxTime === minutes}
+              onClick={() => setFilters({ maxTime: maxTime === minutes ? null : minutes })}
+            >
+              {minutes} min or less
+            </button>
+          ))}
+        </div>
+
         {activeFilterCount > 0 && (
           <div className='recipes-active'>
             {cuisine && (
@@ -181,7 +231,7 @@ const Recipes: FC = () => {
                 className='recipes-active__chip'
                 onClick={() => toggleDiet(d)}
               >
-                {dietLabelOf(d)} ✕
+                {formatDietLabel(d)} ✕
               </button>
             ))}
             {meals.map(m => (
@@ -228,15 +278,15 @@ const Recipes: FC = () => {
               {query ? (
                 <>
                   Nothing matched <strong>“{query}”</strong>
-                  {activeFilterCount > 0 ? ' with these filters' : ''}. Try a
-                  different search{activeFilterCount > 0 ? ' or loosen your filters' : ''}.
+                  {isFiltered ? ' with these filters' : ''}. Try a
+                  different search{isFiltered ? ' or loosen your filters' : ''}.
                 </>
               ) : (
                 'No recipes match these filters. Try removing one to see more.'
               )}
             </p>
             <div className='recipes-empty__actions'>
-              {activeFilterCount > 0 && (
+              {isFiltered && (
                 <button
                   className='recipes-empty__btn recipes-empty__btn--ghost'
                   onClick={clearFilters}
@@ -265,8 +315,8 @@ const Recipes: FC = () => {
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <RecipeCard key={i} recipe={null} loading={true} />
                   ))
-                : recipeList.map(recipe => (
-                    <RecipeCard key={recipe._id} recipe={recipe} />
+                : recipeList.map((recipe, i) => (
+                    <RecipeCard key={recipe._id} recipe={recipe} aboveFold={i < 4} />
                   ))}
             </div>
 

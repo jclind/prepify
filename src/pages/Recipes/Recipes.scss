@@ -8,6 +8,18 @@
 
   .recipes-header {
     margin-bottom: 1.4rem;
+    &__row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    &__count {
+      flex-shrink: 0;
+      font-size: s.$text-sm;
+      font-weight: 600;
+      color: s.$secondary-text;
+    }
     h1 {
       font-size: s.$text-3xl;
       font-weight: 800;
@@ -44,7 +56,7 @@
         border-radius: s.$radius-pill;
         background: s.$white;
         font-size: s.$text-md; // 16px, or iPhones zoom in (see index.scss)
-        padding: 0.1rem 6.5rem 0.1rem 2.85rem;
+        padding: 0.1rem 8.5rem 0.1rem 2.85rem;
         transition: border-color 0.14s ease, box-shadow 0.14s ease;
         &::placeholder {
           color: s.$tertiary-text;
@@ -55,9 +67,6 @@
         }
       }
       .search-recipes-btn {
-        top: 50%;
-        transform: translateY(-50%);
-        right: 6px;
         height: 36px;
         font-size: s.$text-base;
         padding: 0 1.15rem;
@@ -196,6 +205,19 @@
           background: rgba(s.$primary, 0.08);
         }
       }
+    }
+  }
+
+  // ---- Price and time, one tap each ----
+  // The loading outline in index.html leaves room for this row.
+  .recipes-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.8rem;
+    .recipes-chip {
+      box-sizing: border-box;
+      height: 36px;
     }
   }
 

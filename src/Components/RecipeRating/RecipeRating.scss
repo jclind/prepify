@@ -1,0 +1,24 @@
+@use '../../helpers.scss' as s;
+
+.recipe-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  line-height: 1;
+  white-space: nowrap;
+
+  // Two classes, to beat the cards that color or space all of their icons.
+  .recipe-rating__star {
+    flex-shrink: 0;
+    margin: 0;
+    color: s.$star;
+    font-size: 1.05em;
+  }
+  &__value {
+    font-weight: 700;
+    color: s.$secondary-text;
+  }
+  &__count {
+    color: s.$tertiary-text;
+  }
+}

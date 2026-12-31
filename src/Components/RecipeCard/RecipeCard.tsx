@@ -1,14 +1,15 @@
-import { ClockIcon, StarFilledIcon } from 'src/Components/icons'
+import { ClockIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import 'react-loading-skeleton/dist/skeleton.css'
 import RecipePlaceholder from 'src/Components/RecipePlaceholder/RecipePlaceholder'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
 import SaveControl from 'src/Components/AddToCollection/SaveControl'
-import { formatRating } from 'src/util/formatRating'
+import { capitalize } from 'src/util/capitalize'
 import { formatPrice } from 'src/util/formatPrice'
-import { minToHrMin } from 'src/util/minToHrMin'
+import { formatDuration } from 'src/util/formatDuration'
 import { RECIPES_PATH } from 'src/routes'
 import { CARD_IMAGE_MAX_WIDTH, CARD_IMAGE_SIZES } from 'src/util/recipeImageVariants'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
@@ -16,28 +17,6 @@ import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType, SavedRecipeCardType } from 'types'
 import './RecipeCard.scss'
 
-
-/**
- * Filled star + numeric rating + count (compact, single-star). `rateValue` /
- * `rateCount` come off the API as strings, so coerce via Number/formatRating.
- */
-const Rating: FC<{ value: number; count: number }> = ({ value, count }) => {
-  const c = Number(count)
-  if (!c) {
-    return (
-      <span className='recipe-card__rating recipe-card__rating--none'>
-        No ratings
-      </span>
-    )
-  }
-  return (
-    <span className='recipe-card__rating'>
-      <StarFilledIcon className='star' />
-      <span className='val'>{formatRating(Number(value), c)}</span>
-      <span className='count'>({c})</span>
-    </span>
-  )
-}
 
 type RecipeCardProps = {
   // Fed by both the browse grid (`RecipeCardType`) and the Saved tab
@@ -47,6 +26,8 @@ type RecipeCardProps = {
   // Extra refresh after a save/membership change (the Saved tab passes this so
   // unsaving/refiling resets its paged grid). Caches always refetch regardless.
   onMutated?: () => void
+  // On screen before any scrolling, so its photo shouldn't wait to be scrolled to.
+  aboveFold?: boolean
 }
 
 /**
@@ -54,7 +35,7 @@ type RecipeCardProps = {
  * cuisine eyebrow, title, and a time/rating meta row. Used by the /recipes
  * page and the account Saved tab.
  */
-const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
+const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated, aboveFold }) => {
   // Hooks must run before the loading early-return below.
   const [imgError, setImgError] = useState(false)
   // Hold a skeleton over the thumb until the image actually decodes (onLoad), so
@@ -106,12 +87,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
       ? `${formatPrice(recipe.servingPrice)}/serving`
       : null
 
-  const hm = minToHrMin(recipe.totalTime)
-  const time = !hm
-    ? `${recipe.totalTime} min`
-    : hm.hours
-    ? `${hm.hours}h${hm.minutes ? ` ${hm.minutes}m` : ''}`
-    : `${hm.minutes} min`
+  const time = formatDuration(recipe.totalTime)
 
   return (
     <article className='recipe-card'>
@@ -134,7 +110,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
                 srcSet={imgSrcSet}
                 sizes={imgSrcSet ? CARD_IMAGE_SIZES : undefined}
                 alt=''
-                loading='lazy'
+                loading={aboveFold ? 'eager' : 'lazy'}
                 decoding='async'
                 width={300}
                 height={225}
@@ -173,12 +149,12 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
           <span className='recipe-card__cuisine'>
             {recipe.cuisine || ' '}
           </span>
-          <h3 className='recipe-card__title'>{recipe.title}</h3>
+          <h3 className='recipe-card__title'>{capitalize(recipe.title)}</h3>
           <div className='recipe-card__meta'>
             <span className='recipe-card__time'>
               <ClockIcon /> {time}
             </span>
-            <Rating value={recipe.rating.rateValue} count={recipe.rating.rateCount} />
+            <RecipeRating rating={recipe.rating} />
           </div>
         </div>
       </Link>

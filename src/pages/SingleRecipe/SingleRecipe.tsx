@@ -30,8 +30,10 @@ import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
 import { updateIngredients } from 'src/util/updateIngredients'
 import { getPrefetchedRecipe, getRecipePreview } from 'src/util/recipePrefetch'
 import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
+import { formatDietLabel } from 'src/recipeData/dietLabels'
 import { formatPrice } from 'src/util/formatPrice'
 import { ingredientText } from 'src/util/ingredientText'
 import { MAX_SERVINGS } from 'src/util/recipeLimits'
@@ -472,7 +474,7 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 <span className='m-top'>
                   <ClockIcon className='m-ic' />
                   <span className='m-v'>
-                    {!top && loading ? textSkeleton('3.9em') : `${top?.totalTime ?? '—'} min`}
+                    {!top && loading ? textSkeleton('3.9em') : top?.totalTime != null ? formatDuration(top.totalTime) : '—'}
                   </span>
                 </span>
                 <span className='m-l'>Total time</span>
@@ -545,7 +547,8 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                       triggerClassName='save-recipe-btn btn'
                       align='left'
                     />
-                    <AddRatingBtn recipeId={currRecipe._id} />
+                    {/* Authors can't rate their own recipe. */}
+                    {!isOwner && <AddRatingBtn recipeId={currRecipe._id} />}
                     <PrintRecipeBtn printedRef={printedRef} />
                   </>
                 )
@@ -689,7 +692,7 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                 <div className='tag-list'>
                   {currRecipe.nutritionLabels.map(tag => (
                     <Link key={tag} className='tag' to={`/recipes?dietTags=${tag}`}>
-                      {tag}
+                      {formatDietLabel(tag)}
                     </Link>
                   ))}
                 </div>

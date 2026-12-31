@@ -38,7 +38,11 @@ export const CARD_IMAGE_SIZES = '(max-width: 700px) 90vw, 300px'
 // The grid in Home.scss: one column, then two, then four.
 export const HOME_CARD_IMAGE_SIZES =
   '(max-width: 520px) 90vw, (max-width: 1100px) 45vw, 300px'
-export const HERO_IMAGE_SIZES = '(max-width: 820px) 100vw, 400px'
+// The photo is 400 px wide beside the title. A copy's width is that of the square it
+// fits in, so a portrait photo's 400 copy is only 267 px across, and looked soft.
+// Asking for 600 gets the 800 copy. A 2x screen gets that one from 400 already.
+export const HERO_IMAGE_SIZES =
+  '(max-width: 820px) 100vw, (min-resolution: 1.5dppx) 400px, 600px'
 
 // Output format the resizer emits (`IMAGE_TYPE=webp`).
 const VARIANT_EXTENSION = 'webp'

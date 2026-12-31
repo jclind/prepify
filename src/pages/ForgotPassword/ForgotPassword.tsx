@@ -34,7 +34,9 @@ const ForgotPassword: FC = () => {
       </Helmet>
       <main className='forgot-password-page form-format'>
         <div className='login-form-container'>
-          <div className='brand-mark'>P</div>
+          <Link to='/' className='brand-mark' aria-label='Prepify home'>
+            P
+          </Link>
           <form onSubmit={handleChangePasswordFormSubmit} className='form'>
             <h1 className='title'>Reset your password</h1>
             <p className='prompt'>

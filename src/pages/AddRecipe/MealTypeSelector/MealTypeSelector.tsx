@@ -57,9 +57,9 @@ const MealTypeSelector: FC<MealTypeSelectorProps> = ({
         onChange={handleChange}
         options={mealTypeOptions}
         styles={recipeSelectStyles}
-        placeholder='Select meal type(s)...'
+        placeholder='Select one or more'
         closeMenuOnSelect={false}
-        aria-label='Course'
+        aria-label='Meal type'
         aria-invalid={invalid || undefined}
         aria-errormessage={invalid ? errorMessageId : undefined}
       />

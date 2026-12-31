@@ -3,7 +3,9 @@ import FormInput from 'src/Components/Form/FormInput'
 import './TimeInput.scss'
 
 interface TimeInputProps {
+  // "Prep" or "Cook". Each box is read out as "Prep hours", "Prep minutes".
   label: string
+  required?: boolean
   val: {
     hours: number
     minutes: number
@@ -22,6 +24,7 @@ interface TimeInputProps {
 
 const TimeInput: React.FC<TimeInputProps> = ({
   label,
+  required = false,
   val,
   setVal,
   invalid,
@@ -94,11 +97,13 @@ const TimeInput: React.FC<TimeInputProps> = ({
 
   return (
     <div className='time-input'>
-      <div className='label-title'>{label}</div>
       <div className='time-input-inputs'>
         <FormInput
           size='compact'
           type='number'
+          ariaLabel={`${label} hours`}
+          // Either box is enough, so filling one frees the other.
+          required={required && !minutes}
           placeholder='0'
           val={hours}
           setVal={onHoursChange}
@@ -110,6 +115,8 @@ const TimeInput: React.FC<TimeInputProps> = ({
         <FormInput
           size='compact'
           type='number'
+          ariaLabel={`${label} minutes`}
+          required={required && !hours}
           placeholder='0'
           val={minutes}
           setVal={onMinutesChange}
@@ -117,7 +124,7 @@ const TimeInput: React.FC<TimeInputProps> = ({
           inputBeginningText='Minutes'
           invalid={invalid}
           describedBy={describedBy}
-        />{' '}
+        />
       </div>
     </div>
   )

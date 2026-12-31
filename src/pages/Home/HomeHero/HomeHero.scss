@@ -23,7 +23,7 @@
     object-fit: cover;
     min-width: 1600px;
     margin: 0 auto;
-    // The phone file is a square cut from the middle, so it isn't widened.
+    // The phone file is a square, so it isn't widened.
     @media (max-width: 500px) {
       min-width: 0;
     }
@@ -36,11 +36,12 @@
     justify-content: center;
     align-items: center;
     height: 100%;
-    background: rgb(48, 56, 65);
-    background: radial-gradient(
-      circle,
-      rgba(48, 56, 65, 0) 0%,
-      rgba(48, 56, 65, 0.8523704481792717) 100%
+    // Dark enough all over for the white nav and headline: the middle of the
+    // photo is a white table.
+    background: linear-gradient(
+      rgba(26, 31, 37, 0.72),
+      rgba(26, 31, 37, 0.56) 52%,
+      rgba(26, 31, 37, 0.68)
     );
   }
   .text {
@@ -49,8 +50,40 @@
     text-align: center;
     margin-top: calc(#{s.$nav-height} / 4);
     margin-bottom: 2.5rem;
-    font-size: s.$text-2xl;
-    font-weight: 500;
+    font-size: s.$text-4xl;
+    line-height: 1.2;
+    font-weight: 700;
+    text-wrap: balance;
+    color: s.$white;
+    // On a phone this puts one promise on each line.
+    @include s.below(s.$bp-3xl) {
+      font-size: s.$text-3xl;
+    }
+  }
+}
+
+// Side by side, or stacked on a phone.
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+// Outlined in white, so "What should I cook?" stays the main one.
+.hero-budget {
+  // The height the icon gives the button beside it.
+  box-sizing: border-box;
+  height: 44.4px;
+  padding: 0 1.4rem;
+  font-size: s.$text-md;
+  color: s.$white;
+  border-color: rgba(s.$white, 0.75);
+  text-decoration: none;
+
+  &:hover {
+    background: rgba(s.$white, 0.15);
+    border-color: s.$white;
   }
 }
 
@@ -58,7 +91,6 @@
 // search input. Clicking opens a spotlight modal (HomeCookSuggestion.scss); the
 // button itself never moves, so nothing on the page shifts.
 .home-cook-suggestion {
-  margin-top: 1.25rem;
   display: flex;
   justify-content: center;
 

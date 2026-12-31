@@ -580,6 +580,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
             val={editedVal}
             setVal={setEditedVal}
             inputRef={editInputRef}
+            ariaLabel='Edit ingredient'
             onBlur={handleBlur}
             onEnter={handleEditSubmit}
           />

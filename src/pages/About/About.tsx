@@ -85,7 +85,7 @@ const ProductShowcase: FC = () => (
     <div className='about-card'>
       <div className='about-card-media'>
         <UtensilsIcon className='about-card-media-icon' aria-hidden='true' />
-        <span className='about-card-price'>$3.18/serv</span>
+        <span className='about-card-price'>$3.18/serving</span>
       </div>
       <div className='about-card-body'>
         <p className='about-card-title'>Tuscan Chicken Skillet</p>
@@ -128,7 +128,7 @@ const About: FC = () => (
   <div className='about-page'>
     <Helmet>
       <meta charSet='utf-8' />
-      <title>Prepify | About</title>
+      <title>About · Prepify</title>
       <meta
         name='description'
         content='Prepify is a recipe site where every recipe shows its real per-serving price and full nutrition up front, so you can plan, shop, and cook with zero guesswork.'

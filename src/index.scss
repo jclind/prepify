@@ -9,8 +9,10 @@
 }
 
 #root {
-  // background: red;
-  overflow: hidden;
+  // Trims stray sideways overflow. `clip`, not `hidden`: `hidden` would make this
+  // a scroll container that never scrolls, and `position: sticky` inside it (the
+  // recipe form's bar, the Account and Settings menus) would never stick.
+  overflow-x: clip;
 }
 // The loading shell in index.html covers the page until React fills #root. The
 // rule is here so it also waits for this stylesheet: Safari runs the app first.

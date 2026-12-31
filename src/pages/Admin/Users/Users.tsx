@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { AdminUserType, UserStatus } from 'types'
 import AdminAPI from 'src/api/admin'
+import { countOf } from 'src/util/countOf'
 import './Users.scss'
 
 const STATUS_OPTIONS: UserStatus[] = ['active', 'suspended', 'banned']
@@ -36,9 +37,10 @@ const UserCard: FC<{
         </div>
         {user.email && <p className='user-email'>{user.email}</p>}
         <p className='user-counts'>
-          {user.counts.recipes} recipes · {user.counts.reviews} reviews ·{' '}
+          {countOf(user.counts.recipes, 'recipe')} ·{' '}
+          {countOf(user.counts.reviews, 'review')} ·{' '}
           <span className={user.counts.openReports > 0 ? 'has-reports' : ''}>
-            {user.counts.openReports} open reports
+            {countOf(user.counts.openReports, 'open report')}
           </span>
         </p>
         {user.statusReason && (

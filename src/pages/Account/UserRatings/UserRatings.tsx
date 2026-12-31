@@ -7,6 +7,7 @@ import EmptyState from 'src/Components/EmptyState/EmptyState'
 import RecipeImage from 'src/Components/RecipeImage/RecipeImage'
 import './UserRatings.scss'
 import { timeElapsedSince } from 'src/util/timeElapsedSince'
+import { capitalize } from 'src/util/capitalize'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import { useNavigate } from 'react-router-dom'
@@ -74,7 +75,7 @@ const SingleReview: FC<SingleReviewProps> = ({ review, loading }) => {
             </>
           ) : (
             <>
-              <h4 className='sr-title'>{review?.recipeTitle}</h4>
+              <h4 className='sr-title'>{capitalize(review?.recipeTitle ?? '')}</h4>
               <span className='sr-date'>{lastUpdated(review)}</span>
             </>
           )}

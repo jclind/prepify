@@ -45,6 +45,11 @@
     .hamburger.light {
       color: s.$white;
     }
+    // The library sets `outline: none` on the element itself.
+    .hamburger-react:focus-visible {
+      outline: 3px solid currentColor !important;
+      border-radius: s.$radius-sm;
+    }
 
     @include s.below(s.$bp-nav) {
       .hamburger {

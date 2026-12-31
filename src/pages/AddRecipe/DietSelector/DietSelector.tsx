@@ -41,7 +41,7 @@ const DietSelector: FC<DietSelectorProps> = ({
         onChange={handleChange}
         options={dietLabelsOptions}
         styles={recipeSelectStyles}
-        placeholder='Select diet tag(s)...'
+        placeholder='Select any that apply'
         closeMenuOnSelect={false}
         aria-label='Diet'
       />

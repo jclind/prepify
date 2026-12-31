@@ -28,7 +28,7 @@
 
 import React from 'react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -52,10 +52,11 @@ const results = [
     _id: 'abc123',
     title: 'Tuscan Chicken Skillet',
     recipeImage: 'x.jpg',
-    totalTime: 40,
+    totalTime: 65,
     servings: 4,
+    servingPrice: 269,
     rating: { rateValue: '13', rateCount: '3' },
-    nutritionLabels: ['PEANUT_FREE'],
+    nutritionLabels: ['PEANUT_FREE', 'LOW_SUGAR', 'High-Protein'],
   },
   {
     _id: 'def456',
@@ -119,6 +120,44 @@ describe('SearchRecipesInput — autocomplete result activation', () => {
     expect(navigateSpy).toHaveBeenCalledTimes(2)
     expect(navigateSpy).toHaveBeenNthCalledWith(1, '/recipes/abc123')
     expect(navigateSpy).toHaveBeenNthCalledWith(2, '/recipes/def456')
+  })
+})
+
+describe('SearchRecipesInput — what a result says', () => {
+  it('shows the time, the price, and two readable diet labels', async () => {
+    renderInput()
+    const option = await openDropdown(userEvent.setup())
+    expect(option).toHaveTextContent('1h 5m')
+    expect(option).toHaveTextContent('$2.69/serving')
+    expect(option).toHaveTextContent('Peanut Free')
+    expect(option).toHaveTextContent('Low Sugar')
+    expect(option).not.toHaveTextContent('High')
+    // No price is stored for the other one, so it doesn't say $0.00.
+    expect(
+      screen.getByRole('option', { name: /Chinese Lemon Chicken/ })
+    ).not.toHaveTextContent('$')
+  })
+
+  it('Clear empties the box and keeps the cursor in it', async () => {
+    const user = userEvent.setup()
+    renderInput()
+    await openDropdown(user)
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByRole('combobox')).toHaveValue('')
+    expect(screen.getByRole('combobox')).toHaveFocus()
+    await waitFor(() => expect(screen.queryAllByRole('option')).toHaveLength(0))
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
+    expect(navigateSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('SearchRecipesInput — Clear on the recipes page', () => {
+  it('drops a search that was run, and keeps the filters', async () => {
+    const user = userEvent.setup()
+    renderInput('/recipes?q=chicken&cuisine=Italian')
+    await user.type(screen.getByRole('combobox'), 'chicken')
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(navigateSpy).toHaveBeenCalledWith({ pathname: '/recipes', search: 'cuisine=Italian' })
   })
 })
 
