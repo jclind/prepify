@@ -638,7 +638,7 @@ describe('AddRecipe form', () => {
 
     it('shows an offline publish in the shared connection notice', async () => {
       const user = userEvent.setup()
-      mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Not published.', offline: true })
+      mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Not published.', unreachable: true })
       renderAddRecipe()
       await fillAllFields(user)
       await waitFor(() =>

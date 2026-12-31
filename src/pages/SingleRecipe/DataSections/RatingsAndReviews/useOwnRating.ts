@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import toast from 'react-hot-toast'
 import { useUid } from 'src/hooks/useUid'
+import { toastSaveError } from 'src/api/http-common'
 import RecipeAPI from 'src/api/recipes'
 
 // The signed-in user's star rating for one recipe: seeded from the
@@ -48,7 +48,7 @@ export const useOwnRating = (recipeId: string) => {
       // Superseded by a newer change — leave that one's value in place.
       if (latestReqRef.current !== reqId) return
       setRating(prev)
-      toast.error('Could not save your rating. Please try again.')
+      toastSaveError(err, 'Could not save your rating. Please try again.')
       return
     }
     // Only the latest change should refetch; a stale success would pull the
@@ -65,7 +65,7 @@ export const useOwnRating = (recipeId: string) => {
     } catch (err) {
       if (latestReqRef.current !== reqId) return
       setRating(prev)
-      toast.error('Could not remove your rating. Please try again.')
+      toastSaveError(err, 'Could not remove your rating. Please try again.')
       return
     }
     if (latestReqRef.current === reqId) refreshRatingViews()

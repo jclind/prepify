@@ -24,7 +24,7 @@ import {
 } from 'types'
 import AuthAPI from 'src/api/auth'
 import { fetchIngredientEnrichment } from 'src/api/ingredientParserApi'
-import { http } from 'src/api/http-common'
+import { http, isUnreachableError } from 'src/api/http-common'
 import {
   FACETS_PATH,
   recipePath,
@@ -43,6 +43,13 @@ export const OFFLINE_SAVE_MESSAGES = {
   edit: "You appear to be offline, so your changes weren't saved. Reconnect and try again.",
 } as const
 
+// The answer can get lost after the save, so these don't say it failed. Trying
+// again is safe: a repeated create finds the recipe the first one saved.
+const UNREACHABLE_SAVE_MESSAGES = {
+  add: "The connection dropped, so your recipe might not be published. Check your connection and try again. It won't post twice.",
+  edit: 'The connection dropped, so your changes might not be saved. Check your connection and try again.',
+} as const
+
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
 // Whether a failed save means the recipe can't be in the database: the server
@@ -50,6 +57,12 @@ const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine ===
 // after the write.
 const wasNotSaved = (error: unknown) =>
   !axios.isAxiosError(error) || (!!error.response && error.response.status < 500)
+
+// The live site's calls go through its own domain, and api-proxy.ts answers 502
+// when it loses the server, which can also be after the write.
+const gotNoAnswer = (error: unknown) =>
+  isUnreachableError(error) ||
+  (axios.isAxiosError(error) && [502, 504].includes(error.response?.status ?? 0))
 
 export const ADD_RECIPE_AUTH_ERROR = 'AUTH_ERROR'
 
@@ -92,7 +105,8 @@ type NutritionLookup = {
 type EditRecipeResult =
   | { status: 'success'; recipe: RecipeType; nutritionProblem?: NutritionProblem }
   | { status: 'auth-error' }
-  | { status: 'error'; message: string; offline?: true }
+  // `unreachable`: no answer from the server, or offline and never sent.
+  | { status: 'error'; message: string; unreachable?: true }
 
 // addRecipe mirrors EditRecipeResult so the create path can surface the same
 // things an edit can: a server moderation block (status: 'error', message) and a
@@ -109,7 +123,7 @@ export type AddRecipeResult =
     }
   | { status: 'auth-error' }
   | { status: 'username-required' }
-  | { status: 'error'; message: string; offline?: true }
+  | { status: 'error'; message: string; unreachable?: true }
 
 /** Distinct filter values that actually exist in the catalog. */
 type RecipeFacets = {
@@ -362,7 +376,7 @@ class RecipeAPIClass {
     // The image upload is the first network call, and Firebase retries it
     // instead of failing, so say so up front when the browser knows it's offline.
     if (isOffline()) {
-      return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add, offline: true }
+      return { status: 'error', message: OFFLINE_SAVE_MESSAGES.add, unreachable: true }
     }
     try {
       setProgress(10)
@@ -436,6 +450,9 @@ class RecipeAPIClass {
     } catch (error: unknown) {
       console.error('addRecipe failed:', error)
       if (wasNotSaved(error)) void this.deleteRecipeImage(uploadedImageUrl)
+      if (gotNoAnswer(error)) {
+        return { status: 'error', message: UNREACHABLE_SAVE_MESSAGES.add, unreachable: true }
+      }
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
         if (error.response?.data?.code === USERNAME_REQUIRED_CODE) {
@@ -462,7 +479,7 @@ class RecipeAPIClass {
     // recipe's existing stored image, which stays live when the edit is reused.
     let uploadedImageUrl = ''
     if (isOffline()) {
-      return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, offline: true }
+      return { status: 'error', message: OFFLINE_SAVE_MESSAGES.edit, unreachable: true }
     }
     try {
       setProgress(10)
@@ -550,6 +567,9 @@ class RecipeAPIClass {
       // uploadedImageUrl is empty when the edit reused the existing image, so that
       // stays untouched.
       if (wasNotSaved(error)) void this.deleteRecipeImage(uploadedImageUrl)
+      if (gotNoAnswer(error)) {
+        return { status: 'error', message: UNREACHABLE_SAVE_MESSAGES.edit, unreachable: true }
+      }
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) return { status: 'auth-error' }
         // Surface the server's reason (e.g. 403 Forbidden, 404 Not found) so a

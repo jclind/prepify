@@ -1,7 +1,7 @@
+import { toastSaveError } from 'src/api/http-common'
 import { AlertCircleIcon, BookmarkIcon, ChevronDownIcon, CloseIcon, EditIcon, FolderIcon, FolderPlusIcon, GridIcon, PlusIcon, SearchIcon, TrashIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import toast from 'react-hot-toast'
 import RecipeCard from 'src/Components/RecipeCard/RecipeCard'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
 import SortDropdown from 'src/Components/SortDropdown/SortDropdown'
@@ -156,7 +156,7 @@ const SavedRecipes: FC = () => {
       await queryClient.invalidateQueries({ queryKey: ['collections'] })
       selectCollection(created.id)
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? COLLECTION_CREATE_ERROR)
+      toastSaveError(err, err?.response?.data?.error ?? COLLECTION_CREATE_ERROR)
     } finally {
       setCreating(false)
     }
@@ -170,7 +170,7 @@ const SavedRecipes: FC = () => {
       setRenaming(false)
       queryClient.invalidateQueries({ queryKey: ['collections'] })
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Could not rename collection.')
+      toastSaveError(err, err?.response?.data?.error ?? 'Could not rename collection.')
     }
   }
 
@@ -184,7 +184,7 @@ const SavedRecipes: FC = () => {
       await queryClient.invalidateQueries({ queryKey: ['collections'] })
       selectCollection(null)
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'Could not delete collection.')
+      toastSaveError(err, err?.response?.data?.error ?? 'Could not delete collection.')
     }
   }
 

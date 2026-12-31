@@ -127,10 +127,7 @@ const SaveControl: FC<Props> = ({
     // waits for the write. A failed save rolls the bookmark back, so announcing
     // it up front told the user the opposite of what happened.
     const ok = await toggle()
-    if (!ok) {
-      toast.error('Could not save the recipe. Please try again.')
-      return
-    }
+    if (!ok) return
     toast.success(
       t => (
         <span className='save-toast'>

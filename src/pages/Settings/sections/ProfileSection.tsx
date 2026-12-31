@@ -4,10 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from 'src/context/AuthContext'
 import { usePreloadSaveCode } from 'src/util/saveCode'
 import AuthAPI from 'src/api/auth'
+import { toastSaveError } from 'src/api/http-common'
 import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import {
   EMAIL_IN_USE,
-  GENERIC_ERROR,
   IMAGE_TOO_LARGE,
 } from 'src/util/toastMessages'
 import { AvatarField, TextField, TextArea, SaveBar } from '../components/controls'
@@ -227,12 +227,13 @@ const ProfileSection: FC = () => {
         const reason =
           err.code === 'auth/email-already-in-use'
             ? EMAIL_IN_USE
-            : getApiErrorMessage(err, GENERIC_ERROR)
+            : getApiErrorMessage(err, 'Could not save your profile.')
         const list =
           saved.length > 2
             ? `${saved.slice(0, -1).join(', ')}, and ${saved[saved.length - 1]}`
             : saved.join(' and ')
-        toast.error(
+        toastSaveError(
+          err,
           saved.length === 0
             ? reason
             : `${reason.replace(/\.$/, '')}. Your ${list} ${
