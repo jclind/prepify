@@ -1,7 +1,9 @@
-import { ClockIcon, SearchIcon, StarOutlineIcon, UserIcon } from 'src/Components/icons'
+import { ClockIcon, CloseIcon, SearchIcon, StarOutlineIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useRef, useId } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import './SearchRecipesInput.scss'
+import { formatDuration } from 'src/util/formatDuration'
+import { formatPrice } from 'src/util/formatPrice'
 import { formatRating } from 'src/util/formatRating'
 import RecipeAPI from 'src/api/recipes'
 import { useDebounce } from 'src/hooks/useDebounce'
@@ -12,6 +14,7 @@ import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { RECIPES_PATH } from 'src/routes'
+import { formatDietLabel } from 'src/recipeData/dietLabels'
 import { TITLE_MAX_LENGTH } from 'src/util/recipeLimits'
 
 
@@ -126,6 +129,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
 
   const wrapperRef = useRef<HTMLFormElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   useOutsideAlerter(wrapperRef, setIsBlurred)
 
   // Reset the keyboard highlight whenever the query changes or the popup
@@ -229,6 +233,18 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
     if (index >= 0) setActiveIndex(index)
   }
 
+  const handleClear = () => {
+    setSearchRecipeVal('')
+    inputRef.current?.focus()
+    // On the recipes page a search that's been run is in the URL. Take it off, or
+    // the list stays filtered by words the box no longer shows.
+    const params = new URLSearchParams(search)
+    if (pathname === RECIPES_PATH && params.has('q')) {
+      params.delete('q')
+      navigate({ pathname, search: params.toString() })
+    }
+  }
+
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
 
@@ -262,6 +278,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
         <SearchIcon className='icon' />
         <input
           id={inputId}
+          ref={inputRef}
           className='search-recipes-input'
           placeholder='Search All Recipes'
           aria-label='Search all recipes'
@@ -283,9 +300,19 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
           onKeyDown={handleKeyDown}
         />
         {searchRecipeVal && (
-          <button type='submit' className='search-recipes-btn btn btn--primary'>
-            Search
-          </button>
+          <div className='search-recipes-actions'>
+            <button
+              type='button'
+              className='search-recipes-clear'
+              aria-label='Clear search'
+              onClick={handleClear}
+            >
+              <CloseIcon />
+            </button>
+            <button type='submit' className='search-recipes-btn btn btn--primary'>
+              Search
+            </button>
+          </div>
         )}
       </label>
       {isOpen && (
@@ -349,24 +376,28 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
                       <span className='ac-item__title'>{recipe.title}</span>
                       <span className='ac-item__meta'>
                         <span className='ac-item__stat'>
-                          <ClockIcon /> {recipe.totalTime}
+                          <ClockIcon /> {formatDuration(recipe.totalTime)}
                         </span>
-                        <span className='ac-item__stat'>
-                          <UserIcon /> {recipe.servings}
-                        </span>
-                        <span className='ac-item__stat'>
-                          <StarOutlineIcon />{' '}
-                          {formatRating(
-                            Number(recipe.rating?.rateValue ?? 0),
-                            Number(recipe.rating?.rateCount ?? 0)
-                          )}
-                        </span>
+                        {Number(recipe.rating?.rateCount) > 0 && (
+                          <span className='ac-item__stat'>
+                            <StarOutlineIcon />{' '}
+                            {formatRating(
+                              Number(recipe.rating.rateValue),
+                              Number(recipe.rating.rateCount)
+                            )}
+                          </span>
+                        )}
+                        {recipe.servingPrice > 0 && (
+                          <span className='ac-item__stat'>
+                            {formatPrice(recipe.servingPrice)}/serving
+                          </span>
+                        )}
                       </span>
                     </div>
                     <div className='ac-item__tags'>
-                      {(recipe.nutritionLabels ?? []).slice(0, 3).map(tag => (
+                      {(recipe.nutritionLabels ?? []).slice(0, 2).map(tag => (
                         <span className='ac-item__tag' key={tag}>
-                          {tag}
+                          {formatDietLabel(tag)}
                         </span>
                       ))}
                     </div>

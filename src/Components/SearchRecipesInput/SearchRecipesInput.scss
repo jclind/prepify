@@ -27,7 +27,7 @@
       width: 100%;
       font-size: s.$text-lg;
       padding: 0.1rem 2.75rem;
-      padding-right: 7.25rem;
+      padding-right: 9rem;
       color: s.$primary-text;
       font-weight: 500;
       background: s.$white;
@@ -35,15 +35,38 @@
     // `.btn .btn--primary` ($primary fill/hover from the variant); only its
     // in-input placement, larger type, inset height + padding are local.
     .search-recipes-btn {
-      position: absolute;
-      right: 5px;
       font-size: s.$text-lg;
       height: 80%;
       padding: 0 1.25rem;
     }
+    // Clear and Search, inside the field's right end.
+    .search-recipes-actions {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 5px;
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+    }
+    .search-recipes-clear {
+      display: grid;
+      place-items: center;
+      height: 32px;
+      width: 32px;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      color: s.$secondary-text;
+      font-size: s.$text-md;
+      transition: color s.$hover-timing;
+      &:hover {
+        color: s.$primary-text;
+      }
+    }
     @include s.below(500px) {
       input {
-        padding-right: 6.25rem;
+        padding-right: 8rem;
       }
       .search-recipes-btn {
         font-size: s.$text-md;
@@ -57,6 +80,7 @@
   // hosts the loading (skeleton), empty ("no matches"), and fuzzy-corrected
   // ("showing similar recipes") states — not just the result list.
   .auto-complete-results {
+    container-type: inline-size;
     position: absolute;
     z-index: 10;
     top: calc(100% + 0.4rem);
@@ -178,10 +202,7 @@
       &__tags {
         display: flex;
         flex-shrink: 0;
-        flex-wrap: wrap;
-        justify-content: flex-end;
         gap: 0.3rem;
-        max-width: 9rem;
       }
       &__tag {
         font-size: s.$text-caption;
@@ -195,7 +216,8 @@
         white-space: nowrap;
       }
 
-      @include s.below(s.$bp-lg) {
+      // By the dropdown's width, not the screen's: the nav's is narrow on a laptop.
+      @container (max-width: 560px) {
         &__tags {
           display: none;
         }

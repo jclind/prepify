@@ -56,7 +56,7 @@
         border-radius: s.$radius-pill;
         background: s.$white;
         font-size: s.$text-md; // 16px, or iPhones zoom in (see index.scss)
-        padding: 0.1rem 6.5rem 0.1rem 2.85rem;
+        padding: 0.1rem 8.5rem 0.1rem 2.85rem;
         transition: border-color 0.14s ease, box-shadow 0.14s ease;
         &::placeholder {
           color: s.$tertiary-text;
@@ -67,9 +67,6 @@
         }
       }
       .search-recipes-btn {
-        top: 50%;
-        transform: translateY(-50%);
-        right: 6px;
         height: 36px;
         font-size: s.$text-base;
         padding: 0 1.15rem;

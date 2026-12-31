@@ -25,5 +25,10 @@ const dietLabelsOptions: { label: string; value: string }[] = [
   { value: 'Low-Sodium', label: 'Low Sodium' },
 ]
 
-export { dietLabelsOptions }
+/** What people read for a stored diet label: "GLUTEN_FREE" is "Gluten Free". */
+const formatDietLabel = (value: string): string =>
+  dietLabelsOptions.find(o => o.value === value)?.label ??
+  value.replace(/[-_]/g, ' ')
+
+export { dietLabelsOptions, formatDietLabel }
 export default dietLabels
