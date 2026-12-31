@@ -85,7 +85,7 @@ const ProductShowcase: FC = () => (
     <div className='about-card'>
       <div className='about-card-media'>
         <UtensilsIcon className='about-card-media-icon' aria-hidden='true' />
-        <span className='about-card-price'>$3.18/serv</span>
+        <span className='about-card-price'>$3.18/serving</span>
       </div>
       <div className='about-card-body'>
         <p className='about-card-title'>Tuscan Chicken Skillet</p>

@@ -1,4 +1,4 @@
-import { ChevronRightIcon, ClockIcon, StarOutlineIcon } from 'src/Components/icons'
+import { ChevronRightIcon, ClockIcon } from 'src/Components/icons'
 import React, { FC } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueries } from '@tanstack/react-query'
@@ -17,7 +17,11 @@ import { RECIPES_PATH } from 'src/routes'
 import { useRecipeLink } from 'src/util/recipePrefetch'
 import { RecipeCardType } from 'types'
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
-import { skeletonColor, fmtPrice, ratingLabel } from './homeFormat'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
+import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
+import { formatPrice } from 'src/util/formatPrice'
+import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 
 const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
   const { srcSet, onVariantError } = useRecipeImageSrcSet(
@@ -38,12 +42,15 @@ const MealRow: FC<{ recipe: RecipeCardType }> = ({ recipe }) => {
           onError={onVariantError}
         />
         <div className='info'>
-          <span className='title'>{recipe.title}</span>
+          <span className='title'>{capitalize(recipe.title)}</span>
           <span className='sub'>
-            <ClockIcon /> {recipe.totalTime}m
-            {' · '}
-            <StarOutlineIcon /> {ratingLabel(recipe.rating)}
-            {recipe.servingPrice != null && recipe.servingPrice > 0 && <> {' · '} {fmtPrice(recipe.servingPrice)}</>}
+            <span>
+              <ClockIcon /> {formatDuration(recipe.totalTime)}
+            </span>
+            {recipe.servingPrice != null && recipe.servingPrice > 0 && (
+              <span>{formatPrice(recipe.servingPrice)}/serving</span>
+            )}
+            <RecipeRating rating={recipe.rating} />
           </span>
         </div>
       </Link>

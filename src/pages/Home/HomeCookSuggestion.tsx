@@ -1,4 +1,4 @@
-import { ClockIcon, CloseIcon, DiceIcon, StarOutlineIcon } from 'src/Components/icons'
+import { ClockIcon, CloseIcon, DiceIcon } from 'src/Components/icons'
 import React, { FC, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import Modal from 'react-modal'
@@ -8,7 +8,11 @@ import RecipeAPI from 'src/api/recipes'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { CARD_IMAGE_MAX_WIDTH } from 'src/util/recipeImageVariants'
 import { RecipeCardType } from 'types'
-import { fmtPrice, ratingLabel, skeletonColor } from './homeFormat'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
+import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
+import { formatPrice } from 'src/util/formatPrice'
+import { skeletonBase as skeletonColor } from 'src/util/loadingStyles'
 import { bareModalStyles } from 'src/util/modalStyles'
 import './HomeCookSuggestion.scss'
 
@@ -93,7 +97,7 @@ const HomeCookSuggestion: FC = () => {
                   onError={onVariantError}
                 />
                 {pick.servingPrice != null && pick.servingPrice > 0 && (
-                  <span className='price-chip'>{fmtPrice(pick.servingPrice)}/serv</span>
+                  <span className='price-chip'>{formatPrice(pick.servingPrice)}/serving</span>
                 )}
                 {isPending && (
                   <div className='reroll-veil' aria-hidden>
@@ -102,10 +106,10 @@ const HomeCookSuggestion: FC = () => {
                 )}
               </div>
               <div className='body'>
-                <h3>{pick.title}</h3>
+                <h3>{capitalize(pick.title)}</h3>
                 <div className='meta'>
-                  <span><ClockIcon /> {pick.totalTime}m</span>
-                  <span><StarOutlineIcon /> {ratingLabel(pick.rating)}</span>
+                  <span><ClockIcon /> {formatDuration(pick.totalTime)}</span>
+                  <RecipeRating rating={pick.rating} />
                   {pick.cuisine && <span className='cuisine'>{pick.cuisine}</span>}
                 </div>
                 <div className='actions'>

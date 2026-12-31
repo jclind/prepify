@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, BookmarkIcon, ClockIcon, EyeIcon, StarOutlineIcon, TrendingUpIcon } from 'src/Components/icons'
+import { ArrowUpRightIcon, BookmarkIcon, ClockIcon, EyeIcon, TrendingUpIcon } from 'src/Components/icons'
 import React, { FC } from 'react'
 import { Link } from 'react-router-dom'
 import Skeleton from 'react-loading-skeleton'
@@ -8,7 +8,9 @@ import 'react-loading-skeleton/dist/skeleton.css'
 
 import './UserRecipeThumbnail.scss'
 import { CreatedRecipeCardType } from 'types'
-import { formatRating } from 'src/util/formatRating'
+import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
+import { capitalize } from 'src/util/capitalize'
+import { formatDuration } from 'src/util/formatDuration'
 import { formatCompactCount } from 'src/util/formatCompactCount'
 import { formatPrice } from 'src/util/formatPrice'
 import { formatDate } from 'src/util/formatDate'
@@ -66,11 +68,11 @@ const UserRecipeThumbnail: FC<UserRecipeThumbnailType> = ({
           {isLoading ? (
             <Skeleton inline baseColor={skeletonColor} height={20} width={'14ch'} />
           ) : (
-            <h3 className='title'>{recipe!.title}</h3>
+            <h3 className='title'>{capitalize(recipe!.title)}</h3>
           )}
           {!isLoading && (
             <div className='sub'>
-              {price && <span className='price'>{price} / serving</span>}
+              {price && <span className='price'>{price}/serving</span>}
               {createdDate && <span className='date'>{createdDate}</span>}
             </div>
           )}
@@ -113,25 +115,15 @@ const UserRecipeThumbnail: FC<UserRecipeThumbnailType> = ({
           <ClockIcon />
           {isLoading ? (
             <Skeleton inline baseColor={skeletonColor} width={50} />
-          ) : recipe!.totalTime > 1 ? (
-            `${recipe!.totalTime} mins`
           ) : (
-            `${recipe!.totalTime} min`
+            formatDuration(recipe!.totalTime)
           )}
         </span>
-        <span>
-          <StarOutlineIcon />
-          {isLoading ? (
-            <Skeleton inline baseColor={skeletonColor} width={50} />
-          ) : Number(recipe!.rating.rateCount) === 0 ? (
-            'New'
-          ) : (
-            <>
-              {formatRating(recipe!.rating.rateValue, recipe!.rating.rateCount)}{' '}
-              ({recipe!.rating.rateCount})
-            </>
-          )}
-        </span>
+        {isLoading ? (
+          <Skeleton inline baseColor={skeletonColor} width={50} />
+        ) : (
+          <RecipeRating rating={recipe!.rating} />
+        )}
       </div>
     </>
   )
