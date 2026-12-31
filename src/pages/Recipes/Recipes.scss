@@ -211,6 +211,19 @@
     }
   }
 
+  // ---- Price and time, one tap each ----
+  // The loading outline in index.html leaves room for this row.
+  .recipes-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.8rem;
+    .recipes-chip {
+      box-sizing: border-box;
+      height: 36px;
+    }
+  }
+
   // ---- Active filter chips ----
   .recipes-active {
     display: flex;
