@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
@@ -11,7 +12,7 @@ const change = (input: HTMLInputElement, value: string) =>
 // it should hydrate them from the object members instead.
 describe('TimeInput hydration', () => {
   const renderWith = (val: { hours: number; minutes: number } | null) => {
-    render(<TimeInput label='Prep time' val={val} setVal={vi.fn()} />)
+    render(<TimeInput label='Prep' val={val} setVal={vi.fn()} />)
     const [hours, minutes] = screen.getAllByPlaceholderText('0') as HTMLInputElement[]
     return { hours, minutes }
   }
@@ -37,7 +38,7 @@ describe('TimeInput hydration', () => {
 describe('TimeInput clear-both-fields', () => {
   it('emits null once the user empties both fields', () => {
     const setVal = vi.fn()
-    render(<TimeInput label='Prep time' val={{ hours: 2, minutes: 15 }} setVal={setVal} />)
+    render(<TimeInput label='Prep' val={{ hours: 2, minutes: 15 }} setVal={setVal} />)
     const [hours, minutes] = screen.getAllByPlaceholderText('0') as HTMLInputElement[]
     // Sanity: hydrated from the object.
     expect(hours.value).toBe('2')
@@ -56,7 +57,17 @@ describe('TimeInput clear-both-fields', () => {
     const setVal = vi.fn()
     // Fields start empty while the parent already holds a value; the hydration
     // pass must not be mistaken for a user clear.
-    render(<TimeInput label='Prep time' val={{ hours: 1, minutes: 30 }} setVal={setVal} />)
+    render(<TimeInput label='Prep' val={{ hours: 1, minutes: 30 }} setVal={setVal} />)
     expect(setVal).not.toHaveBeenCalledWith(null)
   })
+})
+
+it('asks for hours or minutes, not both', async () => {
+  render(<TimeInput label='Prep' required val={null} setVal={vi.fn()} />)
+  const hours = screen.getByLabelText('Prep hours')
+  const minutes = screen.getByLabelText('Prep minutes')
+  expect(hours).toBeRequired()
+  expect(minutes).toBeRequired()
+  await userEvent.type(minutes, '15')
+  expect(hours).not.toBeRequired()
 })

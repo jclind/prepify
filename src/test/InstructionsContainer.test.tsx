@@ -27,7 +27,7 @@ vi.mock('src/pages/AddRecipe/Instructions/InstructionList/InstructionList', () =
 vi.mock('src/pages/AddRecipe/AddLabel/AddLabel', () => ({
   default: ({ addToList }: any) => (
     <button onClick={() => addToList({ id: 'lbl-new', label: 'For the sauce' })}>
-      Add Label
+      Add section
     </button>
   ),
 }))
@@ -69,10 +69,10 @@ describe('InstructionsContainer', () => {
   it('a section label takes no step number', async () => {
     const user = userEvent.setup()
     render(<Wrapper />)
-    const input = screen.getByPlaceholderText('Add instruction for your recipe.')
+    const input = screen.getByPlaceholderText('e.g. Boil the rice, press Enter')
     await user.type(input, 'Boil the pasta')
     await user.keyboard('{Enter}')
-    await user.click(screen.getByText('Add Label'))
+    await user.click(screen.getByText('Add section'))
     await user.type(input, 'Melt the butter')
     await user.keyboard('{Enter}')
     await user.type(input, 'Stir in the flour')

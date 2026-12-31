@@ -15,6 +15,8 @@ type RecipeFormTextAreaProps = {
   // Accessibility: flag the field as invalid and point it at its error message.
   invalid?: boolean
   describedBy?: string
+  ariaLabel?: string
+  required?: boolean
 }
 
 const RecipeFormTextArea: FC<RecipeFormTextAreaProps> = ({
@@ -30,6 +32,8 @@ const RecipeFormTextArea: FC<RecipeFormTextAreaProps> = ({
   onBlur,
   invalid,
   describedBy,
+  ariaLabel,
+  required,
 }) => {
   const handleChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value
@@ -57,6 +61,8 @@ const RecipeFormTextArea: FC<RecipeFormTextAreaProps> = ({
           onBlur={onBlur}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
+          aria-label={ariaLabel}
+          required={required}
         />
       </div>
     </label>
