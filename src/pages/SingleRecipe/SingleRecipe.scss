@@ -24,7 +24,7 @@ $soft-radius: 16px;
     // kebab (taller than the back link) appears on load — it's absent during
     // loading and for owners, so without this the whole page shifts down.
     min-height: 30px;
-    .sr-back {
+    .sr-back, .sr-share {
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
@@ -35,6 +35,17 @@ $soft-radius: 16px;
       svg { font-size: s.$text-xl; }
       &:hover { color: s.$primary; }
       &:focus-visible { @include s.outline(); }
+    }
+    .sr-corner { display: flex; align-items: center; gap: 0.5rem; }
+    .sr-share {
+      gap: 0.45rem;
+      min-height: 30px;
+      padding: 0 0.35rem;
+      border: none;
+      background: none;
+      font-family: inherit;
+      cursor: pointer;
+      svg { font-size: s.$text-md; }
     }
   }
   > .recipe-controls-container { margin-bottom: 1.5rem; }

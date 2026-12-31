@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
+import { ArrowLeftIcon, CheckCircleIcon, ClockIcon, GroupAddIcon, MinusIcon, PlusIcon, ShareIcon, ShoppingBasketIcon, StarFilledIcon, StarOutlineIcon, TagIcon } from 'src/Components/icons'
 import React, { FC, useState, useEffect, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useParams, Link } from 'react-router-dom'
@@ -23,6 +23,7 @@ import PrintableRecipe from 'src/pages/SingleRecipe/PrintableRecipe/PrintableRec
 import ReportControl from 'src/Components/ReportControl/ReportControl'
 import AdminRecipeControls from 'src/Components/AdminRecipeControls/AdminRecipeControls'
 import { SITE_URL, DEFAULT_OG_IMAGE } from 'src/util/seo'
+import { shareLink } from 'src/util/shareLink'
 import UserAvatar from 'src/Components/UserAvatar/UserAvatar'
 
 import { useDelayedLoading } from 'src/hooks/useDelayedLoading'
@@ -318,11 +319,34 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
             </Link>
             {/* Quick-access report kebab (the quiet footer link below stays too).
                 Hidden for the owner; logged-out clicks nudge to log in. */}
-            {currRecipe && !isOwner && (
-              <ReportControl
-                variant='menu'
-                target={{ targetType: 'recipe', recipeId: currRecipe._id }}
-              />
+            {currRecipe && (
+              <div className='sr-corner'>
+                {/* A recipe held for review or taken down is "not found" for
+                    everyone the link would go to. */}
+                {(currRecipe.status ?? 'active') === 'active' && (
+                  <button
+                    type='button'
+                    className='sr-share'
+                    onClick={() =>
+                      shareLink(
+                        {
+                          title: recipeTitleTag,
+                          url: `${window.location.origin}/recipes/${currRecipe._id}`,
+                        },
+                        'Recipe link copied.'
+                      )
+                    }
+                  >
+                    <ShareIcon /> Share
+                  </button>
+                )}
+                {!isOwner && (
+                  <ReportControl
+                    variant='menu'
+                    target={{ targetType: 'recipe', recipeId: currRecipe._id }}
+                  />
+                )}
+              </div>
             )}
           </div>
 
