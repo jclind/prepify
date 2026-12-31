@@ -30,20 +30,6 @@
       font-weight: 600;
       margin-bottom: 1.5rem;
     }
-
-    .draft-notice {
-      background: s.$alert-warning-amber;
-      border: 1px solid s.$alert-warning-amber-border;
-      color: s.$alert-warning-amber-text;
-      border-radius: s.$border-radius;
-      padding: 1rem 1.25rem;
-      font-size: s.$text-base;
-      line-height: 1.6;
-
-      strong {
-        font-weight: 700;
-      }
-    }
   }
 
   .legal-document-body {
