@@ -144,6 +144,36 @@ describe('GET /recipes sorting & filters', () => {
     expect(res.body.recipeList.map((r) => r._id)).toEqual(['s-a'])
   })
 
+  it('priceUnder keeps recipes under that many cents, not at it, and drops unpriced ones', async () => {
+    await getDB().collection('recipes').insertOne({ ...BASE_RECIPE, _id: 's-unpriced', servingPrice: 0 })
+    const res = await request(server).get('/api/recipes?priceUnder=300')
+    expect(res.status).toBe(200)
+    expect(res.body.recipeList.map((r) => r._id).sort()).toEqual(['s-a', 's-c'])
+    expect(res.body.total_results).toBe(2)
+  })
+
+  it('maxTime keeps recipes at or under that many minutes, and combines with the rest', async () => {
+    const quick = await request(server).get('/api/recipes?maxTime=30')
+    expect(quick.body.recipeList.map((r) => r._id).sort()).toEqual(['s-a', 's-c'])
+
+    const both = await request(server).get('/api/recipes?maxTime=30&priceUnder=200&diets=vegan')
+    expect(both.body.recipeList.map((r) => r._id)).toEqual(['s-a'])
+  })
+
+  it.each(['abc', '-5', '0', '', 'Infinity', 'NaN'])('ignores a limit of "%s"', async (value) => {
+    const res = await request(server).get(`/api/recipes?priceUnder=${value}&maxTime=${value}`)
+    expect(res.status).toBe(200)
+    expect(res.body.recipeList).toHaveLength(3)
+  })
+
+  it('survives a repeated or bracketed limit', async () => {
+    const twice = await request(server).get('/api/recipes?priceUnder=201&priceUnder=300')
+    expect(twice.body.recipeList).toHaveLength(2)
+    const operator = await request(server).get('/api/recipes?priceUnder[$gt]=0')
+    expect(operator.status).toBe(200)
+    expect(operator.body.recipeList).toHaveLength(3)
+  })
+
   it('ignores a prototype-polluting order value (no 500)', async () => {
     const res = await request(server).get('/api/recipes?order=constructor')
     expect(res.status).toBe(200)
