@@ -62,6 +62,7 @@
       border-radius: s.$radius-md;
       font-size: s.$text-sm;
       cursor: pointer;
+      @include s.select-chevron;
     }
   }
 

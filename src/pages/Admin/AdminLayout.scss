@@ -65,27 +65,54 @@
     }
   }
 
+  .admin-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: s.$radius-sm;
+    color: s.$admin-on-chrome;
+    font-size: s.$text-sm;
+    text-decoration: none;
+    transition: color 0.15s;
+
+    &:hover {
+      color: s.$white;
+    }
+  }
+
   .admin-content {
     flex: 1;
+    min-width: 0;
     padding: 2rem;
     overflow-x: auto;
   }
 }
 
+// Phones: the name and the way back on the first row, then the pages, wrapping so
+// all of them show.
 @include s.below(s.$bp-xl) {
   .admin-layout {
     flex-direction: column;
 
     .admin-sidebar {
+      box-sizing: border-box;
       width: 100%;
-      flex-direction: row;
+      flex-flow: row wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 0.75rem;
       padding: 1rem;
+
+      .admin-nav {
+        order: 1;
+        width: 100%;
+        flex-flow: row wrap;
+      }
     }
 
-    .admin-nav {
-      flex-direction: row;
+    .admin-back {
+      padding: 0;
     }
 
     .admin-content {

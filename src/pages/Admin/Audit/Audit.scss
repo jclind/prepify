@@ -39,6 +39,7 @@
       border-radius: s.$radius-md;
       font-size: s.$text-sm;
       cursor: pointer;
+      @include s.select-chevron;
     }
 
     .target-tabs {
@@ -50,7 +51,7 @@
         border: 1px solid s.$admin-slate-300;
         background: s.$white;
         color: s.$admin-slate-600;
-        padding: 0.35rem 0.8rem;
+        padding: 0.4rem 0.8rem;
         border-radius: s.$radius-pill;
         font-size: s.$text-sm;
         cursor: pointer;
@@ -146,7 +147,7 @@
     .audit-time {
       margin: 0.25rem 0 0;
       font-size: s.$text-fine;
-      color: s.$admin-slate-400;
+      color: s.$admin-slate-500;
     }
   }
 
