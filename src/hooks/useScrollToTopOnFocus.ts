@@ -21,13 +21,16 @@ export const useScrollToTopOnFocus = (
     if (!enabled || !window.matchMedia?.(MOBILE_QUERY).matches) return
 
     // Not window.scrollTo: <body> is what scrolls here (index.scss).
-    const scroll = () =>
-      ref.current?.scrollIntoView({
+    const scroll = () => {
+      // The keyboard closing is a resize too. Don't pull back someone who left.
+      if (!ref.current?.contains(document.activeElement)) return
+      ref.current.scrollIntoView({
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
           ? 'auto'
           : 'smooth',
         block: 'start',
       })
+    }
 
     stopRef.current?.()
     const viewport = window.visualViewport

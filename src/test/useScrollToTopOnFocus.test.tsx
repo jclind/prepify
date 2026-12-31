@@ -1,6 +1,6 @@
 import React, { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { useScrollToTopOnFocus } from 'src/hooks/useScrollToTopOnFocus'
 
 const scrollIntoView = vi.fn()
@@ -17,7 +17,7 @@ const Box = ({ enabled = true }: { enabled?: boolean }) => {
   )
 }
 
-const focus = () => fireEvent.focus(screen.getByLabelText('box'))
+const focus = () => act(() => screen.getByLabelText('box').focus())
 const keyboardOpens = () => act(() => void viewport.dispatchEvent(new Event('resize')))
 
 describe('useScrollToTopOnFocus', () => {
@@ -50,6 +50,14 @@ describe('useScrollToTopOnFocus', () => {
     render(<Box />)
     focus()
     vi.advanceTimersByTime(1000)
+    keyboardOpens()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it("doesn't pull back a visitor who tapped away", () => {
+    render(<Box />)
+    focus()
+    act(() => screen.getByLabelText('box').blur())
     keyboardOpens()
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
   })
