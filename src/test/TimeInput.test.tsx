@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
@@ -59,4 +60,14 @@ describe('TimeInput clear-both-fields', () => {
     render(<TimeInput label='Prep' val={{ hours: 1, minutes: 30 }} setVal={setVal} />)
     expect(setVal).not.toHaveBeenCalledWith(null)
   })
+})
+
+it('asks for hours or minutes, not both', async () => {
+  render(<TimeInput label='Prep' required val={null} setVal={vi.fn()} />)
+  const hours = screen.getByLabelText('Prep hours')
+  const minutes = screen.getByLabelText('Prep minutes')
+  expect(hours).toBeRequired()
+  expect(minutes).toBeRequired()
+  await userEvent.type(minutes, '15')
+  expect(hours).not.toBeRequired()
 })
