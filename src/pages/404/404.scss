@@ -87,10 +87,8 @@
       color: s.$secondary-text;
       .contact-link {
         color: s.$secondary-accessible;
-        text-decoration: none;
-        &:hover {
-          text-decoration: underline;
-        }
+        text-decoration: underline;
+        &:hover { text-decoration-thickness: 2px; }
       }
     }
     // `.btn .btn--primary` — kept oversized on this hero 404: larger padding,
