@@ -76,16 +76,18 @@ describe('useScrollToTopOnFocus', () => {
     expect(document.body.scrollTop).toBe(40)
   })
 
-  it("doesn't pull back a visitor who dragged the page or tapped away", () => {
+  it.each(['touchmove', 'wheel'])("doesn't pull back a visitor who scrolls (%s)", event => {
     render(<Box />)
     focus()
-    window.dispatchEvent(new Event('touchmove'))
+    window.dispatchEvent(new Event(event))
     document.body.scrollTop = 40
     shiftScreen(0, 'resize')
     vi.advanceTimersByTime(1000)
     expect(document.body.scrollTop).toBe(40)
+  })
 
-    blur()
+  it("doesn't pull back a visitor who tapped away", () => {
+    render(<Box />)
     focus()
     blur()
     document.body.scrollTop = 40

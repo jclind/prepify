@@ -42,6 +42,7 @@ export const useScrollToTopOnFocus = (
       viewport?.removeEventListener('resize', place)
       viewport?.removeEventListener('scroll', place)
       window.removeEventListener('touchmove', stop)
+      window.removeEventListener('wheel', stop)
     }
     const timer = window.setTimeout(() => {
       place()
@@ -49,8 +50,9 @@ export const useScrollToTopOnFocus = (
     }, SETTLE)
     viewport?.addEventListener('resize', place)
     viewport?.addEventListener('scroll', place)
-    // Once the visitor drags the page, it's theirs.
+    // Once the visitor scrolls the page, it's theirs.
     window.addEventListener('touchmove', stop, { passive: true })
+    window.addEventListener('wheel', stop, { passive: true })
     stopRef.current = stop
     place()
   }, [ref, enabled])
