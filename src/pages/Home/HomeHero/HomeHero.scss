@@ -62,11 +62,35 @@
   }
 }
 
+// Side by side, or stacked on a phone.
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+// Outlined in white, so "What should I cook?" stays the main one.
+.hero-budget {
+  // The height the icon gives the button beside it.
+  box-sizing: border-box;
+  height: 44.4px;
+  padding: 0 1.4rem;
+  font-size: s.$text-md;
+  color: s.$white;
+  border-color: rgba(s.$white, 0.75);
+  text-decoration: none;
+
+  &:hover {
+    background: rgba(s.$white, 0.15);
+    border-color: s.$white;
+  }
+}
+
 // "What should I cook?" trigger button, living in the hero overlay under the
 // search input. Clicking opens a spotlight modal (HomeCookSuggestion.scss); the
 // button itself never moves, so nothing on the page shifts.
 .home-cook-suggestion {
-  margin-top: 1.25rem;
   display: flex;
   justify-content: center;
 
