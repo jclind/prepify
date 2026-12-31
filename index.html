@@ -13,7 +13,8 @@
 
       // The script is 184 kB, more than the app, so it waits until the page has
       // loaded. The calls above are queued until then, with their own times.
-      addEventListener('load', () => {
+      // Only on the live site: local runs, tests and deploy previews aren't visits.
+      if (location.hostname === 'prepifymeals.com') addEventListener('load', () => {
         const load = () => {
           const script = document.createElement('script')
           script.src = 'https://www.googletagmanager.com/gtag/js?id=G-CN5K1P34LE'
