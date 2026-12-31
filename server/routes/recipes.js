@@ -62,6 +62,8 @@ router.get('/recipes', asyncHandler(async (req, res) => {
     tags,
     mealTypes,
     diets,
+    maxPrice,
+    maxTime,
   } = req.query
   // Page-size cap (audit §4.5): a single request can never dump the whole
   // collection. The 'simple' query parser (app.js) guarantees every value is
@@ -124,6 +126,18 @@ router.get('/recipes', asyncHandler(async (req, res) => {
       filter.nutritionLabels = { $all: dietList }
     }
   }
+
+  // The most a serving may cost, in cents, and the most minutes a recipe may
+  // take. Anything but a positive number is ignored, like the other filters. A
+  // price of 0 means nobody could price it, not that it's free.
+  const asLimit = (v) => {
+    const n = Number(asText(v))
+    return Number.isFinite(n) && n > 0 ? n : null
+  }
+  const priceLimit = asLimit(maxPrice)
+  if (priceLimit) filter.servingPrice = { $gt: 0, $lte: priceLimit }
+  const timeLimit = asLimit(maxTime)
+  if (timeLimit) filter.totalTime = { $lte: timeLimit }
 
   // Sort options exposed by the browse UI. `createdAt` is a millisecond-epoch
   // string of fixed (13-digit) width, so a lexicographic sort matches
