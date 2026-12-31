@@ -66,6 +66,51 @@ describe('buildRecipeJsonLd', () => {
     expect('aggregateRating' in ld).toBe(false)
   })
 
+  it('divides calories by the servings, not by the yield Edamam guessed', () => {
+    const recipe = {
+      ...baseRecipe,
+      nutritionData: { calories: 2000, yield: 10 } as RecipeType['nutritionData'],
+    }
+    expect(buildRecipeJsonLd(recipe, PAGE_URL).nutrition).toEqual({
+      '@type': 'NutritionInformation',
+      calories: '500 calories',
+    })
+  })
+
+  it('sends dates as ISO 8601, and leaves out one it cannot read', () => {
+    const recipe = { ...baseRecipe, createdAt: '1793574413455', editedAt: '1793589762988' }
+    const ld = buildRecipeJsonLd(recipe, PAGE_URL)
+    expect(ld.datePublished).toBe('2026-11-01T23:06:53.455Z')
+    expect(ld.dateModified).toBe('2026-11-02T03:22:42.988Z')
+    const unreadable = buildRecipeJsonLd({ ...recipe, createdAt: 'soon' }, PAGE_URL)
+    expect('datePublished' in unreadable).toBe(false)
+  })
+
+  it('sends the course, cuisine, diets, and ingredients as the author wrote them', () => {
+    const recipe = {
+      ...baseRecipe,
+      mealTypes: ['Lunch', 'Quick', 'Dinner'],
+      nutritionLabels: ['GLUTEN_FREE', 'High-Protein'],
+      ingredients: [
+        {
+          id: 'i1',
+          parsedIngredient: {
+            quantity: 12,
+            unit: 'ounce',
+            ingredient: 'spaghetti',
+            originalIngredientString: '12 ounces spaghetti',
+          },
+        },
+      ] as unknown as RecipeType['ingredients'],
+    }
+    expect(buildRecipeJsonLd(recipe, PAGE_URL)).toMatchObject({
+      recipeCategory: 'Lunch, Dinner',
+      recipeCuisine: 'Mexican',
+      keywords: 'Quick, Gluten Free, High Protein',
+      recipeIngredient: ['12 ounces spaghetti'],
+    })
+  })
+
   it('includes aggregateRating only when there is at least one rating', () => {
     const rated = { ...baseRecipe, rating: { rateCount: 12, rateValue: 4.3333 } }
     const ld = buildRecipeJsonLd(rated, PAGE_URL)
