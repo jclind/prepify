@@ -3156,4 +3156,12 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   [#544](https://github.com/jclind/prepify/pull/544) five accessibility fixes, [#545](https://github.com/jclind/prepify/pull/545) a Share button on recipe pages, [#547](https://github.com/jclind/prepify/pull/547) and [#546](https://github.com/jclind/prepify/pull/546) ingredient lines read the
   way the author typed them. Codex and Neon reviewed all ten. All of it was tested together as [#563](https://github.com/jclind/prepify/pull/563), a preview that was
   closed unmerged: the whole user journey in Chromium and WebKit at phone and laptop sizes, and the link previews on
-  Netlify's own servers. Not released yet.
+  Netlify's own servers. Released in [#565](https://github.com/jclind/prepify/pull/565); `/version`
+  showed `463ac99`.
+- **2026-12-31** — 1.2.31 on `development`: fifteen changes from a review of every page. Browsing: [#550](https://github.com/jclind/prepify/pull/550) meal links that open
+  that meal and a recipe count, [#560](https://github.com/jclind/prepify/pull/560) and [#561](https://github.com/jclind/prepify/pull/561) price and time buttons, [#551](https://github.com/jclind/prepify/pull/551) readable diet labels in search,
+  [#555](https://github.com/jclind/prepify/pull/555) one format for time, price and ratings, [#556](https://github.com/jclind/prepify/pull/556) sharper portrait photos. Home: [#554](https://github.com/jclind/prepify/pull/554) a white headline,
+  [#562](https://github.com/jclind/prepify/pull/562) a "Browse under $3" button. Recipe page: [#557](https://github.com/jclind/prepify/pull/557) steps in one column and daily values. Create Recipe:
+  [#549](https://github.com/jclind/prepify/pull/549) the bottom bar sticks, [#559](https://github.com/jclind/prepify/pull/559) clearer labels. Admin: [#548](https://github.com/jclind/prepify/pull/548) the New recipes chart, [#552](https://github.com/jclind/prepify/pull/552) a menu that
+  fits a phone. Also [#553](https://github.com/jclind/prepify/pull/553) small fixes and [#558](https://github.com/jclind/prepify/pull/558) the Privacy page. Codex reviewed all fifteen. They were tested
+  together on top of 1.2.30. Not released yet.
