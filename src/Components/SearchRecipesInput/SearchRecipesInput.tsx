@@ -8,6 +8,7 @@ import { capitalize } from 'src/util/capitalize'
 import RecipeRating from 'src/Components/RecipeRating/RecipeRating'
 import RecipeAPI from 'src/api/recipes'
 import { useDebounce } from 'src/hooks/useDebounce'
+import { useScrollToTopOnFocus } from 'src/hooks/useScrollToTopOnFocus'
 import { useRecipeImageSrcSet } from 'src/hooks/useRecipeImageSrcSet'
 import { usePrefetchRecipe } from 'src/util/recipePrefetch'
 import { RecipeSearchResponseType } from 'types'
@@ -62,11 +63,14 @@ const ResultPhoto: FC<{ url: string }> = ({ url }) => {
 type SearchRecipesInputProps = {
   defaultVal?: string
   autoComplete: boolean
+  /** On a phone, move the box to the top of the screen when it's tapped. */
+  scrollToTopOnFocus?: boolean
 }
 
 const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
   defaultVal,
   autoComplete,
+  scrollToTopOnFocus = false,
 }) => {
   const inputId = useId()
   const listboxId = useId()
@@ -132,6 +136,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
   const listRef = useRef<HTMLUListElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   useOutsideAlerter(wrapperRef, setIsBlurred)
+  const scrollToTop = useScrollToTopOnFocus(wrapperRef, scrollToTopOnFocus)
 
   // Reset the keyboard highlight whenever the query changes or the popup
   // opens/closes, so a reopened dropdown never starts on a stale row.
@@ -297,7 +302,10 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
             setIsBlurred(false)
           }}
           value={searchRecipeVal}
-          onFocus={() => setIsBlurred(false)}
+          onFocus={() => {
+            setIsBlurred(false)
+            scrollToTop()
+          }}
           onKeyDown={handleKeyDown}
         />
         {searchRecipeVal && (

@@ -31,7 +31,7 @@ const HomeHero: FC = () => {
       </picture>
       <div className='hero-overlay'>
         <h1 className='text'>Save money. Reduce stress. Be healthy.</h1>
-        <SearchRecipesInput autoComplete={true} />
+        <SearchRecipesInput autoComplete={true} scrollToTopOnFocus />
         <div className='hero-actions'>
           <HomeCookSuggestion />
           <Link to={`${RECIPES_PATH}?priceUnder=300`} className='hero-budget btn'>
