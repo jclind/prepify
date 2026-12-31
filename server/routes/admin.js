@@ -62,14 +62,23 @@ function buildDailySeries(aggRows, days, now = new Date()) {
 
 // One aggregation that buckets a collection's `createdAt` by UTC day since the
 // cutoff. Returns rows shaped for buildDailySeries.
-function dailyCreatedAgg(db, collection, cutoff) {
+//
+// Reports and usernames store a Date. Recipes store the epoch in milliseconds as
+// a string, and MongoDB never matches a string against a Date, so those need
+// `epochString`. Every such string has 13 digits until 2286, so comparing them as
+// text sorts by time and still uses the createdAt index.
+function dailyCreatedAgg(db, collection, cutoff, { epochString = false } = {}) {
+  const createdAt = epochString
+    ? { $gte: String(cutoff.getTime()), $regex: /^\d{13}$/ }
+    : { $gte: cutoff }
+  const date = epochString ? { $toDate: { $toLong: '$createdAt' } } : '$createdAt'
   return db
     .collection(collection)
     .aggregate([
-      { $match: { createdAt: { $gte: cutoff } } },
+      { $match: { createdAt } },
       {
         $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'UTC' } },
+          _id: { $dateToString: { format: '%Y-%m-%d', date, timezone: 'UTC' } },
           count: { $sum: 1 },
         },
       },
@@ -437,7 +446,7 @@ router.get('/admin/analytics', verifyToken, requireAdmin, asyncHandler(async (re
     // content republished. See moderation follow-ups (approve/restore path).
     db.collection('reports').countDocuments({ source: 'automod', status: 'dismissed' }),
     dailyCreatedAgg(db, 'reports', cutoff),
-    dailyCreatedAgg(db, 'recipes', cutoff),
+    dailyCreatedAgg(db, 'recipes', cutoff, { epochString: true }),
     dailyCreatedAgg(db, 'usernames', cutoff),
     db
       .collection('auditLog')
