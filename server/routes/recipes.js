@@ -62,7 +62,7 @@ router.get('/recipes', asyncHandler(async (req, res) => {
     tags,
     mealTypes,
     diets,
-    maxPrice,
+    priceUnder,
     maxTime,
   } = req.query
   // Page-size cap (audit §4.5): a single request can never dump the whole
@@ -127,15 +127,15 @@ router.get('/recipes', asyncHandler(async (req, res) => {
     }
   }
 
-  // The most a serving may cost, in cents, and the most minutes a recipe may
-  // take. Anything but a positive number is ignored, like the other filters. A
+  // What a serving must cost less than, in cents, and the most minutes a recipe
+  // may take. Anything but a positive number is ignored, like the other filters. A
   // price of 0 means nobody could price it, not that it's free.
   const asLimit = (v) => {
     const n = Number(asText(v))
     return Number.isFinite(n) && n > 0 ? n : null
   }
-  const priceLimit = asLimit(maxPrice)
-  if (priceLimit) filter.servingPrice = { $gt: 0, $lte: priceLimit }
+  const priceLimit = asLimit(priceUnder)
+  if (priceLimit) filter.servingPrice = { $gt: 0, $lt: priceLimit }
   const timeLimit = asLimit(maxTime)
   if (timeLimit) filter.totalTime = { $lte: timeLimit }
 
