@@ -61,6 +61,13 @@ const ImagePicker: React.FC<ImagePickerProps> = ({
       reader.readAsDataURL(file)
       reader.onloadend = () => {
         const img = new Image()
+        // A damaged file has the right type and still can't be shown.
+        img.onerror = () => {
+          // Unless another photo was picked while this one loaded.
+          setImage(current => (current === file ? undefined : current))
+          resetInput()
+          toast.error("That photo couldn't be opened. Please try another one.")
+        }
         img.src = reader.result as string
         img.onload = () => {
           const canvas = document.createElement('canvas')
@@ -118,7 +125,6 @@ const ImagePicker: React.FC<ImagePickerProps> = ({
         // button handles interaction), so we don't nest a control in a button.
         role={imagePreview ? undefined : 'button'}
         tabIndex={imagePreview ? undefined : 0}
-        aria-label={imagePreview ? undefined : 'Select an image'}
         aria-describedby={imagePreview ? undefined : describedBy}
         onKeyDown={
           imagePreview
