@@ -234,6 +234,18 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
     if (index >= 0) setActiveIndex(index)
   }
 
+  const handleClear = () => {
+    setSearchRecipeVal('')
+    inputRef.current?.focus()
+    // On the recipes page a search that's been run is in the URL. Take it off, or
+    // the list stays filtered by words the box no longer shows.
+    const params = new URLSearchParams(search)
+    if (pathname === RECIPES_PATH && params.has('q')) {
+      params.delete('q')
+      navigate({ pathname, search: params.toString() })
+    }
+  }
+
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
 
@@ -294,10 +306,7 @@ const SearchRecipesInput: FC<SearchRecipesInputProps> = ({
               type='button'
               className='search-recipes-clear'
               aria-label='Clear search'
-              onClick={() => {
-                setSearchRecipeVal('')
-                inputRef.current?.focus()
-              }}
+              onClick={handleClear}
             >
               <CloseIcon />
             </button>

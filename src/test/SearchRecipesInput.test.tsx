@@ -151,6 +151,16 @@ describe('SearchRecipesInput — what a result says', () => {
   })
 })
 
+describe('SearchRecipesInput — Clear on the recipes page', () => {
+  it('drops a search that was run, and keeps the filters', async () => {
+    const user = userEvent.setup()
+    renderInput('/recipes?q=chicken&cuisine=Italian')
+    await user.type(screen.getByRole('combobox'), 'chicken')
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(navigateSpy).toHaveBeenCalledWith({ pathname: '/recipes', search: 'cuisine=Italian' })
+  })
+})
+
 describe('SearchRecipesInput — keyboard nav and search submission', () => {
   it('Enter on a highlighted option navigates to it (not a full search)', async () => {
     const user = userEvent.setup()
