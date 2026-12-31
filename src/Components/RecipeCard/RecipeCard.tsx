@@ -47,6 +47,8 @@ type RecipeCardProps = {
   // Extra refresh after a save/membership change (the Saved tab passes this so
   // unsaving/refiling resets its paged grid). Caches always refetch regardless.
   onMutated?: () => void
+  // On screen before any scrolling, so its photo shouldn't wait to be scrolled to.
+  aboveFold?: boolean
 }
 
 /**
@@ -54,7 +56,7 @@ type RecipeCardProps = {
  * cuisine eyebrow, title, and a time/rating meta row. Used by the /recipes
  * page and the account Saved tab.
  */
-const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
+const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated, aboveFold }) => {
   // Hooks must run before the loading early-return below.
   const [imgError, setImgError] = useState(false)
   // Hold a skeleton over the thumb until the image actually decodes (onLoad), so
@@ -129,7 +131,7 @@ const RecipeCard: FC<RecipeCardProps> = ({ recipe, loading, onMutated }) => {
                 srcSet={imgSrcSet}
                 sizes={imgSrcSet ? CARD_IMAGE_SIZES : undefined}
                 alt=''
-                loading='lazy'
+                loading={aboveFold ? 'eager' : 'lazy'}
                 decoding='async'
                 width={300}
                 height={225}

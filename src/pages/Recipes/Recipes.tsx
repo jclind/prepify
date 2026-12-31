@@ -269,8 +269,8 @@ const Recipes: FC = () => {
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <RecipeCard key={i} recipe={null} loading={true} />
                   ))
-                : recipeList.map(recipe => (
-                    <RecipeCard key={recipe._id} recipe={recipe} />
+                : recipeList.map((recipe, i) => (
+                    <RecipeCard key={recipe._id} recipe={recipe} aboveFold={i < 4} />
                   ))}
             </div>
 
