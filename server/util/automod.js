@@ -142,6 +142,7 @@ function gatherRecipeText(body = {}) {
       push(ing.parsedIngredient.ingredient)
       push(ing.parsedIngredient.comment)
       push(ing.parsedIngredient.unit) // shown next to each ingredient
+      push(ing.parsedIngredient.unitPlural) // the same, for more than one
     }
     push(ing.ingredient) // defensive (older/alternate shapes)
     push(ing.name)
