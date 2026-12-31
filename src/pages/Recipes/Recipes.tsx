@@ -142,7 +142,7 @@ const Recipes: FC = () => {
             <h1>Recipes</h1>
             {/* Always here, so screen readers hear the count change. */}
             <span className='recipes-header__count' role='status'>
-              {!!totalResults &&
+              {totalResults !== null &&
                 !failed &&
                 `${totalResults} ${totalResults === 1 ? 'recipe' : 'recipes'}`}
             </span>
