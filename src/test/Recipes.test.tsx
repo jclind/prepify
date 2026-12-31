@@ -113,6 +113,13 @@ describe('Recipes (Browse) page', () => {
     expect(await screen.findByText('18 recipes')).toBeInTheDocument()
   })
 
+  it('says so when none match, for screen readers too', async () => {
+    mockGetAllRecipes.mockResolvedValue({ recipeList: [], total_results: 0 })
+    renderRecipes('/recipes')
+    await screen.findByText('No recipes found')
+    expect(screen.getByRole('status')).toHaveTextContent('0 recipes')
+  })
+
   it('counts one recipe as "1 recipe"', async () => {
     mockGetAllRecipes.mockResolvedValue({
       recipeList: [makeRecipe('r1')],
