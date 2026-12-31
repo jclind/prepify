@@ -124,7 +124,7 @@ const renderAt = (ui: React.ReactNode, initialEntry = '/add-recipe') => {
 }
 
 const titleField = () =>
-  screen.getByPlaceholderText('Add a title to your recipe.')
+  screen.getByPlaceholderText('Name your recipe')
 
 beforeAll(() => {
   HTMLElement.prototype.scrollTo = vi.fn() as any
@@ -172,7 +172,7 @@ describe('AddRecipe draft autosave', () => {
     )
     await waitFor(() =>
       expect(
-        screen.getByPlaceholderText('Add a title to your recipe.')
+        screen.getByPlaceholderText('Name your recipe')
       ).toHaveValue('Resumed In Place')
     )
   })
@@ -185,7 +185,7 @@ describe('AddRecipe draft autosave', () => {
     expect(mockedDraftAPI.getDraft).toHaveBeenCalledWith('draft-9')
     await waitFor(() =>
       expect(
-        screen.getByPlaceholderText('Add a title to your recipe.')
+        screen.getByPlaceholderText('Name your recipe')
       ).toHaveValue('Leftover Stew')
     )
     // Resuming alone must not create a brand-new draft.
@@ -210,7 +210,7 @@ describe('AddRecipe draft autosave', () => {
     // No form to type in, so nothing can be saved over draft-7.
     expect(await screen.findByText('Couldn’t load your draft')).toBeInTheDocument()
     expect(
-      screen.getByPlaceholderText('Add a title to your recipe.')
+      screen.getByPlaceholderText('Name your recipe')
     ).not.toBeVisible()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1700)
@@ -305,7 +305,7 @@ describe('AddRecipe draft autosave', () => {
     )
     // The stale id is dropped, so typing starts a brand-new draft.
     await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
+      screen.getByPlaceholderText('Name your recipe'),
       'Soup'
     )
     await act(async () => {

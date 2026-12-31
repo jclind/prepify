@@ -39,6 +39,8 @@ interface FormInputProps {
   // Accessibility: flag the field as invalid and point it at its error message.
   invalid?: boolean
   describedBy?: string
+  /** Name for screen readers, when no visible label is inside the field. */
+  ariaLabel?: string
 }
 
 const FormInput = ({
@@ -62,6 +64,7 @@ const FormInput = ({
   onBlur,
   invalid,
   describedBy,
+  ariaLabel,
 }: FormInputProps) => {
   // Password fields render a show/hide toggle and swap their input type.
   const [show, setShow] = useState(false)
@@ -107,6 +110,7 @@ const FormInput = ({
           onBlur={onBlur}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
+          aria-label={ariaLabel}
         />
         {isPassword && (
           <button

@@ -63,7 +63,8 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
     <div className='ingredients-container'>
       <FormInput
         size='compact'
-        placeholder='Add instruction for your recipe.'
+        ariaLabel='Add a step'
+        placeholder='e.g. Boil the rice, press Enter'
         val={inputVal}
         setVal={setInputVal}
         onEnter={handleEnter}

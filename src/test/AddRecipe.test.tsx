@@ -235,14 +235,14 @@ const renderAddRecipe = (
 }
 
 const fillAllFields = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.type(screen.getByPlaceholderText('Add a title to your recipe.'), 'My Great Recipe')
+  await user.type(screen.getByPlaceholderText('Name your recipe'), 'My Great Recipe')
   await user.click(screen.getByTestId('set-image'))
   await user.type(
-    screen.getByPlaceholderText('Add a description to your recipe'),
+    screen.getByPlaceholderText('Describe it in a sentence or two'),
     'A delicious recipe'
   )
   await user.type(
-    screen.getByPlaceholderText('How many servings does your recipe make?'),
+    screen.getByPlaceholderText('How many does it make?'),
     '4'
   )
   await user.click(screen.getAllByTestId('set-time')[0]) // PrepTime
@@ -311,7 +311,7 @@ describe('AddRecipe form', () => {
     await fillAllFields(user)
     // Trailing whitespace on the title must be trimmed out of the payload.
     await user.type(
-      screen.getByPlaceholderText('Add a title to your recipe.'),
+      screen.getByPlaceholderText('Name your recipe'),
       '   '
     )
     await waitFor(() =>
@@ -368,7 +368,7 @@ describe('AddRecipe form', () => {
 
     expect(screen.getByText('Description is required')).toHaveAttribute('role', 'alert')
     expect(
-      screen.getByPlaceholderText('Add a description to your recipe')
+      screen.getByPlaceholderText('Describe it in a sentence or two')
     ).toHaveAccessibleDescription('Description is required')
   })
 
@@ -382,7 +382,7 @@ describe('AddRecipe form', () => {
     await user.click(screen.getByText('Create Recipe'))
     expect(scroll.mock.calls).toEqual([['section-title']])
 
-    await user.type(screen.getByPlaceholderText('Add a title to your recipe.'), 'Soup')
+    await user.type(screen.getByPlaceholderText('Name your recipe'), 'Soup')
     await user.click(screen.getByText('Create Recipe'))
     expect(scroll.mock.calls).toEqual([['section-title'], ['section-image-picker']])
   })
@@ -869,7 +869,7 @@ describe('AddRecipe form', () => {
       // Substantial content, no title — previously never autosaved (the create
       // gate was title-only), so a refresh/navigation lost all of it.
       await user.type(
-        screen.getByPlaceholderText('Add a description to your recipe'),
+        screen.getByPlaceholderText('Describe it in a sentence or two'),
         'Slow-simmered tomato base'
       )
       await user.click(screen.getByTestId('add-ingredient'))
@@ -909,7 +909,7 @@ describe('AddRecipe form', () => {
 
       // The user starts typing a title before the draft comes back.
       await user.type(
-        screen.getByPlaceholderText('Add a title to your recipe.'),
+        screen.getByPlaceholderText('Name your recipe'),
         'My own title'
       )
 
@@ -930,11 +930,11 @@ describe('AddRecipe form', () => {
       // untouched description still hydrates from the draft.
       await waitFor(() =>
         expect(
-          screen.getByPlaceholderText('Add a description to your recipe')
+          screen.getByPlaceholderText('Describe it in a sentence or two')
         ).toHaveValue('Draft description')
       )
       expect(
-        screen.getByPlaceholderText('Add a title to your recipe.')
+        screen.getByPlaceholderText('Name your recipe')
       ).toHaveValue('My own title')
     })
   })
@@ -960,7 +960,7 @@ describe('AddRecipe form', () => {
 
       await tryAgain(user)
       await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
-      const title = screen.getByPlaceholderText('Add a title to your recipe.')
+      const title = screen.getByPlaceholderText('Name your recipe')
       expect(title).not.toBeVisible()
       expect(
         screen.queryByRole('button', { name: 'Create Recipe' })
@@ -970,7 +970,7 @@ describe('AddRecipe form', () => {
       await waitFor(() => expect(title).toBeVisible())
       expect(title).toHaveValue('Recovered draft')
       expect(
-        screen.getByPlaceholderText('Add a description to your recipe')
+        screen.getByPlaceholderText('Describe it in a sentence or two')
       ).toHaveValue('from the server')
     })
 
@@ -991,7 +991,7 @@ describe('AddRecipe form', () => {
         )
       )
       expect(
-        screen.getByPlaceholderText('Add a title to your recipe.')
+        screen.getByPlaceholderText('Name your recipe')
       ).toHaveValue('')
     })
   })

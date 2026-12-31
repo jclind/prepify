@@ -52,7 +52,8 @@ const IngredientsInput: FC<IngredientsInputProps> = ({ onAdd, addBoxRef }) => {
     <div className='input-container'>
       <FormInput
         size='compact'
-        placeholder='Add ingredients to your recipe.'
+        ariaLabel='Add an ingredient'
+        placeholder='e.g. 2 cups rice, press Enter'
         val={inputVal}
         setVal={setInputVal}
         onEnter={handleAddIngredient}

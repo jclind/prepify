@@ -135,6 +135,7 @@ const InstructionItem: FC<InstructionItemProps> = ({
             val={editedVal}
             setVal={setEditedVal}
             textAreaRef={textAreaRef}
+            ariaLabel='Edit step'
             onBlur={handleBlur}
             onEnter={handleEditSubmit}
             smallTextArea={true}

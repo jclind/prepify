@@ -42,7 +42,8 @@ const AddLabel: FC<AddLabelProps> = ({ addToList }) => {
           onEnter={handleEnter}
           onBlur={handleEnter}
           characterLimit={LABEL_MAX_LENGTH}
-          placeholder={'Add a ingredient group label/title.'}
+          ariaLabel='Section name'
+          placeholder='e.g. For the sauce'
         />
       ) : (
         <button
@@ -50,7 +51,7 @@ const AddLabel: FC<AddLabelProps> = ({ addToList }) => {
           onClick={() => setIsAddLabelVisible(true)}
         >
           <PlusIcon className='icon' />
-          <span className='text'>Add Label</span>
+          <span className='text'>Add section</span>
         </button>
       )}
     </div>

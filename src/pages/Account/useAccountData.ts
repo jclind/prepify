@@ -67,10 +67,9 @@ export function useAccountData(): AccountData {
   const memberSince = formatMemberSince(user?.metadata?.creationTime)
   const place = profile?.location ?? ''
   const bio = profile?.bio ?? ''
-  // Name and username collapse to the same string today (displayName falls back
-  // to the username), so a separate `@handle` would just duplicate the title.
-  // Revisit when public profiles (Phase 5) give the handle independent meaning.
   const metaParts = [
+    // The name above is the username when they haven't set one.
+    handle && handle !== displayName ? `@${handle}` : null,
     place,
     memberSince ? `Since ${memberSince}` : null,
   ].filter(Boolean) as string[]

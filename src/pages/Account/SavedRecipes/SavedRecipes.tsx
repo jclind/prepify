@@ -336,7 +336,7 @@ const SavedRecipes: FC = () => {
           </form>
         ) : (
           <>
-            <h2>{activeCollection ? activeCollection.name : 'All Saved'}</h2>
+            <h2>{activeCollection ? activeCollection.name : 'All saved'}</h2>
             {activeCollection && (
               <div className='saved-collection-actions'>
                 <button

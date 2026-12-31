@@ -73,9 +73,9 @@ const renderForm = () =>
   )
 
 const instructionBox = () =>
-  screen.getByPlaceholderText('Add instruction for your recipe.')
+  screen.getByPlaceholderText('e.g. Boil the rice, press Enter')
 const ingredientBox = () =>
-  screen.getByPlaceholderText('Add ingredients to your recipe.')
+  screen.getByPlaceholderText('e.g. 2 cups rice, press Enter')
 const save = () => screen.getByRole('button', { name: 'Save Changes' })
 
 const savedData = () => editRecipe.mock.calls[0][1]
