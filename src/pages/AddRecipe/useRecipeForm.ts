@@ -262,6 +262,8 @@ export function useRecipeForm(
   const [addRecipeLoading, setAddRecipeLoading] = useState(false)
   const [loadingProgress, setLoadingProgress] = useState(0)
   const addRecipeFormRef = useRef<HTMLDivElement>(null)
+  // Counts submits stopped by a field error, so each one scrolls to the first.
+  const [failedSubmits, setFailedSubmits] = useState(0)
   const [errors, setErrors] = useState<Partial<AddRecipeErrorType>>({})
   const [isFormValid, setIsFormValid] = useState(false)
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false)
@@ -602,6 +604,21 @@ export function useRecipeForm(
     enrichmentPending,
   ])
 
+  // The submit button is a long way below the first fields. Bring the first error
+  // into view once it has rendered.
+  useEffect(() => {
+    if (!failedSubmits) return
+    addRecipeFormRef.current
+      ?.querySelector('.form-error')
+      ?.closest('.input-field')
+      ?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+        block: 'start',
+      })
+  }, [failedSubmits])
+
   // Each skip is the author answering that warning with "go on anyway". Every
   // other caller goes through handleSubmit.
   const submit = async ({
@@ -623,8 +640,9 @@ export function useRecipeForm(
         submitErrors.ingredients === INGREDIENTS_PENDING_MESSAGE
       if (onlyPendingBlocks) {
         toast(INGREDIENTS_PENDING_MESSAGE, { icon: React.createElement(ClockIcon) })
+      } else {
+        setFailedSubmits(count => count + 1)
       }
-      addRecipeFormRef?.current && addRecipeFormRef.current.scrollTo(0, 0)
       return
     }
 

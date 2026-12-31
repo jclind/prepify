@@ -253,8 +253,8 @@ const fillAllFields = async (user: ReturnType<typeof userEvent.setup>) => {
 
 describe('AddRecipe form', () => {
   beforeAll(() => {
-    // jsdom doesn't implement scrollTo on elements
-    HTMLElement.prototype.scrollTo = vi.fn() as any
+    // jsdom doesn't implement scrollIntoView
+    HTMLElement.prototype.scrollIntoView = vi.fn() as any
   })
 
   beforeEach(() => {
@@ -370,6 +370,21 @@ describe('AddRecipe form', () => {
     expect(
       screen.getByPlaceholderText('Add a description to your recipe')
     ).toHaveAccessibleDescription('Description is required')
+  })
+
+  it('scrolls to the first field with an error, on every failed submit', async () => {
+    const user = userEvent.setup()
+    const scroll = vi.fn()
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scroll(this.getAttribute('aria-labelledby'))
+    } as any
+    renderAddRecipe()
+    await user.click(screen.getByText('Create Recipe'))
+    expect(scroll.mock.calls).toEqual([['section-title']])
+
+    await user.type(screen.getByPlaceholderText('Add a title to your recipe.'), 'Soup')
+    await user.click(screen.getByText('Create Recipe'))
+    expect(scroll.mock.calls).toEqual([['section-title'], ['section-image-picker']])
   })
 
   it('numbers the steps again on submit, skipping section labels', async () => {
