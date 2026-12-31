@@ -57,21 +57,21 @@ const setMealTypes = (mealTypes: string[]) => {
 }
 
 const fillScenario = (s: RecipeScenario) => {
-  cy.get('input[placeholder="Add a title to your recipe."]').type(s.title)
+  cy.get('input[placeholder="Name your recipe"]').type(s.title)
   selectImage()
-  cy.get('textarea[placeholder="Add a description to your recipe"]').type(s.description)
-  cy.get('input[placeholder="How many servings does your recipe make?"]').type(s.servings)
+  cy.get('textarea[placeholder="Describe it in a sentence or two"]').type(s.description)
+  cy.get('input[placeholder="How many does it make?"]').type(s.servings)
 
   cy.get('.prep-time .form-input input').first().clear().type(s.prepTime.hours)
   cy.get('.prep-time .form-input input').last().clear().type(s.prepTime.minutes)
   if (s.cookTime) setCookTime(s.cookTime.hours, s.cookTime.minutes)
 
   s.ingredients.forEach(ingredient => {
-    cy.get('input[placeholder="Add ingredients to your recipe."]').type(`${ingredient}{enter}`)
+    cy.get('input[placeholder="e.g. 2 cups rice, press Enter"]').type(`${ingredient}{enter}`)
     cy.wait('@parseIngredient')
   })
   s.instructions.forEach(instruction => {
-    cy.get('input[placeholder="Add instruction for your recipe."]').type(`${instruction}{enter}`)
+    cy.get('input[placeholder="e.g. Boil the rice, press Enter"]').type(`${instruction}{enter}`)
   })
 
   if (s.cuisine) setCuisine(s.cuisine)
@@ -188,7 +188,7 @@ describe('Add Recipe', () => {
     }).as('parseIngredient')
 
     loginAndVisitAddRecipe()
-    const ingSel = 'input[placeholder="Add ingredients to your recipe."]'
+    const ingSel = 'input[placeholder="e.g. 2 cups rice, press Enter"]'
     ;['apple', 'banana', 'carrot'].forEach(name => {
       cy.get(ingSel).type(`${name}{enter}`)
       cy.wait('@parseIngredient')
@@ -209,7 +209,7 @@ describe('Add Recipe', () => {
 
   it('keyboard drag-and-drop reorders the instruction list and re-indexes', () => {
     loginAndVisitAddRecipe()
-    const inputSel = 'input[placeholder="Add instruction for your recipe."]'
+    const inputSel = 'input[placeholder="e.g. Boil the rice, press Enter"]'
     cy.get(inputSel).type('Step A{enter}')
     cy.get(inputSel).type('Step B{enter}')
     cy.get(inputSel).type('Step C{enter}')

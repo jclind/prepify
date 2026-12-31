@@ -547,7 +547,8 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
                       triggerClassName='save-recipe-btn btn'
                       align='left'
                     />
-                    <AddRatingBtn recipeId={currRecipe._id} />
+                    {/* Authors can't rate their own recipe. */}
+                    {!isOwner && <AddRatingBtn recipeId={currRecipe._id} />}
                     <PrintRecipeBtn printedRef={printedRef} />
                   </>
                 )

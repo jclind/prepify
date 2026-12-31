@@ -118,7 +118,7 @@ export function validateRecipeForm(
     errors.instructions = `A recipe cannot have more than ${MAX_INSTRUCTIONS} instructions`
   }
 
-  if (form.mealTypes.length <= 0) errors.mealType = 'Meal type required'
+  if (form.mealTypes.length <= 0) errors.mealType = 'Meal type is required'
 
   return errors
 }

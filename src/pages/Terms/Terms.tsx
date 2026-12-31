@@ -3,8 +3,7 @@ import LegalDocument from 'src/pages/legal/LegalDocument'
 import { contactEmail } from 'src/Components/Footer/footerData'
 
 // Terms of Service. Boilerplate tailored to Prepify (user-generated recipes and
-// reviews, estimate-only nutrition/price data). Draft — see the visible notice
-// rendered by LegalDocument.
+// reviews, estimate-only nutrition/price data).
 const Terms: FC = () => (
   <LegalDocument title='Terms of Service' effectiveDate='June 10, 2026'>
     <section>

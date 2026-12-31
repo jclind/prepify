@@ -75,14 +75,25 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: s.$admin-slate-400;
+    color: s.$admin-slate-500;
   }
 
   .stat-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
     margin-bottom: 1.75rem;
+
+    // Five cards: one row beside the sidebar, or two and two with the last one
+    // full width.
+    @include s.above(s.$bp-4xl) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    @include s.below(s.$bp-4xl) {
+      .stat-card:last-child {
+        grid-column: 1 / -1;
+      }
+    }
 
     .stat-card {
       display: flex;
@@ -119,7 +130,7 @@
       .stat-sub {
         margin-top: 0.3rem;
         font-size: s.$text-fine;
-        color: s.$admin-slate-400;
+        color: s.$admin-slate-500;
       }
     }
   }
@@ -146,7 +157,7 @@
       .trend-note {
         margin: 0.6rem 0 0;
         font-size: s.$text-caption;
-        color: s.$admin-slate-400;
+        color: s.$admin-slate-500;
       }
     }
   }
@@ -157,6 +168,21 @@
       align-items: flex-end;
       gap: 2px;
       height: 80px;
+
+      &.empty {
+        position: relative;
+        border-bottom: 1px dashed s.$admin-slate-300;
+        box-sizing: border-box;
+
+        span {
+          position: absolute;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          font-size: s.$text-sm;
+          color: s.$admin-slate-500;
+        }
+      }
     }
 
     .bar {
@@ -189,7 +215,7 @@
       justify-content: space-between;
       margin-top: 0.4rem;
       font-size: s.$text-caption;
-      color: s.$admin-slate-400;
+      color: s.$admin-slate-500;
     }
   }
 
@@ -270,7 +296,7 @@
       .action-time {
         margin: 0.2rem 0 0;
         font-size: s.$text-caption;
-        color: s.$admin-slate-400;
+        color: s.$admin-slate-500;
       }
     }
   }

@@ -12,8 +12,8 @@ type LegalDocumentProps = {
 }
 
 // Shared chrome for the legal documents (Privacy Policy, Terms of Service):
-// Helmet title, page heading, an effective-date line, a visible draft notice,
-// and the centered prose container. About is distinct enough to stand alone.
+// Helmet title, page heading, an effective-date line, and the
+// centered prose container. About is distinct enough to stand alone.
 const LegalDocument: FC<LegalDocumentProps> = ({
   title,
   effectiveDate,
@@ -27,12 +27,6 @@ const LegalDocument: FC<LegalDocumentProps> = ({
       <header className='legal-document-header'>
         <h1>{title}</h1>
         <p className='effective-date'>Last updated: {effectiveDate}</p>
-        <p className='draft-notice' role='note'>
-          <strong>Draft notice:</strong> This document is a working draft
-          provided for transparency. It has not been reviewed by a qualified
-          legal professional and does not constitute legal advice. Please consult
-          an attorney before relying on it.
-        </p>
       </header>
       <div className='legal-document-body'>{children}</div>
     </div>

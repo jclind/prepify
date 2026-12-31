@@ -171,13 +171,14 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             <FormField
               className='title'
               label='Title'
-              required
               error={errors.title}
               errorId='error-title'
             >
               <FormInput
                 size='compact'
-                placeholder='Add a title to your recipe.'
+                ariaLabel='Title'
+                required
+                placeholder='Name your recipe'
                 val={title}
                 setVal={setTitle}
                 inputRef={titleRef}
@@ -188,8 +189,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             </FormField>
             <FormField
               className='image-picker'
-              label='Select Image'
-              required
+              label='Image'
               error={errors.image}
               errorId='error-image'
             >
@@ -217,12 +217,13 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             <FormField
               className='description'
               label='Description'
-              required
               error={errors.description}
               errorId='error-description'
             >
               <RecipeFormTextArea
-                placeholder='Add a description to your recipe'
+                ariaLabel='Description'
+                required
+                placeholder='Describe it in a sentence or two'
                 val={description}
                 setVal={setDescription}
                 characterLimit={DESCRIPTION_MAX_LENGTH}
@@ -233,7 +234,6 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             <FormField
               className='servings'
               label='Servings'
-              required
               error={errors.servings}
               errorId='error-servings'
             >
@@ -246,22 +246,22 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             </FormField>
             <FormField
               className='prep-time'
-              label='Prep Time'
-              required
+              label='Prep time'
               error={errors.prepTime}
               errorId='error-prepTime'
             >
               <TimeInput
-                label={'How long will your recipe take to prepare?'}
+                label='Prep'
+                required
                 val={prepTime}
                 setVal={setPrepTime}
                 invalid={!!errors.prepTime}
                 describedBy={errors.prepTime ? 'error-prepTime' : undefined}
               />
             </FormField>
-            <FormField className='cook-time' label='Cook Time'>
+            <FormField className='cook-time' label='Cook time' optional>
               <TimeInput
-                label={'How long will your recipe take to cook?'}
+                label='Cook'
                 val={cookTime}
                 setVal={setCookTime}
               />
@@ -269,7 +269,6 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             <FormField
               className='ingredients'
               label='Ingredients'
-              required
               error={errors.ingredients}
               errorId='error-ingredients'
             >
@@ -284,7 +283,6 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             <FormField
               className='instructions'
               label='Instructions'
-              required
               error={errors.instructions}
               errorId='error-instructions'
             >
@@ -294,13 +292,12 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                 addBoxRef={instructionBoxRef}
               />
             </FormField>
-            <FormField className='cuisine' label='Cuisine'>
+            <FormField className='cuisine' label='Cuisine' optional>
               <CuisineSelector cuisine={cuisine} setCuisine={setCuisine} />
             </FormField>
             <FormField
               className='course'
-              label='Course'
-              required
+              label='Meal type'
               error={errors.mealType}
               errorId='error-mealType'
             >
@@ -311,7 +308,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                 errorMessageId='error-mealType'
               />
             </FormField>
-            <FormField className='diet' label='Diet'>
+            <FormField className='diet' label='Diet' optional>
               <DietSelector
                 nutritionLabels={nutritionLabels}
                 setNutritionLabels={setNutritionLabels}

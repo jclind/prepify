@@ -7,7 +7,7 @@ type FormFieldProps = {
   // 'input-field' class is always appended so layout/spacing stays uniform.
   className: string
   label: string
-  required?: boolean
+  optional?: boolean
   // When set, the field's error message is rendered (as an announced alert)
   // between the header and the control, linked to the input via `errorId`.
   error?: string
@@ -31,7 +31,7 @@ type FormFieldProps = {
 const FormField: FC<FormFieldProps> = ({
   className,
   label,
-  required = false,
+  optional = false,
   error,
   errorId,
   children,
@@ -44,7 +44,7 @@ const FormField: FC<FormFieldProps> = ({
       aria-labelledby={headerId}
       aria-describedby={error && errorId ? errorId : undefined}
     >
-      <SectionHeader label={label} required={required} id={headerId} />
+      <SectionHeader label={label} optional={optional} id={headerId} />
       {error && <AddRecipeFormError error={error} id={errorId} />}
       {children}
     </div>

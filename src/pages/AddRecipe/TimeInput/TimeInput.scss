@@ -2,15 +2,7 @@
 
 .time-input {
   width: 100%;
-  .label-title {
-    font-weight: 600;
-    font-size: s.$text-base;
-    text-transform: capitalize;
-    color: s.$secondary-text;
-  }
-
   .time-input-inputs {
-    margin-top: 0.5rem;
     display: flex;
     gap: 1rem;
     input {

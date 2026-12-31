@@ -2,11 +2,11 @@ import React, { FC } from 'react'
 import LegalDocument from 'src/pages/legal/LegalDocument'
 import { contactEmail } from 'src/Components/Footer/footerData'
 
-// Privacy Policy. Boilerplate tailored to how Prepify actually handles data
-// (Firebase auth, MongoDB, Firebase Storage, Edamam/Spoonacular). Draft — see
-// the visible notice rendered by LegalDocument.
+// Privacy Policy. Boilerplate tailored to how Prepify actually handles data.
+// When the site starts or stops sending data to a service, change the list here
+// and the date with it.
 const Privacy: FC = () => (
-  <LegalDocument title='Privacy Policy' effectiveDate='June 10, 2026'>
+  <LegalDocument title='Privacy Policy' effectiveDate='December 30, 2026'>
     <section>
       <p>
         This Privacy Policy explains what information Prepify (&ldquo;we&rdquo;,
@@ -34,7 +34,13 @@ const Privacy: FC = () => (
         </li>
         <li>
           <strong>Usage and device data.</strong> Basic analytics about how the
-          app is used, collected via Google/Firebase Analytics.
+          app is used, collected with Google Analytics, and technical details
+          when something goes wrong, such as the error, the page, your browser,
+          and your account ID if you&rsquo;re signed in.
+        </li>
+        <li>
+          <strong>Messages you send us.</strong> What you write in the Help form
+          or a bug report, and your email address if you give one.
         </li>
       </ul>
     </section>
@@ -48,6 +54,11 @@ const Privacy: FC = () => (
           To calculate nutrition and price estimates for recipes using
           third-party services.
         </li>
+        <li>
+          To check the text and images you post for harmful content, using
+          automated tools.
+        </li>
+        <li>To email you about your account or something you posted.</li>
         <li>To operate, secure, and improve the service.</li>
       </ul>
     </section>
@@ -56,9 +67,8 @@ const Privacy: FC = () => (
       <h2>Where your data is stored</h2>
       <p>
         Account and authentication data is managed by Firebase Authentication.
-        User profiles, recipes, and reviews/ratings are stored in MongoDB. Images
-        you upload are stored in Firebase Storage. These services are operated by
-        Google Cloud and their respective providers.
+        User profiles, recipes, and reviews/ratings are stored in a MongoDB Atlas
+        database. Images you upload are stored in Firebase Storage.
       </p>
     </section>
 
@@ -67,16 +77,27 @@ const Privacy: FC = () => (
       <p>We rely on the following third-party processors:</p>
       <ul>
         <li>
-          <strong>Firebase / Google Cloud</strong> — authentication, image
-          storage, hosting, and analytics.
+          <strong>Google</strong>: accounts and sign-in, image storage,
+          analytics, and automated checks of the images you upload.
         </li>
         <li>
-          <strong>Google</strong> — Google sign-in for authentication.
+          <strong>OpenAI</strong>: automated checks of the text you post, such as
+          recipes, reviews, usernames, and bios.
         </li>
         <li>
-          <strong>Edamam</strong> and <strong>Spoonacular</strong> — nutrition
-          data and ingredient parsing. Recipe ingredient text may be sent to
-          these services to generate estimates.
+          <strong>Edamam</strong> and <strong>Spoonacular</strong>: nutrition and
+          price estimates, made from your recipe&rsquo;s ingredients.
+        </li>
+        <li>
+          <strong>Netlify</strong>, <strong>Railway</strong>, and{' '}
+          <strong>MongoDB Atlas</strong>: running the site and its database.
+        </li>
+        <li>
+          <strong>Sentry</strong>: error reports.
+        </li>
+        <li>
+          <strong>Resend</strong> and <strong>Formspree</strong>: the emails we
+          send you, and messages from the Help form.
         </li>
       </ul>
       <p>
@@ -100,7 +121,7 @@ const Privacy: FC = () => (
         We retain your account and content for as long as your account is active.
         If you delete your account, we delete or anonymize your personal data,
         except where we are required to retain it for legal or operational
-        reasons.
+        reasons. Copies can remain in our database backups after that.
       </p>
     </section>
 

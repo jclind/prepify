@@ -66,7 +66,7 @@ const mockGetIngredientData = RecipeAPI.getIngredientData as ReturnType<typeof v
 const mockToastError = toast.error as ReturnType<typeof vi.fn>
 const mockWithTimeout = withTimeout as ReturnType<typeof vi.fn>
 
-const PLACEHOLDER = 'Add ingredients to your recipe.'
+const PLACEHOLDER = 'e.g. 2 cups rice, press Enter'
 
 // A successful enrichment payload (price + image).
 const enriched = (original: string) => ({
@@ -419,7 +419,7 @@ describe('IngredientsContainer — author-entered price', () => {
     const { user, button } = await addUnpriced()
     await user.click(button)
     await user.keyboard('1.25')
-    const add = document.querySelector('input[placeholder="Add ingredients to your recipe."]') as HTMLElement
+    const add = document.querySelector('input[placeholder="e.g. 2 cups rice, press Enter"]') as HTMLElement
     await user.click(add)
 
     await waitFor(() => expect(rowPriceText()).toBe('$1.25'))

@@ -15,6 +15,28 @@ export const getQuantity = (
   return Math.round(num / servings)
 }
 
+// The FDA's Daily Values for adults, in the units recipes store. Sugars have none.
+const DAILY_VALUES: Record<string, number> = {
+  PROCNT: 50,
+  FAT: 78,
+  CHOCDF: 275,
+  FIBTG: 28,
+  FASAT: 20,
+  CHOLE: 300,
+  NA: 2300,
+}
+
+/** A nutrient's share of the Daily Value in one serving, as a whole percent. */
+export const percentDailyValue = (
+  key: string,
+  total: number | undefined,
+  servings: number
+): number | null => {
+  const daily = DAILY_VALUES[key]
+  if (total == null || !servings || !daily) return null
+  return Math.round((total / servings / daily) * 100)
+}
+
 // Some stored recipes have an incomplete `nutritionData` (a missing
 // `totalNutrients` map, or individual nutrient keys absent — sometimes only a
 // calorie count exists). Wrap the map so any missing key yields

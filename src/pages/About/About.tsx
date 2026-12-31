@@ -128,7 +128,7 @@ const About: FC = () => (
   <div className='about-page'>
     <Helmet>
       <meta charSet='utf-8' />
-      <title>Prepify | About</title>
+      <title>About · Prepify</title>
       <meta
         name='description'
         content='Prepify is a recipe site where every recipe shows its real per-serving price and full nutrition up front, so you can plan, shop, and cook with zero guesswork.'

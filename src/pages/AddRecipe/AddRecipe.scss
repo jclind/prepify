@@ -39,6 +39,12 @@
     text-align: center;
   }
 
+  // A failed submit scrolls to the first field with an error. Stop short of the
+  // desktop nav bar, which stays fixed over the top of the page.
+  .input-field {
+    scroll-margin-top: calc(#{s.$nav-height} + 1rem);
+  }
+
   // Reminder shown on a resumed draft: the image isn't persisted in drafts, so
   // prompt the user to re-add it before publishing.
   .draft-image-hint {
@@ -101,7 +107,7 @@
           height: 1px;
           background: s.$gray-400;
         }
-        .req {
+        .optional {
           font-size: s.$text-caption;
           font-weight: 600;
           text-transform: uppercase;

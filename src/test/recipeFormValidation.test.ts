@@ -74,7 +74,7 @@ describe('validateRecipeForm', () => {
     expect(errors.prepTime).toBe('Prep time is required')
     expect(errors.ingredients).toBe('Recipe must contain ingredients')
     expect(errors.instructions).toBe('Instructions are required')
-    expect(errors.mealType).toBe('Meal type required')
+    expect(errors.mealType).toBe('Meal type is required')
     expect(isRecipeFormValid(errors)).toBe(false)
   })
 

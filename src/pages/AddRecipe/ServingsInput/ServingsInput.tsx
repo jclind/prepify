@@ -33,7 +33,9 @@ const ServingSizeInput: React.FC<ServingSizeInputProps> = ({
     <FormInput
       size='compact'
       type='number'
-      placeholder='How many servings does your recipe make?'
+      ariaLabel='Servings'
+      required
+      placeholder='How many does it make?'
       val={servings}
       setVal={handleChange}
       invalid={invalid}

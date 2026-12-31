@@ -21,15 +21,15 @@ const NotFound: FC = () => {
       <div className='content'>
         <h1>Page not found</h1>
         <p className='text'>
-          It seems like we can't find the page you are looking for, if you think
-          this is a mistake, please{' '}
+          We can't find the page you're looking for. If you think this is a
+          mistake, please{' '}
           <Link to='/help' className='contact-link'>
             contact our support team
           </Link>
           .
         </p>
         <button className='home-btn btn btn--primary' onClick={() => navigate('/')}>
-          Return Home
+          Return home
         </button>
       </div>
     </div>
