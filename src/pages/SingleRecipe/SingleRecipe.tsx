@@ -168,12 +168,6 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
   const isOwner = !!currUID && !!currRecipe?.userId && currUID === currRecipe.userId
   const instructions = currRecipe?.instructions ?? []
 
-  const pageUrl =
-    typeof window !== 'undefined' ? window.location.href : ''
-  // Pre-serialized (and `</script>`-escaped) so the raw string can go straight into
-  // the ld+json script tag below — see serializeRecipeJsonLd for why the escape matters.
-  const recipeJsonLd = currRecipe ? serializeRecipeJsonLd(currRecipe, pageUrl) : null
-
   // Social/meta values for this recipe. Canonical is built from the production
   // origin (not window.location, which is localhost in dev) so crawlers resolve it.
   const recipeName = currRecipe?.title ? capitalize(currRecipe.title) : ''
@@ -186,6 +180,11 @@ const RecipePage: FC<{ recipeId: string | undefined }> = ({ recipeId }) => {
     ? `${SITE_URL}/recipes/${currRecipe._id}`
     : ''
   const recipeOgImage = currRecipe?.recipeImage || DEFAULT_OG_IMAGE
+  // Pre-serialized (and `</script>`-escaped) so the raw string can go straight into
+  // the ld+json script tag below — see serializeRecipeJsonLd for why the escape matters.
+  const recipeJsonLd = currRecipe
+    ? serializeRecipeJsonLd(currRecipe, recipeCanonical)
+    : null
 
   const renderIngredient = (ingr: IngredientsType) => {
     if ('parsedIngredient' in ingr) {
