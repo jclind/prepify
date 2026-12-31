@@ -10,6 +10,8 @@
 //   1. index.html ships static <title>/description/og/twitter tags (marked
 //      data-rh-default) — the fallback that JS-less social crawlers (Facebook,
 //      Slack, iMessage, LinkedIn, …) actually read, since this is a CSR SPA.
+//      For a recipe or a profile, netlify/edge-functions/link-preview.ts swaps in that
+//      page's own tags before such a crawler gets them.
 //   2. On JS boot we strip those static tags (stripStaticMeta) so the live
 //      <head> won't contain both them and the per-route <Helmet> output.
 //   3. Each route renders exactly one <Helmet> — the single source of truth for
