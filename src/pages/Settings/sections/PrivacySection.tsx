@@ -2,6 +2,7 @@ import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import AuthAPI from 'src/api/auth'
+import { SITE_URL } from 'src/util/seo'
 import { Toggle, SettingRow, SaveBar } from '../components/controls'
 import { useSettingsDirty } from '../SettingsDirtyContext'
 import './sections.scss'
@@ -15,6 +16,12 @@ const PrivacySection: FC = () => {
   const { data: profile } = useQuery({
     queryKey: ['profile', uid],
     queryFn: () => AuthAPI.getProfile(),
+    enabled: !!uid,
+  })
+
+  const { data: username } = useQuery({
+    queryKey: ['username', uid],
+    queryFn: () => AuthAPI.getUsername(),
     enabled: !!uid,
   })
 
@@ -67,11 +74,15 @@ const PrivacySection: FC = () => {
     setHideLocation(baseline.hideLocation)
   }
 
+  const profileAddress = `${SITE_URL.replace('https://', '')}/u/${
+    username || 'your-name'
+  }`
+
   return (
     <div className='sr-form sr-rows'>
       <SettingRow
         label='Public profile'
-        desc='When on, anyone can view your profile and published recipes at prepify.com/u/your-name.'
+        desc={`When on, anyone can view your profile and published recipes at ${profileAddress}.`}
         control={
           <Toggle
             checked={isPublic}
