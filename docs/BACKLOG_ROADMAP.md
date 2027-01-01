@@ -3176,4 +3176,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
 - **2027-01-01** — 1.2.34 on `development`: [#578](https://github.com/jclind/prepify/pull/578) nutrition facts come from USDA food data instead of Edamam, and the
   nutrition card says how many ingredients it counted. Saved recipes keep their old numbers until
   `server/scripts/recomputeNutrition.js --apply` runs. [#581](https://github.com/jclind/prepify/pull/581) fixes drained beans, canned lentils, and salt and pepper
-  lines, and adds gochujang. Parser 2.5.1 prices common vegetables by the cup. Codex reviewed both nutrition PRs. Not released yet.
+  lines, and adds gochujang. [#582](https://github.com/jclind/prepify/pull/582) stops a draft or an ingredient edit from losing work, and [#583](https://github.com/jclind/prepify/pull/583)
+  fixes typing and keyboard bugs on the create recipe page. Codex reviewed both nutrition PRs. Released in
+  [#580](https://github.com/jclind/prepify/pull/580); `/version` showed `4a94b82`.
+- **2027-01-01** — 1.2.35 on `development`: [#584](https://github.com/jclind/prepify/pull/584) moves to ingredient parser 2.5.1, which prices common
+  vegetables and gochujang by the cup or spoon. Not released yet.
