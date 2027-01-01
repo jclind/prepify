@@ -88,6 +88,7 @@ const PrivacySection: FC = () => {
           <Toggle
             checked={isPublic}
             onChange={setIsPublic}
+            disabled={!profile}
             label='Public profile'
           />
         }
@@ -99,6 +100,7 @@ const PrivacySection: FC = () => {
           <Toggle
             checked={hideLocation}
             onChange={setHideLocation}
+            disabled={!profile}
             label='Hide location'
           />
         }

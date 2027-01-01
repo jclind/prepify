@@ -128,6 +128,7 @@ type TextAreaProps = {
   onChange: (v: string) => void
   placeholder?: string
   maxLength?: number
+  disabled?: boolean
 }
 
 export const TextArea: FC<TextAreaProps> = ({
@@ -136,8 +137,9 @@ export const TextArea: FC<TextAreaProps> = ({
   onChange,
   placeholder,
   maxLength,
+  disabled,
 }) => (
-  <label className='sr-field'>
+  <label className={`sr-field ${disabled ? 'is-disabled' : ''}`}>
     <span className='sr-field-label'>
       {label}
       {maxLength != null && (
@@ -152,6 +154,7 @@ export const TextArea: FC<TextAreaProps> = ({
       placeholder={placeholder}
       maxLength={maxLength}
       rows={3}
+      disabled={disabled}
       onChange={e => onChange(e.target.value)}
     />
   </label>
@@ -163,15 +166,22 @@ type ToggleProps = {
   checked: boolean
   onChange: (v: boolean) => void
   label?: string
+  disabled?: boolean
 }
 
-export const Toggle: FC<ToggleProps> = ({ checked, onChange, label }) => (
+export const Toggle: FC<ToggleProps> = ({
+  checked,
+  onChange,
+  label,
+  disabled,
+}) => (
   <button
     type='button'
     role='switch'
     aria-checked={checked}
     aria-label={label}
     className={`sr-toggle ${checked ? 'on' : ''}`}
+    disabled={disabled}
     onClick={() => onChange(!checked)}
   >
     <span className='sr-toggle-knob' />
