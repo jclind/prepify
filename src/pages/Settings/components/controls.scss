@@ -169,6 +169,10 @@
   &:hover:not(:disabled) .sr-toggle-knob {
     box-shadow: s.$elevation-1, 0 0 0 4px rgba(s.$primary-text, 0.08);
   }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   &.on {
     background: s.$secondary;
     .sr-toggle-knob {
