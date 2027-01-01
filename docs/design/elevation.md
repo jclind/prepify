@@ -66,7 +66,7 @@ wrong. They stay as raw literals (not on the ramp):
   step can't reproduce it.
 - **The horizontal off-canvas drawer** (`Recipes.scss`, `-8px 0 30px …`) — casts
   sideways, not down.
-- **The two upward sticky-bar shadows** (`AccountStatusBanner`, `AddRecipeSummaryBar`,
+- **The two upward sticky-bar shadows** (`AccountStatusBanner`, `.cr-bar` in `AddRecipe.scss`,
   `0 -2px/-3px …`) — bottom-anchored bars that cast *up* onto the page.
 
 **Focus rings** (`box-shadow: 0 0 0 3px …`) also use `box-shadow`, but they're focus

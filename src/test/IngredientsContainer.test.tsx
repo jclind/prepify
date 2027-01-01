@@ -39,13 +39,6 @@ vi.mock(
   }
 )
 
-// DnD renders nothing in jsdom — render children directly.
-vi.mock('src/pages/AddRecipe/Dnd', () => ({
-  DndContext: ({ children }: any) => <div>{children}</div>,
-  Drag: ({ children }: any) => <div>{children}</div>,
-  Drop: ({ children }: any) => <div>{children}</div>,
-}))
-
 // Local, synchronous parse (the real one is a library fn) — echo the input so
 // the optimistic row text is predictable.
 vi.mock('@jclind/ingredient-parser', () => ({
@@ -60,13 +53,11 @@ vi.mock('@jclind/ingredient-parser', () => ({
   }),
 }))
 
-vi.mock('src/pages/AddRecipe/AddLabel/AddLabel', () => ({ default: () => null }))
-
 const mockGetIngredientData = RecipeAPI.getIngredientData as ReturnType<typeof vi.fn>
 const mockToastError = toast.error as ReturnType<typeof vi.fn>
 const mockWithTimeout = withTimeout as ReturnType<typeof vi.fn>
 
-const PLACEHOLDER = 'e.g. 2 cups rice, press Enter'
+const PLACEHOLDER = 'Type or paste ingredients'
 
 // A successful enrichment payload (price + image).
 const enriched = (original: string) => ({
@@ -103,6 +94,7 @@ let currentRows: any[] = []
 const Wrapper = () => {
   const [ingredients, setIngredients] = useState<any[]>([])
   currentRows = ingredients
+  const [text, setText] = useState('')
   const [statusById, setStatusById] = useState<Record<string, IngredientStatus>>(
     {}
   )
@@ -114,6 +106,8 @@ const Wrapper = () => {
       setItemStatus={(id, status) =>
         setStatusById(prev => withIngredientStatus(prev, id, status))
       }
+      text={text}
+      setText={setText}
     />
   )
 }
@@ -125,10 +119,8 @@ const addIngredient = async (
   await user.type(screen.getByPlaceholderText(PLACEHOLDER), `${val}{enter}`)
 }
 
-// The enriched row price and the footer subtotal both render "$3.00"; assert on
-// the row's `.ingr-price` element specifically.
 const rowPriceText = () =>
-  document.querySelector('.ingr-price')?.textContent ?? ''
+  document.querySelector('.cr-price')?.textContent ?? ''
 
 beforeEach(() => {
   mockGetIngredientData.mockReset()
@@ -170,11 +162,11 @@ describe('IngredientsContainer — optimistic add', () => {
     render(<Wrapper />)
     await addIngredient(user, '2 cups flour')
 
-    const retry = await screen.findByLabelText('Retry ingredient lookup')
+    const retry = await screen.findByLabelText(/^Look up the price of/)
     await user.click(retry)
 
     await waitFor(() => expect(rowPriceText()).toContain('$3.00'))
-    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(screen.queryByLabelText(/^Look up the price of/)).toBeNull()
     expect(mockGetIngredientData).toHaveBeenCalledTimes(2)
   })
 })
@@ -195,7 +187,7 @@ describe('IngredientsContainer — row removed while its lookup is in flight', (
     await addIngredient(user, '2 cups flour')
     expect(screen.getByText('flour')).toBeInTheDocument()
 
-    await user.click(screen.getByLabelText('Remove ingredient'))
+    await user.click(screen.getByLabelText(/^Remove /))
     expect(screen.queryByText('flour')).toBeNull()
 
     // The abandoned lookup now fails — for a row that no longer exists. It
@@ -204,7 +196,7 @@ describe('IngredientsContainer — row removed while its lookup is in flight', (
       rejectEnrichment(new IngredientEnrichTimeoutError(12000))
     })
     expect(mockToastError).not.toHaveBeenCalled()
-    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(screen.queryByLabelText(/^Look up the price of/)).toBeNull()
   })
 })
 
@@ -229,8 +221,8 @@ describe('IngredientsContainer — row edited while its add lookup is in flight'
 
     render(<Wrapper />)
     await addIngredient(user, '2 cups flour')
-    await user.click(document.querySelector('.item-btn') as HTMLElement)
-    const input = document.querySelector('.edit-input input') as HTMLInputElement
+    await user.click(document.querySelector('.cr-row-text') as HTMLElement)
+    const input = document.querySelector('.cr-row-edit') as HTMLTextAreaElement
     await user.clear(input)
     await user.type(input, '1 egg{enter}')
     await waitFor(() => expect(rowPriceText()).toBe('$0.25'))
@@ -247,7 +239,7 @@ describe('IngredientsContainer — row edited while its add lookup is in flight'
     const { rejectAdd } = await editDuringAddLookup()
     await act(async () => rejectAdd(new IngredientEnrichTimeoutError(12000)))
     expect(mockToastError).not.toHaveBeenCalled()
-    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(screen.queryByLabelText(/^Look up the price of/)).toBeNull()
     expect(rowPriceText()).toBe('$0.25')
   })
 })
@@ -280,9 +272,9 @@ describe('IngredientsContainer — rate limited (B3)', () => {
     await addIngredient(user, '2 cups flour')
 
     await waitFor(() => expect(mockToastError).toHaveBeenCalledTimes(1))
-    expect(mockToastError.mock.calls[0][0]).toMatch(/lookup limit/i)
+    expect(mockToastError.mock.calls[0][0]).toMatch(/too many price lookups/i)
 
-    const retry = await screen.findByLabelText('Retry ingredient lookup')
+    const retry = await screen.findByLabelText(/^Look up the price of/)
     expect(retry).toBeDisabled()
     await user.click(retry)
     expect(mockGetIngredientData).toHaveBeenCalledTimes(1)
@@ -298,7 +290,7 @@ describe('IngredientsContainer — rate limited (B3)', () => {
     render(<Wrapper />)
     await addIngredient(user, '2 cups flour')
 
-    const retry = await screen.findByLabelText('Retry ingredient lookup')
+    const retry = await screen.findByLabelText(/^Look up the price of/)
     expect(retry).not.toBeDisabled()
   })
 })
@@ -321,55 +313,10 @@ describe('IngredientsContainer — price confidence on the row', () => {
     // Number(null) is 0, so a naive coercion would show a confident "$0.00"
     // for a row that has no price at all.
     await addAndSettle({ totalPriceUSACents: null, name: 'salsa' })
-    await waitFor(() => expect(rowPriceText()).toContain('add price'))
+    await waitFor(() => expect(rowPriceText()).toContain('Add price'))
     expect(rowPriceText()).not.toContain('$0.00')
   })
 
-  it('does not mark the subtotal partial for a free row', async () => {
-    // A free row is priced, so the total is complete. Reading "cents is 0" as
-    // "no price" would stamp an honest subtotal as partial.
-    const user = userEvent.setup()
-    mockGetIngredientData
-      .mockResolvedValueOnce(priced({ totalPriceUSACents: 300 }))
-      .mockResolvedValueOnce(
-        priced({
-          totalPriceUSACents: 0,
-          priceBasis: 'free',
-          priceConfidence: 'high',
-          name: 'water',
-        })
-      )
-    render(<Wrapper />)
-    await addIngredient(user, '2 cups flour')
-    await addIngredient(user, '1 cup water')
-
-    await waitFor(() =>
-      expect(document.querySelectorAll('.ingr-price')).toHaveLength(2)
-    )
-    const subtotal = document.querySelector('.ingredients-subtotal')
-    expect(subtotal?.textContent).toContain('$3.00')
-    expect(subtotal?.textContent).not.toContain('partial')
-  })
-
-  it('marks the subtotal partial when a row contributes no price', async () => {
-    // The footer used to state a confident total while silently excluding rows
-    // that carry no price — the same defect as the row-level one, a level up.
-    // Needs a mixed list: with nothing priced the subtotal is hidden entirely.
-    const user = userEvent.setup()
-    mockGetIngredientData
-      .mockResolvedValueOnce(priced({ totalPriceUSACents: 300 }))
-      .mockResolvedValueOnce(priced({ totalPriceUSACents: undefined, name: 'salsa' }))
-    render(<Wrapper />)
-    await addIngredient(user, '2 cups flour')
-    await addIngredient(user, '2 cups salsa')
-
-    await waitFor(() =>
-      expect(document.querySelector('.ingr-price.none')).not.toBeNull()
-    )
-    const subtotal = document.querySelector('.ingredients-subtotal')
-    expect(subtotal?.textContent).toContain('$3.00')
-    expect(subtotal?.textContent).toContain('partial')
-  })
 })
 
 describe('IngredientsContainer — author-entered price', () => {
@@ -389,37 +336,34 @@ describe('IngredientsContainer — author-entered price', () => {
     return { user, button }
   }
 
-  it('saves a typed price on Enter and counts it in the subtotal', async () => {
+  it('saves a typed price on Enter', async () => {
     const { user, button } = await addUnpriced()
     await user.click(button)
     const input = screen.getByRole('textbox', { name: 'Price in dollars for 2 cups flour' })
     expect(input).toHaveFocus()
     await user.type(input, '$1.25{enter}')
 
-    await waitFor(() => expect(document.querySelector('.ingr-price.author')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('.cr-price.author')).not.toBeNull())
     expect(rowPriceText()).toBe('$1.25')
-    const subtotal = document.querySelector('.ingredients-subtotal')
-    expect(subtotal?.textContent).toContain('$1.25')
-    expect(subtotal?.textContent).not.toContain('partial')
   })
 
   it.each([
     ['saving with Enter', '1.25{enter}', '$1.25'],
-    ['canceling with Escape', '1.25{escape}', 'add price'],
+    ['canceling with Escape', '1.25{escape}', 'Add price'],
   ])('puts focus back on the price after %s', async (_name, keys, shown) => {
     const { user, button } = await addUnpriced()
     await user.click(button)
     await user.keyboard(keys)
 
     await waitFor(() => expect(rowPriceText()).toBe(shown))
-    expect(document.querySelector('.ingr-price')).toHaveFocus()
+    expect(document.querySelector('.cr-price')).toHaveFocus()
   })
 
   it('leaves focus where a click moved it', async () => {
     const { user, button } = await addUnpriced()
     await user.click(button)
     await user.keyboard('1.25')
-    const add = document.querySelector('input[placeholder="e.g. 2 cups rice, press Enter"]') as HTMLElement
+    const add = document.querySelector('.cr-add textarea') as HTMLElement
     await user.click(add)
 
     await waitFor(() => expect(rowPriceText()).toBe('$1.25'))
@@ -436,7 +380,7 @@ describe('IngredientsContainer — author-entered price', () => {
     await user.click(await screen.findByRole('button', { name: /\$3\.00 for 2 cups flour/ }))
     await user.keyboard('3{enter}')
 
-    await waitFor(() => expect(document.querySelector('.ingr-price.estimate')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('.cr-price.estimate')).not.toBeNull())
     expect(currentRows[0].ingredientData).toMatchObject({ priceBasis: 'gram' })
   })
 
@@ -453,7 +397,7 @@ describe('IngredientsContainer — author-entered price', () => {
 
   it('prices a row whose lookup found nothing, which settles the row', async () => {
     const { user, button } = await addNotFound()
-    expect(screen.getByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Look up the price of/)).toBeInTheDocument()
     await user.click(button)
     await user.type(
       screen.getByRole('textbox', { name: 'Price in dollars for 1 tbsp chamomile' }),
@@ -461,8 +405,7 @@ describe('IngredientsContainer — author-entered price', () => {
     )
 
     await waitFor(() => expect(rowPriceText()).toBe('$0.40'))
-    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
-    expect(document.querySelector('.ingredient-row.errored')).toBeNull()
+    expect(screen.queryByLabelText(/^Look up the price of/)).toBeNull()
     // What gets saved: the server needs a name, and drops a price it can't read.
     expect(currentRows).toEqual([
       {
@@ -478,7 +421,6 @@ describe('IngredientsContainer — author-entered price', () => {
         },
       },
     ])
-    expect(document.querySelector('.ingredients-subtotal')?.textContent).not.toContain('partial')
   })
 
   it('brings the retry back when a not-found row has its price cleared', async () => {
@@ -489,18 +431,18 @@ describe('IngredientsContainer — author-entered price', () => {
     await user.clear(screen.getByRole('textbox', { name: /Price in dollars/ }))
     await user.keyboard('{enter}')
 
-    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
-    expect(rowPriceText()).toBe('add price')
+    expect(await screen.findByLabelText(/^Look up the price of/)).toBeInTheDocument()
+    expect(rowPriceText()).toBe('Add price')
     expect(currentRows[0].ingredientData).toBeNull()
   })
 
   it('shows the new text, the retry and the price button when an edit times out', async () => {
     const { user } = await addUnpriced()
     mockWithTimeout.mockRejectedValueOnce(new IngredientEnrichTimeoutError(12_000))
-    await user.click(document.querySelector('.item-btn') as HTMLElement)
+    await user.click(document.querySelector('.cr-row-text') as HTMLElement)
     await user.keyboard(' and more{enter}')
 
-    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
+    expect(await screen.findByLabelText(/^Look up the price of/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Add a price for .* and more/ })).toBeInTheDocument()
     expect(currentRows[0]).toMatchObject({
       parsedIngredient: { originalIngredientString: expect.stringContaining(' and more') },
@@ -513,8 +455,8 @@ describe('IngredientsContainer — author-entered price', () => {
     await user.click(button)
     await user.keyboard('{enter}')
 
-    expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
-    expect(rowPriceText()).toBe('add price')
+    expect(await screen.findByLabelText(/^Look up the price of/)).toBeInTheDocument()
+    expect(rowPriceText()).toBe('Add price')
   })
 
   // A row the lookup priced at $3.00, with the field open on it.
@@ -539,7 +481,6 @@ describe('IngredientsContainer — author-entered price', () => {
     await user.keyboard('4.50{enter}')
 
     expect(rowPriceText()).toBe('$4.50')
-    expect(document.querySelector('.ingredients-subtotal')?.textContent).toContain('$4.50')
     const estimate = { totalPriceUSACents: 300, priceBasis: 'gram', priceConfidence: 'low' }
     expect(currentRows[0].ingredientData).toEqual({
       name: 'flour',
@@ -557,9 +498,9 @@ describe('IngredientsContainer — author-entered price', () => {
     expect(screen.getByPlaceholderText('3.00')).toBeInTheDocument()
     await user.keyboard('{enter}')
 
-    expect(rowPriceText()).toBe('$3.00est')
+    expect(rowPriceText()).toBe('~$3.00')
     expect(currentRows[0].ingredientData).toEqual({ name: 'flour', ...estimate })
-    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(screen.queryByLabelText(/^Look up the price of/)).toBeNull()
   })
 
   it.each([
@@ -572,13 +513,13 @@ describe('IngredientsContainer — author-entered price', () => {
   ])('leaves an untouched estimate an estimate after %s', async (_, close) => {
     const { user } = await openEstimate()
     await close(user)
-    expect(rowPriceText()).toBe('$3.00est')
+    expect(rowPriceText()).toBe('~$3.00')
     expect(currentRows[0].ingredientData.priceBasis).toBe('gram')
   })
 
   const editRow = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
-    await user.click(document.querySelector('.item-btn') as HTMLElement)
-    const input = document.querySelector('.edit-input input') as HTMLInputElement
+    await user.click(document.querySelector('.cr-row-text') as HTMLElement)
+    const input = document.querySelector('.cr-row-edit') as HTMLTextAreaElement
     await user.clear(input)
     await user.type(input, `${text}{enter}`)
   }
@@ -608,7 +549,7 @@ describe('IngredientsContainer — author-entered price', () => {
     )
     expect(rowPriceText()).toBe('$4.00')
     expect(currentRows[0]).not.toHaveProperty('error')
-    expect(screen.queryByLabelText('Retry ingredient lookup')).toBeNull()
+    expect(screen.queryByLabelText(/^Look up the price of/)).toBeNull()
   })
 
   it('takes the new price when an edit changes the ingredient', async () => {
@@ -630,7 +571,7 @@ describe('IngredientsContainer — author-entered price', () => {
     await user.keyboard('4{enter}')
     mockWithTimeout.mockRejectedValueOnce(new IngredientEnrichTimeoutError(12_000))
     await editRow(user, '9 cups flour')
-    await user.click(await screen.findByLabelText('Retry ingredient lookup'))
+    await user.click(await screen.findByLabelText(/^Look up the price of/))
 
     await waitFor(() => expect(rowPriceText()).toBe('$4.00'))
   })

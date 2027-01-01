@@ -36,6 +36,7 @@ export {
   LuBookmark as BookmarkIcon,
   LuBug as BugIcon,
   LuCakeSlice as CakeSliceIcon,
+  LuCamera as CameraIcon,
   LuCandy as CandyIcon,
   LuCarrot as CarrotIcon,
   LuMessageCircle as ChatIcon,

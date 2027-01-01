@@ -17,6 +17,8 @@ export const parseAuthorPrice = (raw: string): number | null => {
   const text = raw.trim().replace(/^\$\s*/, '')
   if (!/^(\d+\.?\d*|\.\d+)$/.test(text)) return null
   const cents = Math.round(Number(text) * 100)
+  // A tenth of a cent isn't free.
+  if (cents === 0 && Number(text) > 0) return null
   return cents <= MAX_AUTHOR_PRICE_CENTS ? cents : null
 }
 

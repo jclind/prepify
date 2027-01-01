@@ -18,7 +18,11 @@
   }
 
   &.saved {
-    color: s.$primary;
+    color: s.$secondary-text;
+
+    svg {
+      color: s.$secondary-accessible;
+    }
   }
 
   &.error {

@@ -1,0 +1,155 @@
+@use '../../../helpers.scss' as s;
+
+.add-recipe-page .cr-photo {
+  position: relative;
+  display: block;
+  // The crop the recipe page and the cards use.
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: s.$white;
+  border-radius: s.$radius-2xl;
+
+  &.empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    font-weight: 600;
+    color: s.$secondary-text;
+    border: 2px dashed #b9bdc2;
+    cursor: pointer;
+
+    svg {
+      width: 28px;
+      height: 28px;
+      color: s.$primary;
+    }
+
+    small {
+      font-size: s.$text-fine;
+      font-weight: 500;
+      color: s.$tertiary-text;
+    }
+
+    &:hover,
+    &.over {
+      background: s.$primary-wash;
+      border-color: s.$primary;
+    }
+
+    &.invalid {
+      color: s.$error-red;
+      border-color: s.$error-red;
+    }
+
+    &:focus-within {
+      @include s.outline;
+    }
+  }
+
+  &.over:not(.empty) {
+    outline: 3px solid s.$primary;
+    outline-offset: 2px;
+  }
+
+  &.adjusting {
+    outline: 3px solid s.$secondary;
+    outline-offset: 2px;
+  }
+
+  .cr-photo-pan {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  &.adjusting .cr-photo-pan {
+    touch-action: none;
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+
+    &:focus-visible {
+      @include s.outline;
+      outline-offset: -5px;
+    }
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .cr-photo-tools {
+    position: absolute;
+    inset: auto 8px 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+
+    button,
+    .cr-photo-replace {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 0 14px;
+      font-size: s.$text-sm;
+      font-weight: 700;
+      background: s.$white;
+      border-radius: s.$radius-pill;
+      box-shadow: s.$elevation-2;
+      cursor: pointer;
+
+      &:hover {
+        background: #f0f0f0;
+      }
+
+      &:focus-within {
+        @include s.outline;
+      }
+    }
+
+    input[type='range'] {
+      flex: 1;
+      min-width: 60px;
+      height: 36px;
+      accent-color: s.$primary;
+    }
+  }
+
+  @include s.below(s.$bp-3xl) {
+    // A slim button until there's a photo to look at.
+    &.empty {
+      flex-direction: row;
+      gap: 10px;
+      height: 60px;
+      aspect-ratio: auto;
+
+      svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      small {
+        display: none;
+      }
+    }
+
+    .cr-photo-tools :is(button, .cr-photo-replace) {
+      min-height: 42px;
+    }
+  }
+}
