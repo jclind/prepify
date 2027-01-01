@@ -3167,4 +3167,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   together on top of 1.2.30. Released in
   [#567](https://github.com/jclind/prepify/pull/567); `/version` showed `91334ff`.
 - **2026-12-31** — 1.2.32 on `development`: [#568](https://github.com/jclind/prepify/pull/568) tapping the Home search on a phone brings it to the top of the
-  screen, so the suggestions show above the keyboard. Not released yet.
+  screen, so the suggestions show above the keyboard, and [#571](https://github.com/jclind/prepify/pull/571) keeps it below the clock on iPhones.
+  Released in [#570](https://github.com/jclind/prepify/pull/570); `/version` showed `bafe5b2`.
+- **2026-12-31** — 1.2.33 on `development`: [#572](https://github.com/jclind/prepify/pull/572) text typed in Settings is no longer overwritten when the saved
+  profile loads, [#573](https://github.com/jclind/prepify/pull/573) removes Google Analytics, and [#574](https://github.com/jclind/prepify/pull/574) adds a nutrition calculator built on USDA's
+  food data, which no route uses yet (`NUTRITION.md`). Codex reviewed all three. Not released yet.
