@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import InstructionItem from 'src/pages/AddRecipe/Instructions/InstructionItem/InstructionItem'
 import { InstructionsType } from 'types'
@@ -50,5 +50,13 @@ describe('keyboard focus in the recipe rows', () => {
     render(<List />)
     await user.click(screen.getAllByLabelText('Remove step')[1])
     expect(screen.getByLabelText('Remove step')).toHaveFocus()
+  })
+
+  it('removes one row per key press, however long the key is held', () => {
+    render(<List />)
+    const button = screen.getAllByLabelText('Remove step')[0]
+    // fireEvent returns false when the press was canceled, so no click follows.
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true)
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false)
   })
 })

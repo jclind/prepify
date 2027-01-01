@@ -15,7 +15,10 @@ import {
   withTimeout,
 } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
-import { focusNextRemove } from 'src/pages/AddRecipe/ListComponents/focusNextRemove'
+import {
+  focusNextRemove,
+  ignoreHeldKey,
+} from 'src/pages/AddRecipe/ListComponents/focusNextRemove'
 import '../ListComponents/Item.scss'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { INGREDIENT_MAX_LENGTH, LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
@@ -293,6 +296,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
       if (!value || !ingredient) {
         // A blank edit keeps the row as it was.
         setEditedVal(rowText)
+        refocusRowRef.current = document.activeElement === editInputRef.current
         setIsEditing(false)
         return
       }
@@ -579,6 +583,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         className='ingr-remove'
         aria-label='Remove ingredient'
         data-remove-row
+        onKeyDown={ignoreHeldKey}
         onClick={e => {
           e.stopPropagation()
           focusNextRemove(e.currentTarget)

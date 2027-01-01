@@ -2,7 +2,10 @@ import { CloseIcon, DragIcon } from 'src/Components/icons'
 import React, { Dispatch, FC, SetStateAction, useEffect, useRef, useState } from 'react'
 import { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import { InstructionsType } from 'types'
-import { focusNextRemove } from 'src/pages/AddRecipe/ListComponents/focusNextRemove'
+import {
+  focusNextRemove,
+  ignoreHeldKey,
+} from 'src/pages/AddRecipe/ListComponents/focusNextRemove'
 import './InstructionItem.scss'
 import '../../ListComponents/Item.scss'
 import RecipeFormTextArea from 'src/pages/AddRecipe/RecipeFormTextArea'
@@ -135,6 +138,7 @@ const InstructionItem: FC<InstructionItemProps> = ({
         className='instr-remove'
         aria-label='Remove step'
         data-remove-row
+        onKeyDown={ignoreHeldKey}
         onClick={e => {
           e.stopPropagation()
           focusNextRemove(e.currentTarget)
