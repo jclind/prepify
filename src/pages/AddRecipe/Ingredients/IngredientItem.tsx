@@ -15,6 +15,7 @@ import {
   withTimeout,
 } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
+import { focusNextRemove } from 'src/pages/AddRecipe/ListComponents/focusNextRemove'
 import '../ListComponents/Item.scss'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
 import { INGREDIENT_MAX_LENGTH, LABEL_MAX_LENGTH } from 'src/util/recipeLimits'
@@ -173,6 +174,16 @@ const IngredientItem: FC<IngredientItemProps> = ({
       : ingredient.parsedIngredient.originalIngredientString
   const [editedVal, setEditedVal] = useState(rowText)
   const editInputRef = useRef<HTMLInputElement>(null)
+  const rowButtonRef = useRef<HTMLButtonElement>(null)
+  // Set when the editor closes while it has focus, so the row gets it back.
+  const refocusRowRef = useRef(false)
+  // The editor is only on the page while it's open, so Tab can't land in a
+  // hidden one.
+  useEffect(() => {
+    if (isEditing) editInputRef.current?.focus()
+    else if (refocusRowRef.current) rowButtonRef.current?.focus({ preventScroll: true })
+    refocusRowRef.current = false
+  }, [isEditing])
   // handleEditSubmit ends by programmatically blur()-ing the input (so a
   // keyboard Enter-submit also exits edit mode visually). That blur()
   // synchronously re-fires the same FormInput's onBlur, which is also wired
@@ -257,16 +268,13 @@ const IngredientItem: FC<IngredientItemProps> = ({
     return null
   }
   const handleIngrClick = () => {
-    if (editInputRef?.current) {
-      // A genuine blur-away submit leaves the suppress flag set: focus has
-      // already left the input by the time handleEditSubmit runs, so its
-      // trailing self-blur() no-ops on the already-blurred element (no event)
-      // and never consumes the flag. Reset on edit-entry so stale suppression
-      // can't swallow the next session's genuine blur-away.
-      suppressNextBlurSubmitRef.current = false
-      setIsEditing(true)
-      editInputRef.current.focus()
-    }
+    // A genuine blur-away submit leaves the suppress flag set: focus has
+    // already left the input by the time handleEditSubmit runs, so its
+    // trailing self-blur() no-ops on the already-blurred element (no event)
+    // and never consumes the flag. Reset on edit-entry so stale suppression
+    // can't swallow the next session's genuine blur-away.
+    suppressNextBlurSubmitRef.current = false
+    setIsEditing(true)
   }
   const editIngredient = (id: string, updatedItem: IngredientsType) => {
     setIngredients(prev =>
@@ -345,6 +353,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
       setEditedVal(value)
       setIsEditing(false)
+      refocusRowRef.current = document.activeElement === editInputRef.current
       suppressNextBlurSubmitRef.current = true
       editInputRef?.current?.blur()
     } finally {
@@ -452,7 +461,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
       </div>
 
       {isEditing ? null : isParsed ? (
-        <button className='item-btn' onClick={handleIngrClick}>
+        <button ref={rowButtonRef} className='item-btn' onClick={handleIngrClick}>
           <div className='img-container'>
             {loading ? (
               <Skeleton className='img' baseColor={skeletonColor} />
@@ -475,7 +484,11 @@ const IngredientItem: FC<IngredientItemProps> = ({
           <div className='text-container'>{renderIngredientText()}</div>
         </button>
       ) : (
-        <button className='label-text-container' onClick={handleIngrClick}>
+        <button
+          ref={rowButtonRef}
+          className='label-text-container'
+          onClick={handleIngrClick}
+        >
           <h4 className='text'>{ingredient.label}</h4>
         </button>
       )}
@@ -565,16 +578,18 @@ const IngredientItem: FC<IngredientItemProps> = ({
       <button
         className='ingr-remove'
         aria-label='Remove ingredient'
+        data-remove-row
         onClick={e => {
           e.stopPropagation()
+          focusNextRemove(e.currentTarget)
           removeIngredient(ingredient.id)
         }}
       >
         <CloseIcon className='icon' />
       </button>
 
-      {!snapshot?.isDragging && (
-        <div className={`${isEditing ? 'edit-input' : 'hidden'}`}>
+      {isEditing && !snapshot?.isDragging && (
+        <div className='edit-input'>
           <FormInput
             size='compact'
             val={editedVal}

@@ -4,7 +4,7 @@
 //
 // The server's NUMERIC range bounds (times, servings, storage life, serving
 // price) are intentionally NOT mirrored here: the client constrains those
-// through stricter input-widget caps (ServingsInput 1–99, TimeInput 99h/59m)
+// through input-widget caps (ServingsInput 1–1000, TimeInput 99h/999m)
 // and serving price is derived, never typed — so validating them against a
 // shared ceiling on the client would be dead code that never fires. The server
 // owns those as defense-in-depth; see server/util/recipeLimits.js.
@@ -15,7 +15,7 @@ export const INGREDIENT_MAX_LENGTH = 200
 // Ingredient and instruction section labels. The server's copy is
 // LABEL_MAX_LENGTH in server/util/recipeSchema.js.
 export const LABEL_MAX_LENGTH = 1000
-// What the recipe page scales up to. The form's own input stops at 99.
+// What the form accepts and the recipe page scales up to.
 export const MAX_SERVINGS = 1000
 export const MAX_INGREDIENTS = 50
 export const MAX_INSTRUCTIONS = 50

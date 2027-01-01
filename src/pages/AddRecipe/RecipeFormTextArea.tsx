@@ -56,7 +56,10 @@ const RecipeFormTextArea: FC<RecipeFormTextAreaProps> = ({
           ref={textAreaRef}
           onKeyPress={handleKeyPress}
           onKeyDown={e => {
-            if (e.key === 'Enter' && onEnter) onEnter()
+            if (e.key !== 'Enter' || !onEnter) return
+            // Or the same press also clicks a button that onEnter moves focus to.
+            e.preventDefault()
+            onEnter()
           }}
           onBlur={onBlur}
           aria-invalid={invalid || undefined}

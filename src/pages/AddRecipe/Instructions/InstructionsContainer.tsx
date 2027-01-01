@@ -44,9 +44,10 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
   }
 
   const handleEnter = () => {
-    if (!inputVal) return false
+    const content = inputVal.trim()
+    if (!content) return false
     setInputVal('')
-    addInstruction({ content: inputVal })
+    addInstruction({ content })
     return true
   }
 

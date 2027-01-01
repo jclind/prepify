@@ -227,3 +227,13 @@ describe('validateRecipeForm', () => {
     expect(errors.ingredients).toBe('Recipe must contain ingredients')
   })
 })
+
+it("doesn't count section names as ingredients or steps", () => {
+  const errors = validateRecipeForm({
+    ...validForm(),
+    ingredients: [{ label: 'For the sauce', id: 'a' }],
+    instructions: [{ label: 'The night before', id: 'b' }],
+  })
+  expect(errors.ingredients).toBe('Recipe must contain ingredients')
+  expect(errors.instructions).toBe('Instructions are required')
+})

@@ -1,7 +1,8 @@
 import { CloseIcon, DragIcon } from 'src/Components/icons'
-import React, { Dispatch, FC, SetStateAction, useRef, useState } from 'react'
+import React, { Dispatch, FC, SetStateAction, useEffect, useRef, useState } from 'react'
 import { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import { InstructionsType } from 'types'
+import { focusNextRemove } from 'src/pages/AddRecipe/ListComponents/focusNextRemove'
 import './InstructionItem.scss'
 import '../../ListComponents/Item.scss'
 import RecipeFormTextArea from 'src/pages/AddRecipe/RecipeFormTextArea'
@@ -24,6 +25,15 @@ const InstructionItem: FC<InstructionItemProps> = ({
 }) => {
   const [isEditing, setIsEditing] = useState(false)
   const textAreaRef = useRef<HTMLTextAreaElement>(null)
+  const rowButtonRef = useRef<HTMLButtonElement>(null)
+  // Mirrors IngredientItem: the editor is only on the page while it's open, and
+  // the row takes focus back when it closes with focus inside.
+  const refocusRowRef = useRef(false)
+  useEffect(() => {
+    if (isEditing) textAreaRef.current?.focus()
+    else if (refocusRowRef.current) rowButtonRef.current?.focus({ preventScroll: true })
+    refocusRowRef.current = false
+  }, [isEditing])
   const [editedVal, setEditedVal] = useState(() => {
     if ('label' in instruction) return instruction.label
     return instruction.content
@@ -48,7 +58,6 @@ const InstructionItem: FC<InstructionItemProps> = ({
     // can't swallow the next session's genuine blur-away.
     suppressNextBlurSubmitRef.current = false
     setIsEditing(true)
-    textAreaRef?.current && textAreaRef.current.focus()
   }
   const editInstruction = (id: string, updatedItem: InstructionsType) => {
     setInstructions(prev =>
@@ -56,20 +65,22 @@ const InstructionItem: FC<InstructionItemProps> = ({
     )
   }
   const handleEditSubmit = () => {
-    const blur = () => textAreaRef?.current && textAreaRef.current.blur()
-    if (editedVal) {
-      const updatedInstruction = { ...instruction }
-
-      if ('label' in updatedInstruction) {
-        updatedInstruction.label = editedVal
-      } else {
-        updatedInstruction.content = editedVal
-      }
-
-      editInstruction(instruction.id, updatedInstruction)
+    const value = editedVal.trim()
+    if (value) {
+      editInstruction(
+        instruction.id,
+        'label' in instruction
+          ? { ...instruction, label: value }
+          : { ...instruction, content: value }
+      )
+      setEditedVal(value)
+    } else {
+      // A blank edit keeps the row as it was.
+      setEditedVal('label' in instruction ? instruction.label : instruction.content)
     }
+    refocusRowRef.current = document.activeElement === textAreaRef.current
     suppressNextBlurSubmitRef.current = true
-    blur()
+    textAreaRef.current?.blur()
     setIsEditing(false)
   }
 
@@ -106,12 +117,16 @@ const InstructionItem: FC<InstructionItemProps> = ({
       </div>
 
       {isEditing ? null : isContent ? (
-        <button className='item-btn' onClick={handleInstrClick}>
+        <button ref={rowButtonRef} className='item-btn' onClick={handleInstrClick}>
           <div className='index'>{instruction.index}</div>
           <div className='content'>{instruction.content}</div>
         </button>
       ) : (
-        <button className='label-text-container' onClick={handleInstrClick}>
+        <button
+          ref={rowButtonRef}
+          className='label-text-container'
+          onClick={handleInstrClick}
+        >
           <h4 className='text'>{instruction.label}</h4>
         </button>
       )}
@@ -119,18 +134,18 @@ const InstructionItem: FC<InstructionItemProps> = ({
       <button
         className='instr-remove'
         aria-label='Remove step'
+        data-remove-row
         onClick={e => {
           e.stopPropagation()
+          focusNextRemove(e.currentTarget)
           removeInstruction(instruction.id)
         }}
       >
         <CloseIcon className='icon' />
       </button>
 
-      {!snapshot?.isDragging && (
-        <div
-          className={`text-area-container ${isEditing ? 'edit-input' : 'hidden'}`}
-        >
+      {isEditing && !snapshot?.isDragging && (
+        <div className='text-area-container edit-input'>
           <RecipeFormTextArea
             val={editedVal}
             setVal={setEditedVal}

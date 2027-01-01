@@ -6,6 +6,7 @@ import {
   MAX_INGREDIENTS,
   MAX_INSTRUCTIONS,
 } from 'src/util/recipeLimits'
+import { isStep } from 'src/util/numberSteps'
 
 export type TimeVal = { hours: number; minutes: number } | null
 
@@ -91,7 +92,8 @@ export function validateRecipeForm(
   }
   if (!form.prepTime) errors.prepTime = 'Prep time is required'
 
-  if (form.ingredients.length <= 0) {
+  // Section names aren't food or steps, so they don't count as either.
+  if (!form.ingredients.some(ingr => 'parsedIngredient' in ingr)) {
     errors.ingredients = 'Recipe must contain ingredients'
   } else if (form.ingredients.length > MAX_INGREDIENTS) {
     errors.ingredients = `A recipe cannot have more than ${MAX_INGREDIENTS} ingredients`
@@ -112,7 +114,7 @@ export function validateRecipeForm(
     errors.ingredients = INGREDIENTS_PENDING_MESSAGE
   }
 
-  if (form.instructions.length <= 0) {
+  if (!form.instructions.some(isStep)) {
     errors.instructions = 'Instructions are required'
   } else if (form.instructions.length > MAX_INSTRUCTIONS) {
     errors.instructions = `A recipe cannot have more than ${MAX_INSTRUCTIONS} instructions`

@@ -149,7 +149,7 @@ const ImagePicker: React.FC<ImagePickerProps> = ({
         )}
         <input
           type='file'
-          accept='image/*'
+          accept={ACCEPTED_IMAGE_TYPES.join(',')}
           ref={fileInputRef}
           className='image-picker-input'
           onChange={handleFileSelect}
