@@ -180,11 +180,29 @@ function orderedChoices([first, ...others]) {
   return SHARED_NOUN_RE.test(last) && !first.includes(' ') ? [last] : [first, ...others]
 }
 
+const DRAINED_RE = /\b(?:drained|rinsed)\b/i
+// "Undrained", "not rinsed or drained", or only "not rinsed". "Drained, not
+// rinsed" is still drained.
+const NOT_DRAINED_RE = /\bun-?drained\b|\b(?:not|neither)\b[^,;]*\bdrained\b|^(?!.*\bdrained\b).*\b(?:not |un-?)rinsed\b/i
+
+// The beans without the can's liquid, which holds much of the salt. "15 oz black
+// beans, drained" could be either weight, so it's left alone. "240 g drained
+// chickpeas" couldn't.
+function withoutLiquid(food, { ingredient, unit, containerSize, comment }) {
+  const text = [ingredient.name, ...(ingredient.preparation ?? []), comment].join(' ')
+  const weighed = MASS_GRAMS[unit?.name] && !containerSize && !DRAINED_RE.test(ingredient.name)
+  if (!food || weighed || !DRAINED_RE.test(text) || NOT_DRAINED_RE.test(text)) return food
+  return byName(`drained ${food.names[0]}`) ?? food
+}
+
 // The table's weight for a bone-in cut doesn't fit a boneless one.
 function findFood(parsed) {
-  const food = matchFood(parsed)
+  const food = withoutLiquid(matchFood(parsed), parsed)
   const { name, descriptors = [], preparation = [] } = parsed.ingredient
   const boneless = /\bboneless\b/i.test([name, ...descriptors, ...preparation, parsed.comment].join(' '))
+  // A can's weight of dry lentils is five times a can of lentils.
+  const inCan = asCan(parsed.unit)?.name === 'can'
+  if (food && inCan && parsed.containerSize && !food.grams.can && !IS_CANNED.test(food.usda)) return undefined
   return food?.grams.yield && boneless ? undefined : food
 }
 
@@ -195,6 +213,8 @@ function matchFood({ ingredient, unit: givenUnit, containerSize, comment }) {
     evenLabels(normalizeFoodName(option))
       .replace(/^(.*) with (?:skin|bones?)$/, 'bone in $1')
       .replace(/ in .* oil$/, ' in oil')
+      .replace(/(?:^| )(?:drained|rinsed)(?:(?: and| &)? (?:drained|rinsed))?(?= |$)/, '')
+      .trim()
   )
   const choices = orderedChoices(options).flatMap(choice => [choice, choice.replace(ENDING_RE, '')])
   const notes = evenLabels(normalizeFoodName([...preparation, comment ?? ''].join(' '))).replace(TO_DO_RE, '').trim()
@@ -276,7 +296,8 @@ function notedGrams(quantity, unit, comment, grams) {
   const parsed = parse(`${amount.replace('-', ' ').replace(/^\./, '0.')} ${massUnit} food`)
   if (!parsed.quantity.value || !parsed.unit) return undefined
   // A can's label counts the liquid, and USDA's drained foods don't.
-  const share = unit?.name === 'can' ? grams.net ?? 1 : 1
+  const isDrainedWeight = /\d\s*(?:g|grams?|oz|ounces?|lbs?|pounds?) drained\b|\bdrained weight\b/i.test(comment)
+  const share = unit?.name === 'can' && !isDrainedWeight ? grams.net ?? 1 : 1
   const weight = measureGrams(parsed.quantity.value, parsed.unit, grams) * share
   if (/total/i.test(word)) return weight
   if (/each|apiece/i.test(word)) return quantity * weight
@@ -293,7 +314,8 @@ function lineGrams({ quantity, unit: givenUnit, containerSize, comment }, grams)
   const unit = asCan(givenUnit)
   if (containerSize) {
     const whole = measureGrams(quantity.value * containerSize.value, containerSize.unit, grams)
-    return whole * (MASS_GRAMS[containerSize.unit.name] ? grams.net ?? 1 : 1)
+    const hasLiquid = MASS_GRAMS[containerSize.unit.name] && /^(?:can|jar)$/.test(unit?.name)
+    return whole * (hasLiquid ? grams.net ?? 1 : 1)
   }
   if (MASS_GRAMS[unit?.name]) return measureGrams(quantity.value, unit, grams)
   return notedGrams(quantity.value, unit, comment, grams) ?? measureGrams(quantity.value, unit, grams)
@@ -301,9 +323,13 @@ function lineGrams({ quantity, unit: givenUnit, containerSize, comment }, grams)
 
 // A line with no amount that hardly counts: "salt to taste", "parsley for
 // serving", "paprika". Any other, like "bacon", is missing from the total.
-const isPinch = ({ purpose, ingredient }, food) =>
+const SALT_AND_PEPPER_RE = /^(?:(?:kosher|sea|table|coarse|flaky|fine|fresh|freshly|ground|cracked|black|white|salt|pepper|and|or|&)(?: |$))+$/
+const TRACE_RE = /\bfor (?:the pan|greasing|dusting|drizzling|brushing)\b/i
+const isPinch = ({ purpose, ingredient, comment }, food) =>
   !!purpose ||
-  /^(?:salt|pepper|salt and pepper|cooking spray)$/.test(normalizeFoodName(ingredient.name)) ||
+  TRACE_RE.test(`${ingredient.name} ${comment}`) ||
+  SALT_AND_PEPPER_RE.test(normalizeFoodName(ingredient.name)) ||
+  normalizeFoodName(ingredient.name) === 'cooking spray' ||
   /^(?:Salt|Spices|Oil, .*spray)/.test(food?.usda ?? '')
 
 // Nobody eats the whole pot of frying oil, and how much they do is a guess.
