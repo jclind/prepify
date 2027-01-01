@@ -11,13 +11,15 @@
  * and is listed. A second --apply changes nothing.
  */
 const path = require('path')
+const { isDeepStrictEqual } = require('util')
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true })
 const { MongoClient } = require('mongodb')
 const { computeNutrition } = require('../util/nutrition')
 
 // The same lines the form sends (buildNutritionIngredients in src/api/recipes.ts).
 function nutritionLines(ingredients) {
-  return (ingredients ?? []).flatMap(({ parsedIngredient: row }) => {
+  return (ingredients ?? []).flatMap(item => {
+    const row = item?.parsedIngredient
     if (!row?.quantity) return []
     return [row.originalIngredientString || [row.quantity, row.unit, row.ingredient].filter(Boolean).join(' ')]
   })
@@ -35,9 +37,21 @@ async function recomputeAll(recipes, { apply, log = console.log }) {
       log(`  kept     ${name}: too few ingredients known (${missing.join(', ') || 'none measured'})`)
       continue
     }
-    if (JSON.stringify(facts) === JSON.stringify(recipe.nutritionData)) {
+    if (isDeepStrictEqual(facts, recipe.nutritionData)) {
       tally.same++
       continue
+    }
+    // Only if nobody edited the ingredients since they were read.
+    if (apply) {
+      const { matchedCount } = await recipes.updateOne(
+        { _id: recipe._id, ingredients: recipe.ingredients },
+        { $set: { nutritionData: facts } }
+      )
+      if (!matchedCount) {
+        tally.kept++
+        log(`  kept     ${name}: edited just now, run this again`)
+        continue
+      }
     }
     tally.changed++
     const each = total => (total == null ? 'none' : Math.round(total / (recipe.servings || 1)))
@@ -46,14 +60,6 @@ async function recomputeAll(recipes, { apply, log = console.log }) {
         `${each(facts.calories)} calories a serving, sodium ${each(recipe.nutritionData?.totalNutrients?.NA?.quantity)} ` +
         `to ${each(facts.totalNutrients.NA.quantity)} mg${missing.length ? `, without ${missing.join(', ')}` : ''}`
     )
-    // Only if nobody edited the ingredients since they were read.
-    if (apply) {
-      const { matchedCount } = await recipes.updateOne(
-        { _id: recipe._id, ingredients: recipe.ingredients },
-        { $set: { nutritionData: facts } }
-      )
-      if (!matchedCount) log(`  skipped  ${name}: edited just now, run this again`)
-    }
   }
   return tally
 }

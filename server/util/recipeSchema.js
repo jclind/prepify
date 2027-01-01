@@ -6,6 +6,7 @@
 // description, the typed ingredient line, instruction text) stay there.
 const { CUISINES, MEAL_TYPES, DIET_LABELS } = require('./recipeTags')
 const { isPriceCents } = require('./ingredientPrice')
+const { MAX_INGREDIENTS } = require('./recipeLimits')
 
 // Section labels share the instruction cap: the instruction label box allows
 // 1000 characters, and a lower server cap would fail draft autosaves silently.
@@ -33,6 +34,16 @@ const text = (max, label, nullable = false) => (v) => {
 const num = (label) => (v) => {
   if (v === null) return v
   if (typeof v !== 'number' || !Number.isFinite(v)) fail(`${label} must be a number`)
+  return v
+}
+// A nutrition figure shown on the page. The cap is far above any recipe's sodium.
+const amount = (label) => (v) => {
+  if (v === null) return v
+  if (typeof v !== 'number' || !(v >= 0 && v <= 1e7)) fail(`${label} must be a number from 0 to 10000000`)
+  return v
+}
+const lineCount = (label) => (v) => {
+  if (!Number.isInteger(v) || v < 0 || v > MAX_INGREDIENTS) fail(`${label} must be a count of ingredients`)
   return v
 }
 const oneOf = (list, label) => (v) => {
@@ -171,7 +182,7 @@ function instructionRow(row) {
 // Nutrition facts, from util/nutrition.js. The keys up to totalNutrientsKCal that
 // it doesn't send are from Edamam, which recipes saved before 2027 may still have.
 function nutrientMap(label) {
-  const entry = shape({ label: text(100, label), quantity: num(label), unit: text(20, label) }, label)
+  const entry = shape({ label: text(100, label), quantity: amount(label), unit: text(20, label) }, label)
   return (v) => {
     if (!isPlainObject(v)) fail(`${label} must be an object`)
     const keys = Object.keys(v)
@@ -189,7 +200,7 @@ const NUTRITION_DATA = shape(
   {
     uri: text(300, 'Nutrition data uri'),
     yield: num('Nutrition yield'),
-    calories: num('Calories'),
+    calories: amount('Calories'),
     totalWeight: num('Nutrition total weight'),
     dietLabels: oldLabels,
     healthLabels: oldLabels,
@@ -199,8 +210,8 @@ const NUTRITION_DATA = shape(
     totalNutrientsKCal: nutrientMap('Nutrients'),
     // Where the numbers come from, and how many of the recipe's lines they count.
     source: oneOf(['USDA'], 'Nutrition source'),
-    lines: num('Nutrition lines'),
-    counted: num('Nutrition lines counted'),
+    lines: lineCount('Nutrition lines'),
+    counted: lineCount('Nutrition lines counted'),
     // Set by the client when an ingredient edit kept these facts because the
     // fresh lookup failed, so its next edit looks them up again (DV-20).
     outdated: (v) => {

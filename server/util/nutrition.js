@@ -63,17 +63,13 @@ const ONE_OF = new Set(['piece', 'stalk', 'rib', 'ear', 'bulb', 'knob', 'strip',
 // fall back to flour.
 const SMALL_WORDS = new Set(
   (
-    'a of the fresh freshly organic natural pure good quality large medium small jumbo mini ripe firm tender ' +
-    'boneless skinless trimmed lean plain salted frozen toasted ground ' +
+    'a of the fresh freshly organic natural pure good quality large medium ripe firm tender ' +
+    'boneless skinless trimmed lean plain salted frozen toasted ' +
     'chopped diced sliced minced grated shredded crumbled crushed cubed peeled seeded pitted halved quartered torn ' +
-    'julienned mashed melted softened thinly thickly finely coarsely roughly cold warm hot room temperature packed ' +
-    'loosely heaping level extra thick thin cut long free range homemade leftover favorite your inch piece'
+    'julienned melted softened thinly thickly finely coarsely roughly cold warm hot room temperature packed ' +
+    'loosely heaping level extra thick thin cut long free range homemade favorite your inch piece'
   ).split(' ')
 )
-
-// Some foods are listed both with and without these, so they're the last to go:
-// "cold lean ground beef" is lean ground beef before it's ground beef.
-const TELLING_WORDS = new Set(['salted', 'frozen', 'lean', 'ground'])
 
 // These can change the numbers several times over, wherever the line puts them:
 // "dried black beans", "rice (cooked)", "chicken, cooked and shredded".
@@ -81,8 +77,11 @@ const FORM_RE = /\b(dried|dry|raw|uncooked|cooked|canned)\b/g
 // Instructions, not a form: the amount is what went into the pot, or the food
 // was only wet.
 const TO_DO_RE = /\bcooked (?:according|per|as|to|until|following|al dente)\b.*|\b(?:squeezed|patted|pat|wiped|drained) dry\b/g
-// A packing oil or a skin is part of the food. Other endings aren't.
-const ENDING_RE = / (?:with(?! skin)|in(?! (?:\w+ )?(?:oil|syrup))|for|from) .*$/
+// "For the sauce" isn't part of the food. A packing oil or syrup is, and so is
+// anything added "with", so those have to be in the table as written.
+const ENDING_RE = / (?:in(?! .*\b(?:oil|syrup)\b)|for|from) .*$/
+// Notes that name a different food: "bread crumbs, panko", "chocolate chips, white".
+const KIND_RE = /\b(?:fresh|frozen|panko|white|dark|smoked)\b/
 // "93% lean", "93/7" and "93% lean/7% fat" all become the first.
 const LEAN_RE = /\b(\d\d)(?:% lean(?:\/\d+% fat)?|\/\d\d?(?!\S))/
 const SALT_RE = /\b(?:(?:low|lower|less|reduced) (sodium|salt)|no (?:salt added|added salt))\b/
@@ -92,12 +91,12 @@ const LABELS_IN_NOTES = [
   [/\b\d\d% lean\b/, label => [label]],
   [/\blow sodium\b/, () => ['low sodium']],
   [/\bno salt added\b|\bunsalted\b/, () => ['no salt added', 'unsalted']],
-  [/\b(?:low ?fat|reduced fat)\b|^light\b/, () => ['light', 'low fat']],
-  [/\b(?:non ?fat|fat free)\b|\bskim\b/, () => ['nonfat', 'skim']],
+  [/\b(?:low ?fat|reduced fat|lite)\b|\blight\b(?! (?:brown|golden|green))/, () => ['light', 'low fat']],
+  [/\b(?:non ?fat|fat free)\b|\bskim\b|(?:^| )0%/, () => ['nonfat', 'skim']],
   [/(?:^| )[12]%(?! lean)/, label => [label.trim()]],
   [/\bunsweetened\b/, () => ['unsweetened']],
   [/\bsweetened\b/, () => ['sweetened']],
-  [/\bbone in\b|\bskin on\b|\bwith skin\b/, () => ['bone in']],
+  [/\bbone in\b|\bskin on\b|\bwith (?:skin|bones?)\b/, () => ['bone in']],
   [/\bvegan\b|\bsugar free\b/, label => [label]],
 ]
 const labelsIn = notes => {
@@ -133,16 +132,21 @@ function byName(name) {
   return FOOD_BY_NAME.get(name) ?? FOOD_BY_NAME.get(singular(name)) ?? FOOD_BY_NAME.get(`${name}s`)
 }
 
-// The food for a plain name, then with the small words dropped.
+// The food for a plain name, or for the name with as few small words dropped as
+// it takes, so "warm mashed potatoes" is mashed potatoes and not potatoes.
 function byLooseName(name) {
   const words = name.split(' ')
-  const without = drop => byName(words.filter(word => !drop(word)).join(' '))
-  return (
-    byName(name) ??
-    without(word => SMALL_WORDS.has(word) && !TELLING_WORDS.has(word)) ??
-    without(word => SMALL_WORDS.has(word))
-  )
+  const small = words.flatMap((word, i) => (SMALL_WORDS.has(word) ? [i] : [])).slice(0, 8)
+  const sets = Array.from({ length: 2 ** small.length }, (_, bits) => small.filter((_i, n) => bits & (2 ** n)))
+  for (const dropped of sets.sort((a, b) => a.length - b.length)) {
+    const food = byName(words.filter((_word, i) => !dropped.includes(i)).join(' '))
+    // The table's weight for a bone-in cut doesn't fit a boneless one.
+    if (food && !(food.grams.yield && words.includes('boneless'))) return food
+  }
+  return undefined
 }
+
+const withoutSmallWords = name => name.split(' ').filter(word => !SMALL_WORDS.has(word)).join(' ')
 
 // The same food in another form. Any of its names will do, so "garbanzo beans"
 // finds "dried chickpeas".
@@ -162,30 +166,45 @@ function inForm(form, name, food) {
 const asCan = unit => (unit?.name === 'tin' ? { ...unit, name: 'can' } : unit)
 
 // "Chicken or vegetable broth" is a broth, so the last word goes with the first
-// option too, and after that only the full second option is safe: in "walnut or
-// pecan oil", the first word alone is a nut. "Olive oil or butter" is simply
-// the first.
+// option too. When that isn't in the table, as in "walnut or pecan oil", only the
+// full second option is safe, since the first word alone is a nut. "Olive oil or
+// butter" is simply the first.
+const SHARED_NOUN_RE = / (?:oil|butter|broth|stock|sauce|vinegar|juice|flour|milk|cheese|powder|syrup)$/
 function orderedChoices([first, ...others]) {
   const last = others[others.length - 1]
-  if (!last || first.includes(' ') || !last.includes(' ')) return [first, ...others]
-  return [`${first} ${last.split(' ').pop()}`, last]
+  if (!last?.includes(' ')) return [first, ...others]
+  const shared = `${first} ${last.split(' ').pop()}`
+  if (byName(shared)) return [shared]
+  return SHARED_NOUN_RE.test(last) && !first.includes(' ') ? [last] : [first, ...others]
 }
 
 function findFood({ ingredient, unit: givenUnit, containerSize, comment }) {
   const unit = asCan(givenUnit)
   const { name, descriptors = [], preparation = [] } = ingredient
-  const options = name.split(/\s+or\s+/i).map(option => evenLabels(normalizeFoodName(option)))
+  const options = name.split(/\s+or\s+/i).map(option =>
+    evenLabels(normalizeFoodName(option))
+      .replace(/^(.*) with (?:skin|bones?)$/, 'bone in $1')
+      .replace(/ in .* oil$/, ' in oil')
+  )
   const choices = orderedChoices(options).flatMap(choice => [choice, choice.replace(ENDING_RE, '')])
   const notes = evenLabels(normalizeFoodName([...preparation, comment ?? ''].join(' '))).replace(TO_DO_RE, '').trim()
   const labels = labelsIn(notes)
+  const noted = notes.match(FORM_RE)?.[0]
+  const kind = KIND_RE.exec(notes)?.[0]
+  // Cooked is how it's measured only for a volume: "1 cup rice, cooked".
+  const byVolume = CUPS[unit?.name] !== undefined && !containerSize
 
   for (const choice of choices) {
     // A name the table has as written settles it: "dry white wine", "ears of corn".
     const exact =
       (unit && byName(`${unit.name} of ${choice}`)) ??
       labels?.map(label => byName(`${label} ${choice.replace(/^(?:extra )?lean /, '')}`)).find(Boolean) ??
-      descriptors.map(word => byName(`${normalizeFoodName(word)} ${choice}`)).find(Boolean)
-    if (exact) return exact
+      descriptors.map(word => byName(`${normalizeFoodName(word)} ${withoutSmallWords(choice)}`)).find(Boolean) ??
+      (kind && byName(`${kind} ${choice}`))
+    if (exact) {
+      const fits = !noted || foodIsIn(noted, exact) || (noted === 'cooked' && !byVolume)
+      return fits ? exact : undefined
+    }
     // The plain food would be a guess.
     if (labels) continue
 
@@ -200,11 +219,10 @@ function findFood({ ingredient, unit: givenUnit, containerSize, comment }) {
     if (forms.length) {
       food = inForm(forms[0], bare, food)
     } else if (food) {
-      const noted = notes.match(FORM_RE)?.[0]
       if (unit?.name === 'can') {
         // A can of corn is canned corn, if the table has both.
         food = inForm('canned', bare, food) ?? food
-      } else if (noted === 'cooked' && !(CUPS[unit?.name] && !containerSize)) {
+      } else if (noted === 'cooked' && !byVolume) {
         // "1 pound spaghetti, cooked and drained" is weighed as it was bought.
         // "6 slices bacon, cooked" are counted, and cooked ones weigh their own.
         const cooked = inForm(noted, bare, food)
@@ -243,14 +261,17 @@ function notedGrams(quantity, unit, comment, grams) {
   const [, amount, gap, massUnit, word = ''] = noted
   const parsed = parse(`${amount.replace('-', ' ').replace(/^\./, '0.')} ${massUnit} food`)
   if (!parsed.quantity.value || !parsed.unit) return undefined
-  const weight = measureGrams(parsed.quantity.value, parsed.unit, grams)
+  // A can's label counts the liquid, and USDA's drained foods don't.
+  const share = unit?.name === 'can' ? grams.net ?? 1 : 1
+  const weight = measureGrams(parsed.quantity.value, parsed.unit, grams) * share
   if (/total/i.test(word)) return weight
   if (/each|apiece/i.test(word)) return quantity * weight
   if (CUPS[unit?.name]) return weight
   if (gap.includes('-')) return quantity * weight
-  if (!grams.each) return weight
+  const usual = grams[unit?.name ?? 'each'] ?? grams.each
+  if (!usual) return weight
   // It doesn't say, so take the reading nearer the food's usual size.
-  const off = each => Math.abs(Math.log(each / grams.each))
+  const off = each => Math.abs(Math.log(each / usual))
   return off(weight) <= off(weight / quantity) ? quantity * weight : weight
 }
 
@@ -282,6 +303,8 @@ function computeNutrition(lines) {
       missing.push(line)
       continue
     }
+    // A few calories at most, and the parser reads it as the whole fruit.
+    if (/\bzest of\b/i.test(line)) continue
     const parsed = parse(line)
     const { name } = parsed.ingredient
     // Water, and "salt to taste", add nothing and aren't missing either.

@@ -68,6 +68,18 @@ describe('matching a line to a food and a weight', () => {
     ['1/2 cup sun-dried tomatoes in oil', /packed in oil/, 55],
     ['10 oz frozen spinach, thawed and squeezed dry', /Spinach, frozen/, 283],
     ['8 chicken tenders', /breast/, 360],
+    // small words go one at a time, so the closest food wins
+    ['1 cup warm mashed potatoes', /mashed/, 210],
+    ['1 cup organic crushed tomatoes', /crushed, canned/, 242],
+    ['2 cups leftover rice', /cooked/, 316],
+    ['1 tbsp ground mustard', /mustard seed/, 6],
+    ['1 cup bread crumbs, panko', /crumbs/, 60],
+    ['1/2 cup red wine or balsamic vinegar', /Vinegar, red wine/, 120],
+    ['1/2 cup milk or heavy cream', /Milk, whole/, 122],
+    ['1 (5 oz) can tuna in extra virgin olive oil', /canned in oil/, 113],
+    // a can's size after the name, less the liquid
+    ['1 can corn, 15 oz', /canned/, 255],
+    ['2 heads (12 oz) broccoli', /Broccoli/, 680],
     // the label, before or after the name
     ['1 lb ground beef (93% lean/7% fat)', /93% lean/, 454],
     ['1 pound lean ground beef (90/10)', /90% lean/, 454],
@@ -88,7 +100,7 @@ describe('matching a line to a food and a weight', () => {
     expect(found.grams).toBe(grams)
   })
 
-  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1/2 cup walnut or pecan oil', '1 cup almond milk, sweetened', '1 cup unsalted vegetable stock', '2 cups couscous, cooked and fluffed', '1 cup chicken with skin', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
+  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1/2 cup walnut or pecan oil', '1 cup almond milk, sweetened', '1 cup unsalted vegetable stock', '2 cups couscous, cooked and fluffed', '1 cup chicken with skin', '2 mini bagels', '1 cup peanut butter with jelly', '2 lbs boneless chicken drumsticks', '1 cup black beans, low sodium, dried', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
     'has no answer for %s, rather than a similar food',
     line => expect(match(line)).toBeUndefined()
   )

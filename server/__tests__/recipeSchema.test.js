@@ -162,6 +162,17 @@ describe('client payloads accepted and sanitized', () => {
     expect(edited.body.nutritionData).not.toHaveProperty('ingredients')
   })
 
+  it('refuses nutrition numbers no recipe has', async () => {
+    await create(clientPayload())
+    const { nutritionData } = clientPayload()
+    for (const bad of [{ calories: -5 }, { calories: 1e200 }, { lines: 1000 }, { counted: 1.5 }, { source: '<b>x</b>' }]) {
+      const res = await create({ ...clientPayload(), nutritionData: { ...nutritionData, ...bad } })
+      expect(res.status).toBe(400)
+    }
+    const fine = { source: 'USDA', lines: 3, counted: 2 }
+    expect((await create({ ...clientPayload(), nutritionData: { ...nutritionData, ...fine } })).status).toBe(201)
+  })
+
   // DV-20: an ingredient edit whose nutrition lookup failed keeps the old facts
   // marked outdated, so the next edit looks them up again.
   it('keeps nutritionData.outdated when it is true, and refuses any other value', async () => {
