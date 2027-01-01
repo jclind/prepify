@@ -198,48 +198,32 @@ describe('quota store errors — fail-closed vs fail-open', () => {
     await request(app).post('/api/ingredients/parse').set(AUTH).send({ ingredientString: '1 cup flour' })
     expect(ingredientParser).toHaveBeenCalledTimes(1)
   })
-
-  it('fails open: POST /nutrition/details still calls Edamam', async () => {
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ calories: 1 }) })
-    await breakCounter('nutrition')
-    const res = await request(app).post('/api/nutrition/details').set(AUTH).send({ ingr: ['1 cup flour'] })
-    expect(res.status).toBe(200)
-    expect(global.fetch).toHaveBeenCalledTimes(1)
-  })
 })
 
-describe('ingredient parse and nutrition daily quotas', () => {
-  const realFetch = global.fetch
+describe('ingredient parse daily quota', () => {
   const ENV = {
     PAID_QUOTA_ENFORCE_IN_TEST: '1',
     PAID_QUOTA_INGREDIENTS_USER_DAILY: '1',
-    PAID_QUOTA_NUTRITION_USER_DAILY: '1',
-    EDAMAM_APP_ID: 'id',
-    EDAMAM_APP_KEY: 'key',
   }
 
   beforeEach(() => {
     Object.assign(process.env, ENV)
     ingredientParser.mockReset()
     ingredientParser.mockResolvedValue({ ingredient: { name: 'flour' } })
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ calories: 1 }) })
   })
 
   afterEach(async () => {
     for (const k of Object.keys(ENV)) delete process.env[k]
-    global.fetch = realFetch
     await getDB().collection('paidQuota').deleteMany({})
   })
 
-  it.each([
-    ['/api/ingredients/parse', { ingredientString: '1 cup flour' }, () => ingredientParser],
-    ['/api/nutrition/details', { ingr: ['1 cup flour'] }, () => global.fetch],
-  ])('POST %s charges valid calls only, and stops paying at the cap', async (url, body, paidCall) => {
-    const post = (b) => request(app).post(url).set(AUTH).send(b)
+  it('charges valid calls only, and stops paying at the cap', async () => {
+    const post = (b) => request(app).post('/api/ingredients/parse').set(AUTH).send(b)
+    const body = { ingredientString: '1 cup flour' }
     expect((await post({})).status).toBe(400) // not charged, or the next call would 429
     expect((await post(body)).status).not.toBe(429)
     expect((await post(body)).status).toBe(429)
-    expect(paidCall()).toHaveBeenCalledTimes(1)
+    expect(ingredientParser).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -74,6 +74,11 @@ npx cypress open       # Open Cypress test runner
 npm run test:rules     # storage.rules against the Storage emulator (needs Java + the Firebase CLI; not in CI)
 ```
 
+### Nutrition facts
+```bash
+cd server && node scripts/recomputeNutrition.js   # dry run: saved recipes against the food table, --apply to write
+```
+
 ### Ratings check on dev
 ```bash
 cd server && node scripts/checkRatingsLive.js   # three accounts rate a scratch recipe on dev, then it's all deleted (needs a local server running)
@@ -114,8 +119,7 @@ cd server && node scripts/checkRatingsLive.js   # three accounts rate a scratch 
   short `RAILWAY_GIT_COMMIT_SHA`, the same build `GET /version` reports. NOTE: only the *client* DSN was
   ever confirmed during the 1.0 cutover; if this one is unset the server reports nothing, silently.
 - `EDGE_PROXY_SECRET` - Optional. Shared secret with the site's Netlify Edge Function that forwards `prepifymeals.com/api/*` here (so networks whose DNS blocks `*.railway.app` still work). A request with the matching `X-Prepify-Edge` header gets `req.ip` from `X-Prepify-Client-Ip` (`server/middleware/edgeProxy.js`); without it `req.ip` is unchanged. Every `/api` response is also sent `Cache-Control: private, no-store` so no CDN caches per-user data.
-- `EDAMAM_APP_ID` / `EDAMAM_APP_KEY` - Edamam nutrition API credentials, used server-side only by the `POST /api/nutrition/details` proxy (server/routes/nutrition.js). Moved off the client (formerly `VITE_EDAMAM_APP_ID/KEY`) so the keys aren't shipped in the browser bundle.
-- `PAID_QUOTA_<SURFACE>_USER_DAILY` / `PAID_QUOTA_<SURFACE>_GLOBAL_DAILY` - Optional. Per-account and global DAILY spend ceilings on the paid third-party surfaces (audit H1), on top of the per-minute rate limiters. `<SURFACE>` is one of `NUTRITION` (Edamam), `INGREDIENTS` (Spoonacular parse), `RECIPE` (Cloud Vision + OpenAI moderation on recipe creates), `VISION` (Cloud Vision on a profile photo set or a recipe image change on edit, charged in the handler only when a scan will run). Unset = the code defaults in `server/util/paidQuota.js` (nutrition 150/6000, ingredients 600/20000, recipe 50/2000, vision 20/1000). The global ceiling is what bounds a Sybil swarm's total spend regardless of account count; tune below your billing comfort line. Counters live in the `paidQuota` Mongo collection and self-reap via a TTL index. The limiter is skipped under `NODE_ENV=test`. If the counter itself errors, `VISION` and `RECIPE` fail closed (`503`, code `QUOTA_CHECK_UNAVAILABLE`, and the paid call doesn't run), while `INGREDIENTS` and `NUTRITION` fail open (D3 of the 2026-11-06 review fix plan).
+- `PAID_QUOTA_<SURFACE>_USER_DAILY` / `PAID_QUOTA_<SURFACE>_GLOBAL_DAILY` - Optional. Per-account and global DAILY spend ceilings on the paid third-party surfaces (audit H1), on top of the per-minute rate limiters. `<SURFACE>` is one of `INGREDIENTS` (Spoonacular parse), `RECIPE` (Cloud Vision + OpenAI moderation on recipe creates), `VISION` (Cloud Vision on a profile photo set or a recipe image change on edit, charged in the handler only when a scan will run). Unset = the code defaults in `server/util/paidQuota.js` (ingredients 600/20000, recipe 50/2000, vision 20/1000). The global ceiling is what bounds a Sybil swarm's total spend regardless of account count; tune below your billing comfort line. Counters live in the `paidQuota` Mongo collection and self-reap via a TTL index. The limiter is skipped under `NODE_ENV=test`. If the counter itself errors, `VISION` and `RECIPE` fail closed (`503`, code `QUOTA_CHECK_UNAVAILABLE`, and the paid call doesn't run), while `INGREDIENTS` fails open (D3 of the 2026-11-06 review fix plan).
 
 ## Key Patterns
 
@@ -126,7 +130,7 @@ cd server && node scripts/checkRatingsLive.js   # three accounts rate a scratch 
 
 ### Recipe Data Flow
 1. User creates recipe → image uploaded to Firebase Storage → data posted to main server
-2. Nutrition data calculated via Edamam API, proxied through the server (`src/api/recipes.ts`: `getRecipeNutrition` → `POST /api/nutrition/details` in server/routes/nutrition.js)
+2. Nutrition facts worked out on the server from USDA's food data (`src/api/recipes.ts`: `getRecipeNutrition` → `POST /api/nutrition/details` → `server/util/nutrition.js`). See [`docs/NUTRITION.md`](docs/NUTRITION.md)
 3. Ingredient parsing/enrichment uses `@jclind/ingredient-parser` **v2**: the client parses locally and synchronously via `parseIngredientString` (legacy flat shape), while enrichment (image + estimated price) goes through `POST /api/ingredients/parse` (server/routes/ingredients.js), which calls the package's `ingredientParser` → hosted proxy (key-free; the proxy holds the Spoonacular key). The server maps the v2 result (`price.cents`/`image`) back onto Prepify's stable persisted shape (`totalPriceUSACents`/`imagePath`), so saved recipe documents and downstream consumers are decoupled from the package's type surface (the app owns `ParsedIngredient`/`IngredientData` in `src/types.ts`)
 4. Serving price calculated via `src/util/calculateServingPrice.ts`
 

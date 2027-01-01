@@ -76,22 +76,14 @@ const notifyPendingReview = () =>
 
 // DV-20: the recipe saved, but without fresh nutrition facts. Shown after the
 // usual toast so the author knows why the facts are missing and how to add them.
-const NUTRITION_NOTICES: Record<'add' | 'edit', Record<NutritionProblem, string>> = {
-  add: {
-    'daily-limit':
-      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
-    failed: "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
-  },
-  edit: {
-    'daily-limit':
-      "Nutrition facts weren't updated. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to update them.",
-    failed: "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
-  },
+const NUTRITION_NOTICES: Record<'add' | 'edit', string> = {
+  add: "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
+  edit: "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
 }
 const notifyNutritionProblem = (mode: 'add' | 'edit', problem?: NutritionProblem) => {
   if (!problem) return
   // A plain toast, which gets the info icon.
-  toast(NUTRITION_NOTICES[mode][problem], { duration: 7000 })
+  toast(NUTRITION_NOTICES[mode], { duration: 7000 })
 }
 
 // ─── Form-field state (useReducer) ──────────────────────────────────────────

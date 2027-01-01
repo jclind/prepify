@@ -27,7 +27,7 @@ npx playwright install chromium   # downloads Chromium to ~/.cache (shared cache
 ```
 
 The app itself needs its deps and env files (see the app `.env` / `server/.env`
-in CLAUDE.md — Firebase, Edamam, `MONGO_URI`). Without them the pages render but
+in CLAUDE.md — Firebase, `MONGO_URI`). Without them the pages render but
 data fetches fail, so check `console --errors` is clean (the driver prints them).
 
 ```bash

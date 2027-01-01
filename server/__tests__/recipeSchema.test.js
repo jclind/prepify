@@ -130,7 +130,7 @@ const create = (body) => request(server).post('/api/addRecipe').set(AUTH).send(b
 const createDraft = (body) => request(server).post('/api/drafts').set(AUTH).send(body)
 
 describe('client payloads accepted and sanitized', () => {
-  it('POST /addRecipe stores the form submit, minus unused Edamam fields', async () => {
+  it('POST /addRecipe stores the form submit, minus unused nutrition fields', async () => {
     const sent = clientPayload()
     const res = await create(sent)
     expect(res.status).toBe(201)
@@ -160,6 +160,17 @@ describe('client payloads accepted and sanitized', () => {
     expect(edited.status).toBe(200)
     expect(edited.body.title).toBe('Renamed')
     expect(edited.body.nutritionData).not.toHaveProperty('ingredients')
+  })
+
+  it('refuses nutrition numbers no recipe has', async () => {
+    await create(clientPayload())
+    const { nutritionData } = clientPayload()
+    for (const bad of [{ calories: -5 }, { calories: 1e200 }, { lines: 1000 }, { counted: 1.5 }, { source: '<b>x</b>' }]) {
+      const res = await create({ ...clientPayload(), nutritionData: { ...nutritionData, ...bad } })
+      expect(res.status).toBe(400)
+    }
+    const fine = { source: 'USDA', lines: 3, counted: 2 }
+    expect((await create({ ...clientPayload(), nutritionData: { ...nutritionData, ...fine } })).status).toBe(201)
   })
 
   // DV-20: an ingredient edit whose nutrition lookup failed keeps the old facts

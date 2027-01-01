@@ -176,8 +176,7 @@ router.post('/addRecipe', verifyToken, requireActive, recipeWriteLimiter,
 It forwards any rejection to the central error backstop, so **handlers `throw` instead of calling
 `respondServerError` themselves**. The invariant is: *no unwrapped async route handler exists* (the S5 lane
 closed the last two). A handler may keep an **inner try/catch only for a soft-fail** where the upstream call
-is *expected* to fail routinely and the client degrades to `null` — e.g. the Edamam proxy
-([`nutrition.js`](../server/routes/nutrition.js)) and the Spoonacular parse
+is *expected* to fail routinely and the client degrades to `null` — e.g. the Spoonacular parse
 ([`ingredients.js`](../server/routes/ingredients.js)). The `asyncHandler` wrapper is still the
 outside-the-try safety net.
 
@@ -392,7 +391,7 @@ re-renders"). Gates green + a failing-then-passing test + a runtime observation 
   `server/.env.example`, and `.env.test` (committed) is what CI actually loads.
 - **Client vars are `VITE_`-prefixed** (browser-exposed): `VITE_API_URL`, `VITE_FIREBASE_*`, `VITE_CYPRESS`,
   `VITE_SENTRY_DSN`. **Server vars are un-prefixed** (`MONGO_URI`, `PORT`, `FIREBASE_SERVICE_ACCOUNT`,
-  `FRONTEND_URLS`, feature keys). **Secrets stay server-side** — Edamam/Spoonacular keys were deliberately
+  `FRONTEND_URLS`, feature keys). **Secrets stay server-side** — third-party API keys were deliberately
   moved off the client bundle.
 - **Env target:** the local `.env` files point at **dev** infra (Firebase `prepify-dev-58579`, `prepify-dev`
   Mongo), not prod. Confirm `VITE_FIREBASE_PROJECT_ID` / the `MONGO_URI` host before assuming an environment

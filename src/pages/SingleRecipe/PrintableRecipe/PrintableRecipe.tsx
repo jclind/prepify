@@ -9,7 +9,7 @@ import { formatDuration } from 'src/util/formatDuration'
 import { formatRating } from 'src/util/formatRating'
 import { formatMonthYear } from 'src/util/formatDate'
 import { formatPrice } from 'src/util/formatPrice'
-import { getQuantity, safeNutrientMap } from 'src/util/nutrition'
+import { getQuantity, nutritionSource, safeNutrientMap } from 'src/util/nutrition'
 
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
 
@@ -141,7 +141,12 @@ const PrintableRecipe: FC<PrintableRecipeProps> = ({
         {nutrition.length > 0 && (
           <section className='pr-section pr-nutrition'>
             <h2>
-              Nutrition <span className='pr-per'>per serving</span>
+              Nutrition{' '}
+              <span className='pr-per'>
+                {['per serving', nutritionSource(recipe.nutritionData ?? {})]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
             </h2>
             <ul>
               {nutrition.map(n => (

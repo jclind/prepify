@@ -599,6 +599,7 @@ $soft-radius: 16px;
       .nd-track { height: 8px; background: s.$primary-background; border-radius: s.$radius-pill; overflow: hidden; }
       .nd-fill { height: 100%; border-radius: s.$radius-pill; background: linear-gradient(90deg, s.$secondary, #2fd0d8); }
     }
+    .nd-source { margin-top: 1.25rem; font-size: s.$text-caption; color: s.$tertiary-text; }
     // The percents line up in a column of their own.
     .nd-dv {
       display: inline-block;
