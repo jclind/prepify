@@ -7,7 +7,7 @@ const { foods } = require('../data/foods.json')
 
 const match = line => {
   const parsed = parse(line)
-  const food = findFood(parsed.ingredient)
+  const food = findFood(parsed)
   return food && { usda: food.usda, grams: Math.round(lineGrams(parsed, food.grams)) }
 }
 
@@ -29,6 +29,23 @@ describe('matching a line to a food and a weight', () => {
     ['1 tbsp dried basil', /Spices, basil/, 2],
     ['1 cup cauliflower rice', /Cauliflower/, 107],
     ['1 cup almond flour', /almonds/, 96],
+    ['1 cup dried garbanzo beans', /Chickpeas.*raw/, 200],
+    ['1 cup raw black beans', /black.*raw/, 194],
+    ['1 cup rice (cooked)', /cooked/, 158],
+    ['1 cup chicken, cooked and shredded', /roasted/, 140],
+    ['1 lb ground beef (93% lean)', /93% lean/, 454],
+    ['1 can green beans', /canned/, 250],
+    ['1 (15 oz) can corn', /canned/, 425],
+    ['2 tomatoes, diced', /Tomatoes.*raw/, 246],
+    ['1 cup tomatoes, diced', /Tomatoes.*raw/, 180],
+    ['2 ears of corn', /Corn.*raw/, 204],
+    // an instruction, so the weight is dry or raw
+    ['4 oz spaghetti, cooked according to package directions', /Pasta, dry/, 113],
+    ['1 lb ground beef, cooked and drained', /80% lean.*raw/, 454],
+    // a weight beside a count, each or in total
+    ['2 salmon fillets (4 oz each)', /salmon/, 227],
+    ['2 chicken breasts (about 1 lb)', /breast/, 454],
+    ['3 potatoes (1 pound total)', /Potatoes/, 454],
     // spelling
     ['1/4 cup Extra-Virgin Olive Oil', /Oil, olive/, 54],
     ['2 jalapeños, seeded', /jalapeno/, 28],
@@ -41,7 +58,7 @@ describe('matching a line to a food and a weight', () => {
     expect(found.grams).toBe(grams)
   })
 
-  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1 box brownie mix'])(
+  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1 cup dried mango', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
     'has no answer for %s, rather than a similar food',
     line => expect(match(line)).toBeUndefined()
   )

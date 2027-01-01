@@ -40,7 +40,7 @@
 170827 | boneless short ribs |
 170199 | corned beef |
 169433 | flank steak, skirt steak | each=680
-174036 | ground beef, hamburger meat, beef mince, minced beef |
+174036 | ground beef, 80/20 ground beef, 80% lean ground beef, hamburger meat, beef mince, minced beef |
 174030 | lean ground beef, extra lean ground beef, 90/10 ground beef, 90% lean ground beef |
 168728 | sirloin steak, steak, beef sirloin, top sirloin, top sirloin steak | each=227
 168746 | beer | cup=238 each=355 can=355 bottle=355
@@ -199,7 +199,7 @@
 167765 | watermelon | cup=152
 174370 | lamb, ground lamb |
 175182 | baked beans | cup=254 can=454
-175238 | black beans, canned black beans | cup=240 can=425
+175238 | black beans, canned black beans, low sodium black beans, no salt added black beans | cup=240 can=425
 173734 | dried black beans, dry black beans | cup=194
 175245 | kidney beans, red kidney beans, dark red kidney beans, light red kidney beans, chili beans, red beans | cup=256 can=425
 173744 | dried kidney beans | cup=184
@@ -266,7 +266,7 @@
 172390 | chicken wings | each=107 yield=0.55
 171116 | ground chicken |
 171060 | chicken liver, chicken livers |
-171505 | ground turkey, 85% lean ground turkey |
+171505 | ground turkey |
 171098 | turkey breast |
 174592 | turkey bacon | slice=28 each=28
 173864 | ham, diced ham, cooked ham | cup=140 slice=28
@@ -450,8 +450,8 @@
 169298 | spaghetti squash | cup=101 each=900
 168482 | sweet potato, sweet potatoes, yam, yams | cup=133 each=130
 168566 | tomatillo, tomatillos | cup=132 each=34
-170459 | tomato paste | cup=264 can=170 tube=130
-170460 | crushed tomatoes, tomato puree, passata | cup=250 can=425
+170459 | tomato paste, no salt added tomato paste | cup=264 can=170 tube=130
+170460 | crushed tomatoes, no salt added crushed tomatoes, tomato puree, passata | cup=250 can=425
 170054 | tomato sauce | cup=245 can=425 jar=680
 170051 | diced tomatoes, canned tomatoes, whole peeled tomatoes, san marzano tomatoes, canned diced tomatoes, fire roasted tomatoes, fire roasted diced tomatoes, stewed tomatoes | cup=240 can=411
 170053 | diced tomatoes with green chiles, rotel, rotel tomatoes, diced tomatoes and green chiles | cup=241 can=283
@@ -479,3 +479,11 @@
 167914 | cooked bacon, bacon bits, crumbled cooked bacon | slice=8 each=8 cup=80
 168555 | mashed potatoes | cup=210
 170489 | kabocha squash, kabocha, winter squash | cup=116 each=900
+170138 | no salt added diced tomatoes, no salt added canned tomatoes | cup=240 can=411
+169074 | no salt added tomato sauce | cup=245 can=425
+175245 | low sodium kidney beans, no salt added kidney beans | cup=256 can=425
+175247 | low sodium pinto beans, no salt added pinto beans | cup=240 can=425
+175250 | low sodium chickpeas, no salt added chickpeas, low sodium garbanzo beans | cup=240 can=425
+170104 | canned peas | cup=170 can=250
+168105 | frozen yogurt | cup=174
+173862 | hot dog, hot dogs, frankfurters | each=45

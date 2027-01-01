@@ -59,20 +59,38 @@ const CUPS = {
 const ONE_OF = new Set(['piece', 'stalk', 'rib', 'ear', 'bulb', 'knob', 'strip', 'cube', 'bay leaf'])
 
 // Words that don't change which food it is by enough to matter. Anything that
-// does ("dried", "cooked", "vegan", "almond") stays out, so "almond flour" can
-// never fall back to flour.
+// does ("vegan", "almond", "low sodium") stays out, so "almond flour" can never
+// fall back to flour.
 const SMALL_WORDS = new Set(
   (
     'a of the fresh freshly organic natural pure good quality large medium small jumbo mini ripe firm tender ' +
-    'boneless skinless trimmed lean raw uncooked plain unsalted salted unsweetened ' +
+    'boneless skinless trimmed lean plain unsalted salted unsweetened frozen toasted ground ' +
     'chopped diced sliced minced grated shredded crumbled crushed cubed peeled seeded pitted halved quartered torn ' +
     'julienned mashed melted softened thinly thickly finely coarsely roughly cold warm hot room temperature packed ' +
-    'loosely heaping level extra thick thin cut long free range homemade leftover favorite your'
+    'loosely heaping level extra thick thin cut long free range homemade leftover favorite your inch piece'
   ).split(' ')
 )
 
-// Dropped as phrases, since "salt" alone would turn garlic salt into garlic.
-const SMALL_PHRASES = /\b(?:no salt added|no added salt|low sodium|reduced sodium|(?:\w+ )?inch piece)\b/g
+// These can change the numbers several times over, wherever the line puts them:
+// "dried black beans", "rice (cooked)", "chicken, cooked and shredded".
+const FORM_RE = /\b(dried|dry|raw|uncooked|cooked|canned)\b/g
+// An instruction, not a form: the amount is what went into the pot.
+const TO_COOK_RE = /\bcooked (?:according|per|as|to|until|following|al dente)\b.*/
+const LEAN_RE = /\b\d\d(?:% lean|\/\d\d?)(?!\S)/
+const IS_CANNED = /\bcanned\b/
+const IS_COOKED = /\b(?:cooked|roasted|boiled|baked)\b/
+// Sold dry, so "dry" and "raw" say nothing new about them.
+const SOLD_DRY =
+  /^(?:Beans|Lentils|Chickpeas|Peas, green, split|Rice|Wild rice|Noodles|Pasta|Quinoa|Couscous|Bulgur|Barley|Cereals|Spices|Bread, crumbs|Leavening)/
+
+function foodIsIn(form, { usda }) {
+  const canned = IS_CANNED.test(usda)
+  const cooked = IS_COOKED.test(usda)
+  if (form === 'canned') return canned
+  if (form === 'cooked') return cooked
+  if (form === 'raw' || form === 'uncooked') return !canned && !cooked
+  return !canned && !cooked && SOLD_DRY.test(usda)
+}
 
 const singular = name =>
   name.replace(/(?:(ie)s|(oe|sh|ch|ss|x)es|([^s])s)$/, (_, ies, es, s) => (ies ? 'y' : es ? es.replace(/^oe$/, 'o') : s))
@@ -81,24 +99,71 @@ function byName(name) {
   return FOOD_BY_NAME.get(name) ?? FOOD_BY_NAME.get(singular(name)) ?? FOOD_BY_NAME.get(`${name}s`)
 }
 
-function findFood({ name, descriptors = [], preparation = [] }) {
-  // "olive oil or butter" is the first one; "tuna in water" is tuna.
-  // "Vegetable or canola oil" has no first one, so the last is tried too.
-  const [first, ...others] = name.split(/\s+or\s+/i)
-  const full = normalizeFoodName(first)
-  const short = full.replace(/ (?:with|in|for|from) .*$/, '')
-  // The parser moves "dried" or "cooked" off the name. Where the table has that
-  // form as its own food, it's the better match.
-  const qualified = [...descriptors, ...preparation].map(word => `${normalizeFoodName(word)} ${short}`)
-  for (const candidate of [...qualified, full, short, ...others.map(normalizeFoodName)]) {
-    const food = byName(candidate)
+// The food for a plain name, then with the small words dropped.
+function byLooseName(name) {
+  const kept = name.split(' ').filter(word => !SMALL_WORDS.has(word))
+  return byName(name) ?? (kept.length ? byName(kept.join(' ')) : undefined)
+}
+
+// The same food in another form. Any of its names will do, so "garbanzo beans"
+// finds "dried chickpeas".
+function inForm(form, name, food) {
+  const words = { dry: ['dry', 'dried'], dried: ['dried', 'dry'], raw: ['raw', 'dried'], uncooked: ['uncooked', 'dried'] }
+  for (const word of words[form] ?? [form]) {
+    for (const known of [name, ...(food?.names ?? [])]) {
+      const found = byName(`${word} ${known}`)
+      if (found) return found
+    }
+  }
+  return food && foodIsIn(form, food) ? food : undefined
+}
+
+// A tin is a can. The table only has cans.
+const asCan = unit => (unit?.name === 'tin' ? { ...unit, name: 'can' } : unit)
+
+function findFood({ ingredient, unit: givenUnit, comment }) {
+  const unit = asCan(givenUnit)
+  const { name, descriptors = [], preparation = [] } = ingredient
+  // "Tuna in water" is a food of its own, "peanut butter with honey" isn't.
+  // "Olive oil or butter" is the first one. "Vegetable or canola oil" has no
+  // first one, so the last is tried too.
+  const choices = name.split(/\s+or\s+/i).flatMap(choice => {
+    const full = normalizeFoodName(choice)
+    return [full, full.replace(/ (?:with|in|for|from) .*$/, '')]
+  })
+  const notes = normalizeFoodName([...preparation, comment ?? ''].join(' ')).replace(TO_COOK_RE, '')
+  const lean = LEAN_RE.exec(notes)?.[0]
+
+  for (const choice of choices) {
+    // A name the table has as written settles it: "dry white wine", "ears of corn".
+    const exact =
+      (unit && byName(`${unit.name} of ${choice}`)) ??
+      (lean && byName(`${lean} ${choice}`)) ??
+      descriptors.map(word => byName(`${normalizeFoodName(word)} ${choice}`)).find(Boolean)
+    if (exact) return exact
+    // A leanness the table doesn't have would be a guess.
+    if (lean && /^ground /.test(choice)) continue
+
+    const forms = descriptors.map(normalizeFoodName).join(' ').match(FORM_RE) ?? []
+    let food = byName(choice)
+    let bare = choice
+    if (!food) {
+      forms.push(...(choice.match(FORM_RE) ?? []))
+      bare = choice.replace(FORM_RE, ' ').replace(/\s+/g, ' ').trim()
+      food = byLooseName(bare)
+    }
+    if (forms.length) {
+      food = inForm(forms[0], bare, food)
+    } else if (food) {
+      // A can of corn is canned corn, and "rice (cooked)" is cooked rice, if the
+      // table has both. If not, a note like "cooked and drained" says what to do
+      // with the food, so its own entry stands.
+      const noted = unit?.name === 'can' ? 'canned' : notes.match(FORM_RE)?.[0]
+      if (noted) food = inForm(noted, bare, food) ?? food
+    }
     if (food) return food
   }
-  const kept = short
-    .replace(SMALL_PHRASES, ' ')
-    .split(' ')
-    .filter(word => word && !SMALL_WORDS.has(word))
-  return kept.length ? byName(kept.join(' ')) : undefined
+  return undefined
 }
 
 function measureGrams(quantity, unit, grams) {
@@ -112,19 +177,35 @@ function measureGrams(quantity, unit, grams) {
   return undefined
 }
 
-function lineGrams({ quantity, unit, containerSize, comment }, grams) {
+// A weight given beside a count: "2 salmon fillets (4 oz each)", "1 5-pound
+// chicken", "3 potatoes (1 pound)".
+const NOTED_WEIGHT_RE = /(\d[\d\s./]*)(-?)\s*(oz|ounces?|lbs?|pounds?|g|grams?|kg)\b\s*(each|apiece|total)?/i
+
+function notedGrams(quantity, comment, grams) {
+  const noted = NOTED_WEIGHT_RE.exec(comment ?? '')
+  if (!noted) return undefined
+  const [, amount, hyphen, unit, word = ''] = noted
+  const parsed = parse(`${amount.trim()} ${unit} food`)
+  if (!parsed.quantity.value || !parsed.unit) return undefined
+  const one = measureGrams(parsed.quantity.value, parsed.unit, grams)
+  const isEach = /each|apiece/i.test(word) || (hyphen && !/total/i.test(word))
+  if (isEach) return quantity * one
+  if (/total/i.test(word) || !grams.each) return one
+  // It doesn't say, so take the reading nearer the food's usual size.
+  const off = each => Math.abs(Math.log(each / grams.each))
+  return off(one) <= off(one / quantity) ? quantity * one : one
+}
+
+function lineGrams({ quantity, unit: givenUnit, containerSize, comment }, grams) {
+  const unit = asCan(givenUnit)
   if (containerSize) {
     return measureGrams(quantity.value * containerSize.value, containerSize.unit, grams)
   }
-  // "1 5-pound chicken" parses to one chicken with the size in its comment.
-  const size = /^\d[\d\s./]*-(?:oz|ounces?|lbs?|pounds?|g|grams?|kg)\b/i.exec(comment ?? '')
-  if (size && !(unit && (MASS_GRAMS[unit.name] || CUPS[unit.name]))) {
-    const noted = parse(`${size[0].replace('-', ' ')} food`)
-    if (noted.quantity.value && noted.unit) {
-      return measureGrams(quantity.value * noted.quantity.value, noted.unit, grams)
-    }
-  }
-  return measureGrams(quantity.value, unit, grams)
+  const measured = unit && (MASS_GRAMS[unit.name] || CUPS[unit.name])
+  return (
+    (measured ? undefined : notedGrams(quantity.value, comment, grams)) ??
+    measureGrams(quantity.value, unit, grams)
+  )
 }
 
 const round = n => Math.round(n * 100) / 100
@@ -146,7 +227,7 @@ function computeNutrition(lines) {
     ) {
       continue
     }
-    const food = findFood(parsed.ingredient)
+    const food = findFood(parsed)
     const grams = food && parsed.quantity.value != null ? lineGrams(parsed, food.grams) : undefined
     if (!Number.isFinite(grams) || grams < 0) {
       missing.push(name || line)

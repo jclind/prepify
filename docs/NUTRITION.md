@@ -10,7 +10,8 @@ are public domain. No network call, no key, no quota. **The site doesn't use it 
    name.
 2. The name is looked up in `server/data/foods.json`. Case, accents, hyphens and plurals don't matter, and
    words like "fresh" or "chopped" are dropped when nothing matches. Words that change the food, like
-   "vegan" or "almond", are never dropped.
+   "vegan" or "almond", are never dropped. "Dried", "cooked" and "can" pick that form of the food, wherever
+   they are in the line.
 3. The amount becomes grams, from the food's own weights: one cup, one piece, one can.
 4. USDA's numbers per 100 g are added up for the whole recipe.
 
