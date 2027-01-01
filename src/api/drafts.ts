@@ -72,10 +72,10 @@ class DraftAPIClass {
   // pagehide). An async axios request won't reliably complete while the page is
   // being torn down, so this uses `fetch(..., { keepalive: true })`, which the
   // browser guarantees to run to completion in the background. For an existing
-  // draft it PUTs with `supersede: true`, so the server applies the write
-  // WITHOUT the `updatedAt` precondition — this flush carries the user's last
-  // edits and must win the unload race against any autosave still in flight,
-  // never 409. For a brand-new draft it POSTs /drafts to create one. The Bearer
+  // draft it PUTs. With `supersede` the server skips the `updatedAt` check, so the
+  // flush wins over this tab's own autosave still in flight. Without it, a draft
+  // another tab saved since is left alone. For a brand-new draft it POSTs /drafts
+  // to create one. The Bearer
   // token is read synchronously from the
   // cache the axios interceptor maintains (see http-common). Returns false
   // without firing when no token is available (signed out, or no request has
@@ -83,7 +83,8 @@ class DraftAPIClass {
   flushDraftKeepalive(
     id: string | null,
     content: RecipeDraftContent,
-    baseUpdatedAt: string
+    baseUpdatedAt: string,
+    { supersede }: { supersede: boolean }
   ): boolean {
     if (!AuthAPI.getUID()) return false
     const token = getCachedIdToken()
@@ -102,20 +103,16 @@ class DraftAPIClass {
 
     if (id) {
       const url = `${API_BASE_URL}/api/drafts/${id}`
-      // `supersede: true` makes this the authoritative "newest edits win" write:
-      // the server (server/routes/drafts.js) applies it WITHOUT the `updatedAt`
-      // precondition, so it can never 409 against a normal autosave that was
-      // still in flight when the page unloaded — the flush's freshest content
-      // always lands. That's why there's no 409-retry dance here anymore (it was
-      // #311's workaround for a flush that *could* conflict; a supersede write
-      // can't). We still send `updatedAt` for parity/observability; the server
-      // ignores it on the supersede path. The flush is deliberately the only
-      // caller that sets this flag — normal debounced autosave (updateDraft)
-      // never does, so a real cross-tab conflict still 409s there.
-      send('PUT', url, { ...content, updatedAt: baseUpdatedAt, supersede: true })
+      // The flush is the only caller that may set `supersede` (see
+      // server/routes/drafts.js). A 409 here means another tab saved newer work.
+      send('PUT', url, {
+        ...content,
+        updatedAt: baseUpdatedAt,
+        ...(supersede && { supersede }),
+      })
         .then(res => {
-          if (res.ok) return
-          // A supersede PUT can't 409, but it can still 404 if the draft was
+          if (res.ok || res.status === 409) return
+          // A PUT can still 404 if the draft was
           // deleted elsewhere while this tab held it open — in which case we
           // give up rather than recreate it (a keepalive flush must never
           // resurrect a deleted draft, #307). Any other resolved-but-non-2xx (a

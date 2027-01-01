@@ -541,7 +541,8 @@ describe('useDraftAutosave — open draft deleted elsewhere (W14 404 recovery)',
     expect(mockedDraftAPI.flushDraftKeepalive).toHaveBeenCalledWith(
       null,
       { title: 'Soup revived' },
-      ''
+      '',
+      { supersede: false }
     )
   })
 })
@@ -581,7 +582,8 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
     expect(mockedDraftAPI.flushDraftKeepalive).toHaveBeenCalledWith(
       null,
       { title: 'Soup' },
-      ''
+      '',
+      { supersede: false }
     )
   })
 
@@ -605,11 +607,45 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
       window.dispatchEvent(new Event('pagehide'))
     })
     // The flush must send the same `updatedAt` the normal PUT path sends, or the
-    // server's concurrency precondition would 409 every flushed save.
+    // server's concurrency precondition would 409 every flushed save. Nothing of
+    // this tab's is in flight, so a newer draft is another tab's and must win.
     expect(mockedDraftAPI.flushDraftKeepalive).toHaveBeenCalledWith(
       'existing-draft',
       { title: 'Soup' },
-      '1000'
+      '1000',
+      { supersede: false }
+    )
+  })
+
+  it("supersedes only its own autosave, when one hasn't been answered yet", async () => {
+    mockedDraftAPI.updateDraft.mockReturnValue(new Promise(() => {}))
+    const { rerender } = renderHook(
+      ({ content }) =>
+        useDraftAutosave({
+          content,
+          enabled: true,
+          isSignedIn: true,
+          canCreate: true,
+          draftId: 'existing-draft',
+          draftUpdatedAt: '1000',
+          onDraftCreated: vi.fn(),
+        }),
+      { initialProps: { content: { title: '' } as Record<string, unknown> } }
+    )
+    rerender({ content: { title: 'Soup' } })
+    await act(async () => {
+      vi.advanceTimersByTime(1500)
+    })
+    rerender({ content: { title: 'Soup, hot' } })
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    expect(mockedDraftAPI.flushDraftKeepalive).toHaveBeenCalledWith(
+      'existing-draft',
+      { title: 'Soup, hot' },
+      '1000',
+      { supersede: true }
     )
   })
 

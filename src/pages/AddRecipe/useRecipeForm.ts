@@ -182,6 +182,33 @@ function initFormState(initialRecipe?: RecipeType): RecipeFormState {
 // merge guard in the resume-hydration effect.
 const PRISTINE_FORM = initFormState()
 
+const isUntouched = (live: RecipeFormState, key: keyof RecipeFormState) =>
+  JSON.stringify(live[key]) === JSON.stringify(PRISTINE_FORM[key])
+
+// Puts a loaded draft together with whatever was entered while it loaded. A
+// field the user typed in wins over the draft's. A list keeps both, the draft's
+// rows first, because a row added to what looked like an empty list isn't meant
+// to replace the saved ones.
+const mergeDraft = (live: RecipeFormState, draft: Partial<RecipeFormState>) => {
+  const merged: Partial<RecipeFormState> = {
+    ...Object.fromEntries(
+      Object.entries(draft).filter(([key]) =>
+        isUntouched(live, key as keyof RecipeFormState)
+      )
+    ),
+    ingredients: [...(draft.ingredients ?? []), ...live.ingredients],
+    instructions: numberSteps([...(draft.instructions ?? []), ...live.instructions]),
+    mealTypes: [...new Set([...(draft.mealTypes ?? []), ...live.mealTypes])],
+    nutritionLabels: [
+      ...new Set([...(draft.nutritionLabels ?? []), ...live.nutritionLabels]),
+    ],
+  }
+  const addedToDraft = (Object.keys(draft) as (keyof RecipeFormState)[]).some(
+    key => !isUntouched(live, key)
+  )
+  return { merged, addedToDraft }
+}
+
 // When `initialRecipe` is supplied the form runs in edit mode: every field is
 // pre-populated from the existing recipe and submitting updates it (preserving
 // ratings/saves) instead of creating a new one.
@@ -323,6 +350,9 @@ export function useRecipeForm(
   // "Hydrated" gates autosave: true for a fresh create, briefly false while a
   // resumed draft loads into the fields.
   const [hydrated, setHydrated] = useState(!urlDraftId)
+  // Something was entered while a draft loaded, so the form already holds more
+  // than the draft does and needs saving.
+  const [addedWhileLoading, setAddedWhileLoading] = useState(false)
   // Draft ids whose content is already on screen — either just loaded here, or
   // just created by autosave. The hydration effect skips these so our own URL
   // updates (and a resume of the draft we're already editing) don't trigger a
@@ -391,21 +421,11 @@ export function useRecipeForm(
             mealTypes: draft.mealTypes ?? [],
             nutritionLabels: draft.nutritionLabels ?? [],
           }
-          // The draft GET is async: a keystroke typed into a field during the
-          // sub-second load would be silently overwritten by this HYDRATE (it
-          // spreads over the current form). Merge instead of clobber — keep any
-          // field the user already edited (live value differs from the fresh-form
-          // default) and hydrate only the untouched rest, so the resumed content
-          // still lands without eating in-flight keystrokes.
-          const live = stateRef.current
-          const mergedValues = Object.fromEntries(
-            Object.entries(hydrateValues).filter(
-              ([key]) =>
-                JSON.stringify(live[key as keyof RecipeFormState]) ===
-                JSON.stringify(PRISTINE_FORM[key as keyof RecipeFormState])
-            )
-          ) as Partial<RecipeFormState>
-          dispatch({ type: 'HYDRATE', values: mergedValues })
+          // The form stays usable while the draft loads, so neither side may
+          // overwrite the other.
+          const { merged, addedToDraft } = mergeDraft(stateRef.current, hydrateValues)
+          dispatch({ type: 'HYDRATE', values: merged })
+          setAddedWhileLoading(addedToDraft)
           // A draft autosaved while a row's lookup was still in flight persists
           // that row as ingredientData:null. Nothing re-enriches on resume, so
           // without a status the row would render settled and the submit gate
@@ -502,6 +522,7 @@ export function useRecipeForm(
   const { status: draftStatus, clearDraft, saveAndGetId } = useDraftAutosave({
     content: draftContent,
     enabled: !isEditMode && hydrated,
+    startsUnsaved: addedWhileLoading,
     isSignedIn,
     canCreate: canCreateDraft,
     draftId,

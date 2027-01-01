@@ -3,6 +3,7 @@ import React, { FC, useState, useRef, useEffect } from 'react'
 import { DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd'
 import Skeleton from 'react-loading-skeleton'
 import { skeletonBase as skeletonColor, spinnerColor } from 'src/util/loadingStyles'
+import { parseIngredientString } from '@jclind/ingredient-parser'
 import { toast } from 'react-hot-toast'
 import RecipeAPI, {
   INGREDIENT_DAILY_LIMIT_CODE,
@@ -334,6 +335,16 @@ const IngredientItem: FC<IngredientItemProps> = ({
         } catch (err: unknown) {
           if (!isCurrent()) return
           const timedOut = err instanceof IngredientEnrichTimeoutError
+          // The lookup failed, not the edit: the row takes the new text, and the
+          // old text's price goes with it.
+          editIngredient(
+            id,
+            carryAuthorPrice(ingredient, {
+              parsedIngredient: parseIngredientString(value),
+              ingredientData: null,
+              id,
+            })
+          )
           setItemStatus(id, 'error')
           toast.error(
             timedOut
@@ -426,9 +437,6 @@ const IngredientItem: FC<IngredientItemProps> = ({
 
   const isParsed = 'parsedIngredient' in ingredient
   const price = priceDisplay(ingredient)
-  // An errored row that still has data is one whose edit timed out: the data is
-  // for the old text, so only the retry shows until that's settled.
-  const canPrice = !errored || (isParsed && !ingredient.ingredientData)
   const ingredientLine = isParsed ? ingredient.parsedIngredient.originalIngredientString : ''
   const priceAmount = isParsed ? priceFieldAmount(ingredient.parsedIngredient) : ''
   const estimate = isParsed ? estimateOf(ingredient.ingredientData) : undefined
@@ -504,7 +512,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         </button>
       )}
 
-      {!isEditing && isParsed && canPrice && isPricing && (
+      {!isEditing && isParsed && isPricing && (
         <span className='ingr-price-edit'>
           {priceAmount && <span className='amount'>{priceAmount}</span>}
           <span className='currency' aria-hidden='true'>
@@ -533,7 +541,7 @@ const IngredientItem: FC<IngredientItemProps> = ({
         </span>
       )}
 
-      {!isEditing && isParsed && canPrice && !isPricing && !loading && (
+      {!isEditing && isParsed && !isPricing && !loading && (
         <button
           ref={priceButtonRef}
           type='button'

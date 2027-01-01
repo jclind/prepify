@@ -39,7 +39,7 @@ afterEach(() => {
 
 describe('DraftAPI.flushDraftKeepalive', () => {
   it('PUTs an existing draft with supersede:true and a keepalive Bearer request (W16)', () => {
-    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000')
+    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: true })
     expect(fired).toBe(true)
 
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock
@@ -55,8 +55,15 @@ describe('DraftAPI.flushDraftKeepalive', () => {
     expect(body).toEqual({ ...content, updatedAt: '1000', supersede: true })
   })
 
+  it('leaves the version check on unless told to supersede', () => {
+    DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: false })
+
+    const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
+    expect(JSON.parse(init.body)).toEqual({ ...content, updatedAt: '1000' })
+  })
+
   it('POSTs a brand-new draft (no id) without an updatedAt field', () => {
-    DraftAPI.flushDraftKeepalive(null, content, '')
+    DraftAPI.flushDraftKeepalive(null, content, '', { supersede: false })
 
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock
       .calls[0]
@@ -67,14 +74,14 @@ describe('DraftAPI.flushDraftKeepalive', () => {
 
   it('does not fire without a signed-in user', () => {
     mockedAuth.getUID.mockReturnValue(null)
-    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000')
+    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: true })
     expect(fired).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
   })
 
   it('does not fire without a cached token', () => {
     mockedGetToken.mockReturnValue(null)
-    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000')
+    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: true })
     expect(fired).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -90,7 +97,7 @@ describe('DraftAPI.flushDraftKeepalive', () => {
     const fetchMock = vi.fn().mockResolvedValue(ok)
     vi.stubGlobal('fetch', fetchMock)
 
-    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000')
+    const fired = DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: true })
     expect(fired).toBe(true)
     await flushMicrotasks()
 
@@ -113,7 +120,7 @@ describe('DraftAPI.flushDraftKeepalive', () => {
     vi.stubGlobal('fetch', fetchMock)
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    DraftAPI.flushDraftKeepalive('draft-1', content, '1000')
+    DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: true })
     await flushMicrotasks()
 
     // Exactly one request (the PUT); no follow-up create/retry.
@@ -134,7 +141,7 @@ describe('DraftAPI.flushDraftKeepalive', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     // id null → POST /api/drafts (create).
-    const fired = DraftAPI.flushDraftKeepalive(null, content, '')
+    const fired = DraftAPI.flushDraftKeepalive(null, content, '', { supersede: false })
     expect(fired).toBe(true)
     await flushMicrotasks()
 
@@ -149,7 +156,7 @@ describe('DraftAPI.flushDraftKeepalive', () => {
     )
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    DraftAPI.flushDraftKeepalive(null, content, '')
+    DraftAPI.flushDraftKeepalive(null, content, '', { supersede: false })
     await flushMicrotasks()
 
     expect(errSpy).not.toHaveBeenCalled()
