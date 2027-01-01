@@ -181,7 +181,9 @@ function orderedChoices([first, ...others]) {
 }
 
 const DRAINED_RE = /\b(?:drained|rinsed)\b/i
-const NOT_DRAINED_RE = /\b(?:not|un)[- ]?drained\b/i
+// "Undrained", "not rinsed or drained", or only "not rinsed". "Drained, not
+// rinsed" is still drained.
+const NOT_DRAINED_RE = /\bun-?drained\b|\b(?:not|neither)\b[^,;]*\bdrained\b|^(?!.*\bdrained\b).*\bnot rinsed\b/i
 
 // The beans without the can's liquid, which holds much of the salt. "15 oz black
 // beans, drained" could be either weight, so only a can or a cup counts.
@@ -207,7 +209,8 @@ function matchFood({ ingredient, unit: givenUnit, containerSize, comment }) {
     evenLabels(normalizeFoodName(option))
       .replace(/^(.*) with (?:skin|bones?)$/, 'bone in $1')
       .replace(/ in .* oil$/, ' in oil')
-      .replace(/\b(?:drained|rinsed)(?: and|,)? /g, '')
+      .replace(/(?:^| )(?:drained|rinsed)(?: (?:and|&) (?:drained|rinsed))?(?= |$)/, '')
+      .trim()
   )
   const choices = orderedChoices(options).flatMap(choice => [choice, choice.replace(ENDING_RE, '')])
   const notes = evenLabels(normalizeFoodName([...preparation, comment ?? ''].join(' '))).replace(TO_DO_RE, '').trim()
@@ -289,7 +292,7 @@ function notedGrams(quantity, unit, comment, grams) {
   const parsed = parse(`${amount.replace('-', ' ').replace(/^\./, '0.')} ${massUnit} food`)
   if (!parsed.quantity.value || !parsed.unit) return undefined
   // A can's label counts the liquid, and USDA's drained foods don't.
-  const share = unit?.name === 'can' ? grams.net ?? 1 : 1
+  const share = unit?.name === 'can' && !/\bdrained weight\b/i.test(comment) ? grams.net ?? 1 : 1
   const weight = measureGrams(parsed.quantity.value, parsed.unit, grams) * share
   if (/total/i.test(word)) return weight
   if (/each|apiece/i.test(word)) return quantity * weight
