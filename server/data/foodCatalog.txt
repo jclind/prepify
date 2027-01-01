@@ -6,7 +6,8 @@
 # like "fresh" or "chopped" are dropped when nothing matches (util/nutrition.js).
 # Grams: cup is one US cup (spoons scale from it), each is one piece with no unit,
 # and anything else is one of that unit. yield is the edible share of a weight
-# bought with bones in. A line with no weight that fits is left out of the total
+# bought with bones in. net is the drained share of the weight on a can's label,
+# for foods USDA lists drained. A line with no weight that fits is left out of the total
 # and counted as missing, so only add a weight you'd defend. Most come from USDA's
 # own portions. A can, jar or package with no size is the usual US size.
 
@@ -148,17 +149,17 @@
 171011 | shortening, vegetable shortening | cup=205 stick=96
 171966 | crab, crab meat, crabmeat, lump crab meat | cup=135 can=120
 175179 | shrimp, large shrimp, raw shrimp, jumbo shrimp | each=12
-173724 | canned salmon | can=150
+173724 | canned salmon | can=150 net=0.8
 174183 | anchovies, anchovy fillets, anchovy | each=4
 171955 | cod, cod fillets, cod fillet, white fish, white fish fillets | each=170
 174200 | halibut | each=170
 175167 | salmon, salmon fillet, salmon fillets, salmon filets | each=170
 173687 | smoked salmon |
-175139 | sardines | cup=149 each=12 can=92
+175139 | sardines | cup=149 each=12 can=92 net=0.85
 175176 | tilapia, tilapia fillets | each=116
 175159 | tuna steak, tuna steaks, ahi tuna | each=170
-173708 | tuna in olive oil, tuna in oil | cup=146 can=113
-173709 | tuna, canned tuna, tuna in water | cup=154 can=113
+173708 | tuna in olive oil, tuna in oil | cup=146 can=113 net=0.8
+173709 | tuna, canned tuna, tuna in water | cup=154 can=113 net=0.8
 174220 | scallops | each=15
 173933 | apple cider, apple juice | cup=248
 171688 | apple, apples, granny smith apple, granny smith apples, honeycrisp apple | cup=125 each=182
@@ -199,9 +200,9 @@
 167765 | watermelon | cup=152
 174370 | lamb, ground lamb |
 175182 | baked beans | cup=254 can=454
-175238 | black beans, canned black beans, low sodium black beans, no salt added black beans | cup=240 can=425
+175188 | black beans, canned black beans | cup=240 can=425
 173734 | dried black beans, dry black beans | cup=194
-175245 | kidney beans, red kidney beans, dark red kidney beans, light red kidney beans, chili beans, red beans | cup=256 can=425
+175195 | kidney beans, red kidney beans, dark red kidney beans, light red kidney beans, chili beans, red beans | cup=256 can=425
 173744 | dried kidney beans | cup=184
 175201 | pinto beans | cup=240 can=425
 175199 | dried pinto beans, dry pinto beans | cup=193
@@ -374,7 +375,7 @@
 168387 | artichoke hearts, canned artichoke hearts, marinated artichoke hearts | cup=168 can=240
 169387 | arugula, rocket, baby arugula | cup=20
 168389 | asparagus, asparagus spears | cup=134 each=16 bunch=340
-169143 | canned green beans | cup=135 can=250
+169143 | canned green beans | cup=135 can=250 net=0.6
 169961 | green beans, string beans, haricots verts, french green beans | cup=100 can=250
 169145 | beet, beets | cup=136 each=82
 169968 | frozen broccoli, frozen broccoli florets | cup=156
@@ -395,14 +396,14 @@
 169994 | chives, fresh chives | cup=48
 170406 | collard greens, collards | cup=36 bunch=250
 169997 | cilantro, fresh cilantro, cilantro leaves, coriander leaves | cup=16 bunch=60 sprig=2
-169214 | canned corn, whole kernel corn | cup=164 can=250
+169214 | canned corn, whole kernel corn | cup=164 can=250 net=0.6
 168398 | corn, frozen corn, corn kernels, sweet corn, frozen corn kernels | cup=136
 169998 | ear of corn, ears of corn, corn on the cob, ears corn, ear corn | cup=145 each=102 ear=102
 168409 | cucumber, cucumbers, english cucumber, persian cucumbers, persian cucumber | cup=104 each=301
 168410 | edamame, frozen edamame, shelled edamame, frozen shelled edamame | cup=118
 169228 | eggplant, aubergine | cup=82 each=548
 169385 | fennel, fennel bulb | cup=87 each=234 bulb=234
-169230 | garlic, garlic cloves | cup=136 each=3 head=40 clove=3
+169230 | garlic, garlic cloves | cup=136 each=3 head=40 bulb=40 clove=3
 169231 | ginger, fresh ginger, ginger root, gingerroot | cup=96 each=15 knob=15
 168421 | kale, lacinato kale, curly kale, baby kale | cup=21 bunch=200
 169246 | leek, leeks | cup=89 each=89
@@ -412,7 +413,7 @@
 168396 | lima beans | cup=156
 169957 | bean sprouts, mung bean sprouts | cup=104
 168434 | cremini mushrooms, baby bella mushrooms, brown mushrooms, crimini mushrooms | cup=72 each=20
-169254 | canned mushrooms | cup=156 can=113
+169254 | canned mushrooms | cup=156 can=113 net=0.6
 169255 | portobello mushrooms, portobello mushroom | cup=86 each=84
 169242 | shiitake mushrooms | cup=70 each=19
 169251 | mushroom, mushrooms, button mushrooms, white mushrooms | cup=70 each=18
@@ -458,7 +459,7 @@
 170457 | tomato, tomatoes, vine tomatoes | cup=180 each=123 slice=20
 170457 | cherry tomato, cherry tomatoes, grape tomatoes, campari tomatoes | cup=149 each=17
 170457 | roma tomato, roma tomatoes, plum tomatoes | cup=180 each=62
-168567 | sun dried tomatoes | cup=54 each=2
+168567 | sun dried tomatoes, dried sun tomatoes | cup=54 each=2
 170465 | turnip, turnips | cup=130 each=122
 170471 | frozen mixed vegetables, mixed vegetables, frozen peas and carrots, peas and carrots | cup=140
 170067 | water chestnuts | cup=140 can=140
@@ -481,9 +482,10 @@
 170489 | kabocha squash, kabocha, winter squash | cup=116 each=900
 170138 | no salt added diced tomatoes, no salt added canned tomatoes | cup=240 can=411
 169074 | no salt added tomato sauce | cup=245 can=425
-175245 | low sodium kidney beans, no salt added kidney beans | cup=256 can=425
-175247 | low sodium pinto beans, no salt added pinto beans | cup=240 can=425
-175250 | low sodium chickpeas, no salt added chickpeas, low sodium garbanzo beans | cup=240 can=425
-170104 | canned peas | cup=170 can=250
+175245 | low sodium kidney beans | cup=256 can=425
+175247 | low sodium pinto beans | cup=240 can=425
+175250 | low sodium chickpeas, low sodium garbanzo beans | cup=240 can=425
+170104 | canned peas | cup=170 can=250 net=0.6
 168105 | frozen yogurt | cup=174
 173862 | hot dog, hot dogs, frankfurters | each=45
+175238 | low sodium black beans | cup=240 can=425

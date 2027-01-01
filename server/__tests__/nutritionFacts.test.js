@@ -35,7 +35,7 @@ describe('matching a line to a food and a weight', () => {
     ['1 cup chicken, cooked and shredded', /roasted/, 140],
     ['1 lb ground beef (93% lean)', /93% lean/, 454],
     ['1 can green beans', /canned/, 250],
-    ['1 (15 oz) can corn', /canned/, 425],
+    ['1 (15 oz) can corn', /canned/, 255],
     ['2 tomatoes, diced', /Tomatoes.*raw/, 246],
     ['1 cup tomatoes, diced', /Tomatoes.*raw/, 180],
     ['2 ears of corn', /Corn.*raw/, 204],
@@ -46,7 +46,19 @@ describe('matching a line to a food and a weight', () => {
     ['2 salmon fillets (4 oz each)', /salmon/, 227],
     ['2 chicken breasts (about 1 lb)', /breast/, 454],
     ['3 potatoes (1 pound total)', /Potatoes/, 454],
+    ['2 chicken breasts (.5 lb each)', /breast/, 454],
+    ['2 chicken breasts (1-1/2 lbs total)', /breast/, 680],
+    ['2 chicken breasts, cut into 1-ounce pieces', /breast/, 400],
+    ['1 cup (225g) ground beef', /80% lean/, 225],
+    ['1 bulb of garlic', /Garlic/, 40],
+    // the label, before or after the name
+    ['1 lb ground beef (93% lean/7% fat)', /93% lean/, 454],
+    ['1 pound lean ground beef (90/10)', /90% lean/, 454],
+    ['1 tbsp soy sauce (low sodium)', /reduced sodium/, 15],
+    ['1 stick cold unsalted butter', /without salt/, 113],
+    ['1 cup raw cranberries', /Cranberries, raw/, 110],
     // spelling
+    ['1 cup sun dried tomatoes', /sun-dried/, 54],
     ['1/4 cup Extra-Virgin Olive Oil', /Oil, olive/, 54],
     ['2 jalapeños, seeded', /jalapeno/, 28],
     ['8 oz freshly grated organic cheddar', /cheddar/, 227],
@@ -58,7 +70,7 @@ describe('matching a line to a food and a weight', () => {
     expect(found.grams).toBe(grams)
   })
 
-  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1 cup dried mango', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
+  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
     'has no answer for %s, rather than a similar food',
     line => expect(match(line)).toBeUndefined()
   )
