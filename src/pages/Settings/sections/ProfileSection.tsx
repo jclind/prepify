@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from 'src/context/AuthContext'
 import { useSeededField } from 'src/hooks/useSeededField'
 import { usePreloadSaveCode } from 'src/util/saveCode'
-import AuthAPI from 'src/api/auth'
+import AuthAPI, { type UserProfile } from 'src/api/auth'
 import { toastSaveError } from 'src/api/http-common'
 import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
 import {
@@ -235,7 +235,10 @@ const ProfileForm: FC = () => {
         await AuthAPI.updateProfile(next)
         setBio(current => (current === bio ? next.bio : current))
         setLocation(current => (current === location ? next.location : current))
-        queryClient.setQueryData(['profile', uid], { ...fetchedProfile, ...next })
+        queryClient.setQueryData<UserProfile>(['profile', uid], latest => ({
+          ...latest,
+          ...next,
+        }))
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
       }
     }

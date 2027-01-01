@@ -2,7 +2,7 @@ import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toastSaveError } from 'src/api/http-common'
-import AuthAPI from 'src/api/auth'
+import AuthAPI, { type UserProfile } from 'src/api/auth'
 import { useAuth } from 'src/context/AuthContext'
 import { useSeededField } from 'src/hooks/useSeededField'
 import { SITE_URL } from 'src/util/seo'
@@ -62,7 +62,11 @@ const PrivacyForm: FC = () => {
     setSaving(true)
     AuthAPI.updatePrivacy(isPublic, hideLocation)
       .then(() => {
-        queryClient.setQueryData(['profile', uid], { ...profile, isPublic, hideLocation })
+        queryClient.setQueryData<UserProfile>(['profile', uid], latest => ({
+          ...latest,
+          isPublic,
+          hideLocation,
+        }))
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
         setSaving(false)
         toast.success('Privacy settings saved.')
@@ -91,7 +95,7 @@ const PrivacyForm: FC = () => {
           <Toggle
             checked={isPublic}
             onChange={setIsPublic}
-            disabled={!profile}
+            disabled={!profile || saving}
             label='Public profile'
           />
         }
@@ -103,7 +107,7 @@ const PrivacyForm: FC = () => {
           <Toggle
             checked={hideLocation}
             onChange={setHideLocation}
-            disabled={!profile}
+            disabled={!profile || saving}
             label='Hide location'
           />
         }

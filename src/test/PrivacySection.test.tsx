@@ -70,6 +70,14 @@ describe('Privacy settings', () => {
     expect(AuthAPI.updatePrivacy).not.toHaveBeenCalled()
   })
 
+  it('takes no change while a save is on its way', async () => {
+    vi.mocked(AuthAPI.updatePrivacy).mockReturnValueOnce(new Promise(() => {}))
+    await setup()
+    fireEvent.click(toggle('Public profile'))
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() => expect(toggle('Public profile')).toBeDisabled())
+  })
+
   it('has nothing left to save once the save is through, even if the refetch fails', async () => {
     await setup()
     fireEvent.click(toggle('Hide location'))
