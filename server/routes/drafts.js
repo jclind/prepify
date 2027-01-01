@@ -123,11 +123,11 @@ router.get('/:id', verifyToken, asyncHandler(async (req, res) => {
 // blindly clobbering it with a full `$set` of its (now-stale) content.
 //
 // EXCEPTION — the unload keepalive flush (src/api/drafts.ts:flushDraftKeepalive)
-// sends `supersede: true`. That flush carries the freshest edits the user made
-// right before leaving the page, so it must land unconditionally: it drops the
-// `updatedAt` precondition and matches on `{_id}` alone (still ownership-checked
-// above), so it can never 409 against a normal autosave that raced ahead of it —
-// the newest content always wins the unload race. It is deliberately the ONLY
+// sends `supersede: true` when one of that tab's own autosaves is still in
+// flight. It carries newer edits than that save, so it drops the `updatedAt`
+// precondition and matches on `{_id}` alone (still ownership-checked above) and
+// can't 409 against it. With no save in flight the flush is checked like any
+// other, so closing an old tab can't undo another tab's work. It is deliberately the ONLY
 // path that sets the flag; regular debounced autosave (updateDraft) never does,
 // so a routine save still 409s on a real cross-tab conflict. A supersede write
 // can still 404 if the draft was deleted in the interim — see the no-match

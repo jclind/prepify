@@ -71,3 +71,10 @@ it('asks for hours or minutes, not both', async () => {
   await userEvent.type(minutes, '15')
   expect(hours).not.toBeRequired()
 })
+
+it('takes 90 minutes as typed', async () => {
+  const setVal = vi.fn()
+  render(<TimeInput label='Prep' val={null} setVal={setVal} />)
+  await userEvent.type(screen.getByLabelText('Prep minutes'), '90')
+  expect(setVal).toHaveBeenLastCalledWith({ hours: 0, minutes: 90 })
+})
