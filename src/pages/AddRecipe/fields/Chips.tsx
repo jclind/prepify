@@ -20,7 +20,14 @@ const Chips: FC<ChipsProps> = ({
   describedBy,
 }) => (
   <div className='cr-chips' role='group' aria-labelledby={labelledBy} aria-describedby={describedBy}>
-    {options.map(({ value, label }, i) => (
+    {[
+      ...options,
+      // One the site no longer offers, on an older recipe. It shows so the author
+      // can take it off: the server refuses to save it.
+      ...chosen
+        .filter(value => !options.some(option => option.value === value))
+        .map(value => ({ value, label: value })),
+    ].map(({ value, label }, i) => (
       <button
         key={value}
         type='button'

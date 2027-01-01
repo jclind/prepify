@@ -18,17 +18,22 @@ export const undoChange = <T extends Row>(list: T[], undo: RowUndo<T>): T[] => {
 }
 
 export const useRowUndo = <T extends Row>(
-  setList: Dispatch<SetStateAction<T[]>>
+  list: T[],
+  setList: Dispatch<SetStateAction<T[]>>,
+  limit: number
 ) => {
-  const [undo, setUndo] = useState<RowUndo<T> | null>(null)
+  const [lastChange, setUndo] = useState<RowUndo<T> | null>(null)
+  // Something else took the removed row's place in a full list, so there's no
+  // room to bring it back.
+  const undo = lastChange?.kind === 'removed' && list.length >= limit ? null : lastChange
 
-  const noteRemoved = useCallback((list: T[], id: string, name: string) => {
-    const at = list.findIndex(row => row.id === id)
+  const noteRemoved = useCallback((rows: T[], id: string, name: string) => {
+    const at = rows.findIndex(row => row.id === id)
     if (at < 0) return
     setUndo({
       kind: 'removed',
-      row: list[at],
-      afterId: at ? list[at - 1].id : null,
+      row: rows[at],
+      afterId: at ? rows[at - 1].id : null,
       text: `Removed ${name}`,
     })
   }, [])
@@ -49,7 +54,7 @@ export const useRowUndo = <T extends Row>(
 
   const takeBack = useCallback(() => {
     if (!undo) return
-    setList(list => undoChange(list, undo))
+    setList(rows => undoChange(rows, undo))
     setUndo(null)
   }, [undo, setList])
 

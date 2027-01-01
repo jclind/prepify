@@ -204,11 +204,11 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             while it was loading stays. */}
         <div
           className='cr-columns'
+          ref={form.addRecipeFormRef}
           style={form.draftLoadError ? { display: 'none' } : undefined}
         >
           <div
             className='cr-main'
-            ref={form.addRecipeFormRef}
             // Locked while it publishes, or while it waits for a price to publish:
             // an edit made now would be left out, or saved half done.
             inert={form.addRecipeLoading}

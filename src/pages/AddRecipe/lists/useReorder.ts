@@ -18,6 +18,8 @@ export const useReorder = <T extends Row>(
   // The control that moved the row, focused again once the row is in its new
   // place. Moving a focused element in the page drops its focus.
   const refocus = useRef<{ id: string; control: string } | null>(null)
+  // The order when a drag started, to go back to if it's canceled.
+  const orderBefore = useRef<string[]>([])
 
   useEffect(() => {
     const target = refocus.current
@@ -70,9 +72,20 @@ export const useReorder = <T extends Row>(
       // Firefox won't start a drag that carries nothing.
       e.dataTransfer.setData('text/x-recipe-row', id)
       if (row) e.dataTransfer.setDragImage(row, 12, 24)
+      orderBefore.current = list.map(row => row.id)
       setDraggingId(id)
     },
-    onDragEnd: () => setDraggingId(null),
+    onDragEnd: (e: React.DragEvent) => {
+      setDraggingId(null)
+      // Escape, or a drop outside the list.
+      if (e.dataTransfer.dropEffect !== 'none') return
+      const order = orderBefore.current
+      const place = (row: T) => {
+        const at = order.indexOf(row.id)
+        return at < 0 ? order.length : at
+      }
+      setList(rows => [...rows].sort((a, b) => place(a) - place(b)))
+    },
   })
 
   const rowProps = (id: string) => ({
@@ -89,15 +102,23 @@ export const useReorder = <T extends Row>(
       const past = e.clientY > box.top + box.height / 2
       if (from < to ? past : !past) moveTo(draggingId, to)
     },
-    onDrop: (e: React.DragEvent<HTMLElement>) => {
+  })
+
+  // The gaps and the Undo notice count as the list too.
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
       if (draggingId) e.preventDefault()
     },
-  })
+    onDrop: (e: React.DragEvent) => {
+      if (draggingId) e.preventDefault()
+    },
+  }
 
   return {
     listRef,
+    dropProps,
     sorting,
-    toggleSorting: () => setSorting(on => !on),
+    setSorting,
     draggingId,
     moved,
     handleProps,

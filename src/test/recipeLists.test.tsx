@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { parseIngredientString } from '@jclind/ingredient-parser'
 import { InstructionsType, IngredientsType } from 'types'
@@ -153,6 +153,18 @@ describe('undo', () => {
     expect(lines()).toEqual(['1 egg'])
   })
 
+  it('is gone once a full list has no room for the row', async () => {
+    const user = userEvent.setup()
+    render(<Ingredients />)
+    await paste(user, 'Add ingredients', Array.from({ length: 50 }, (_, i) => `${i + 1} eggs`).join('\n'))
+    await user.click(screen.getByLabelText('Remove 3 eggs'))
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add section' }))
+    await user.keyboard('Sauce{Enter}')
+    expect(rows).toHaveLength(50)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
   it('looks the price up again for a row removed before it had one', async () => {
     const user = userEvent.setup()
     lookUp.mockReturnValueOnce(new Promise(() => {}))
@@ -174,6 +186,27 @@ describe('rows from the keyboard', () => {
     expect(lines()).toEqual(['2 limes', '3 onions', '1 egg'])
     expect(screen.getByLabelText(/^Move 1 egg/)).toHaveFocus()
     expect(screen.getByText('1 egg is now 3 of 3')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['dropped in the list', 'move', ['2 limes', '3 onions', '1 egg']],
+    ['canceled', 'none', ['1 egg', '2 limes', '3 onions']],
+  ])('a drag that is %s', async (_, dropEffect, expected) => {
+    const user = userEvent.setup()
+    render(<Ingredients />)
+    await paste(user, 'Add ingredients', '1 egg\n2 limes\n3 onions')
+    const handle = screen.getByLabelText(/^Move 1 egg/)
+    const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn(), dropEffect }
+    fireEvent.dragStart(handle, { dataTransfer })
+    // jsdom has no layout, so every row's middle is at 0, and its drag events
+    // have no pointer position.
+    const target = screen.getByLabelText('Remove 3 onions').closest('li')!
+    const over = createEvent.dragOver(target, { dataTransfer })
+    Object.defineProperty(over, 'clientY', { value: 5 })
+    fireEvent(target, over)
+    expect(lines()).toEqual(['2 limes', '3 onions', '1 egg'])
+    fireEvent.dragEnd(screen.getByLabelText(/^Move 1 egg/), { dataTransfer })
+    expect(lines()).toEqual(expected)
   })
 
   it('removing a row moves to its neighbor, then to the add box', async () => {

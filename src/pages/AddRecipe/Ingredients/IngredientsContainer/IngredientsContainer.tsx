@@ -54,15 +54,21 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   // The list as of the last render, for callbacks that mustn't change with it.
   const ingredientsRef = useRef(ingredients)
   ingredientsRef.current = ingredients
+  const statusRef = useRef(statusById)
+  statusRef.current = statusById
   const addBoxRef = useRef<AddBoxHandle>(null)
   const [pricingId, setPricingId] = useState<string | null>(null)
   const [namingSection, setNamingSection] = useState(false)
   const [restoredId, setRestoredId] = useState<string | null>(null)
 
   const lookUp = useIngredientLookups(ingredientsRef, setIngredients, setItemStatus)
-  const { undo, noteRemoved, noteAdded, takeBack } = useRowUndo(setIngredients)
-  const { listRef, sorting, toggleSorting, draggingId, moved, handleProps, rowProps, moveBy } =
-    useReorder(ingredients, setIngredients, ingredientName)
+  const { undo, noteRemoved, noteAdded, takeBack } = useRowUndo(
+    ingredients,
+    setIngredients,
+    MAX_INGREDIENTS
+  )
+  const reorder = useReorder(ingredients, setIngredients, ingredientName)
+  const { listRef, sorting, setSorting, draggingId, handleProps, rowProps, moveBy } = reorder
 
   // The row shows at once with its text, and the price comes in after.
   const addLines = (lines: string[]) => {
@@ -159,7 +165,11 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   useEffect(() => {
     if (!resumed) return
     ingredientsRef.current.forEach(row => {
-      if ('parsedIngredient' in row && !row.ingredientData) lookUp(row.id, ingredientName(row))
+      if (!('parsedIngredient' in row) || row.ingredientData) return
+      // Added while the draft loaded, so its lookup is already running.
+      if (statusRef.current[row.id] === 'loading') return
+      const retryAt = 'error' in row ? row.error?.retryAt : undefined
+      if (!retryAt || retryAt <= Date.now()) lookUp(row.id, ingredientName(row))
     })
   }, [resumed, lookUp])
 
@@ -171,6 +181,8 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
         ingr => isUnpricedIngredient(ingr) && statusById[ingr.id] !== 'loading'
       )
       if (!row) return
+      // The price boxes are hidden while rows are being sorted.
+      setSorting(false)
       setPricingId(row.id)
       listRef.current
         ?.querySelector(`[data-row="${row.id}"]`)
@@ -196,12 +208,12 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
       <div className='cr-section-head'>
         <h2 id='section-ingredients'>Ingredients</h2>
         {ingredients.length > 1 && (
-          <button type='button' className='cr-sort' aria-pressed={sorting} onClick={toggleSorting}>
+          <button type='button' className='cr-sort' aria-pressed={sorting} onClick={() => setSorting(!sorting)}>
             {sorting ? 'Done' : 'Reorder'}
           </button>
         )}
       </div>
-      <ul className={`cr-rows ${sorting ? 'sorting' : ''}`} ref={listRef}>
+      <ul className={`cr-rows ${sorting ? 'sorting' : ''}`} ref={listRef} {...reorder.dropProps}>
         {undo?.kind === 'removed' && !undoAfter && removedNotice}
         {ingredients.map((row, i) => (
           <React.Fragment key={row.id}>
@@ -269,7 +281,7 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
         {undo?.kind === 'added' && <UndoNotice text={undo.text} onUndo={undoLast} />}
       </div>
       <p className='sr-only' role='status'>
-        {moved}
+        {reorder.moved}
       </p>
     </div>
   )

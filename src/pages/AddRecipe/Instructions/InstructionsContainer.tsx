@@ -62,9 +62,13 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
       ),
     [setInstructions]
   )
-  const { undo, noteRemoved, noteAdded, takeBack } = useRowUndo(setSteps)
-  const { listRef, sorting, toggleSorting, draggingId, moved, handleProps, rowProps, moveBy } =
-    useReorder(instructions, setSteps, stepName)
+  const { undo, noteRemoved, noteAdded, takeBack } = useRowUndo(
+    instructions,
+    setSteps,
+    MAX_INSTRUCTIONS
+  )
+  const reorder = useReorder(instructions, setSteps, stepName)
+  const { listRef, sorting, setSorting, draggingId, handleProps, rowProps, moveBy } = reorder
 
   useEffect(() => {
     if (!focusStep) return
@@ -201,12 +205,12 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
       <div className='cr-section-head'>
         <h2 id='section-instructions'>Instructions</h2>
         {instructions.length > 1 && (
-          <button type='button' className='cr-sort' aria-pressed={sorting} onClick={toggleSorting}>
+          <button type='button' className='cr-sort' aria-pressed={sorting} onClick={() => setSorting(!sorting)}>
             {sorting ? 'Done' : 'Reorder'}
           </button>
         )}
       </div>
-      <ol className={`cr-steps ${sorting ? 'sorting' : ''}`} ref={listRef}>
+      <ol className={`cr-steps ${sorting ? 'sorting' : ''}`} ref={listRef} {...reorder.dropProps}>
         {undo?.kind === 'removed' && !undoAfter && removedNotice}
         {instructions.map((row, i) => (
           <React.Fragment key={row.id}>
@@ -292,7 +296,7 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
         {undo?.kind === 'added' && <UndoNotice text={undo.text} onUndo={undoLast} />}
       </div>
       <p className='sr-only' role='status'>
-        {moved}
+        {reorder.moved}
       </p>
     </div>
   )

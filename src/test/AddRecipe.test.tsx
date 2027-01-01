@@ -73,13 +73,19 @@ vi.mock('src/api/drafts', () => ({
 vi.mock('react-top-loading-bar', () => ({ default: () => null }))
 
 vi.mock('src/pages/AddRecipe/PhotoInput/PhotoInput', () => ({
-  default: ({ setPhoto }: any) => (
-    <button
-      data-testid='set-image'
-      onClick={() => setPhoto(new File([''], 'photo.jpg', { type: 'image/jpeg' }))}
-    >
-      Set Image
-    </button>
+  default: ({ setPhoto, invalid }: any) => (
+    <>
+      <button
+        data-testid='set-image'
+        aria-invalid={invalid}
+        onClick={() => setPhoto(new File([''], 'photo.jpg', { type: 'image/jpeg' }))}
+      >
+        Set Image
+      </button>
+      <button data-testid='clear-image' onClick={() => setPhoto(undefined)}>
+        Clear Image
+      </button>
+    </>
   ),
 }))
 
@@ -344,6 +350,15 @@ describe('AddRecipe form', () => {
     await user.type(nameBox(), 'Soup')
     await user.click(publishButton())
     expect(screen.getByLabelText('Servings')).toHaveFocus()
+  })
+
+  it('goes to the photo when only that is missing, in the side panel too', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe()
+    await fillAllFields(user)
+    await user.click(screen.getByTestId('clear-image'))
+    await user.click(publishButton())
+    expect(screen.getByTestId('set-image')).toHaveFocus()
   })
 
   it('takes the author to a field named in the list', async () => {

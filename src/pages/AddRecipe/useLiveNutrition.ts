@@ -38,7 +38,9 @@ export const useLiveNutrition = (
       if (problem) throw new Error('Nutrition lookup failed')
       return nutritionData
     },
-    enabled: isSignedIn && settledLines !== '[]',
+    // Only once they match: the lookup sends the ingredients as they are now, and
+    // its answer is kept under the settled ones.
+    enabled: isSignedIn && settledLines !== '[]' && settledLines === lines,
     staleTime: Infinity,
     retry: false,
     // Keeps the old numbers up while the new ones load.
