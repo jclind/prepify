@@ -80,6 +80,10 @@ describe('matching a line to a food and a weight', () => {
     // a can's size after the name, less the liquid
     ['1 can corn, 15 oz', /canned/, 255],
     ['2 heads (12 oz) broccoli', /Broccoli/, 680],
+    ['1 cup canned crushed tomatoes', /crushed, canned/, 242],
+    ['100 g rice (cooked weight)', /cooked/, 100],
+    ['1 cup reduced sodium chicken broth', /reduced sodium/, 240],
+    ['1 breakfast sausage', /sausage/, 25],
     // the label, before or after the name
     ['1 lb ground beef (93% lean/7% fat)', /93% lean/, 454],
     ['1 pound lean ground beef (90/10)', /90% lean/, 454],
@@ -100,7 +104,7 @@ describe('matching a line to a food and a weight', () => {
     expect(found.grams).toBe(grams)
   })
 
-  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1/2 cup walnut or pecan oil', '1 cup almond milk, sweetened', '1 cup unsalted vegetable stock', '2 cups couscous, cooked and fluffed', '1 cup chicken with skin', '2 mini bagels', '1 cup peanut butter with jelly', '2 lbs boneless chicken drumsticks', '1 cup black beans, low sodium, dried', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
+  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1/2 cup walnut or pecan oil', '1 cup almond milk, sweetened', '1 cup unsalted vegetable stock', '2 cups couscous, cooked and fluffed', '1 cup chicken with skin', '1 lb chicken wings, boneless', '2 mini bagels', '1 cup peanut butter with jelly', '2 lbs boneless chicken drumsticks', '1 cup black beans, low sodium, dried', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
     'has no answer for %s, rather than a similar food',
     line => expect(match(line)).toBeUndefined()
   )
@@ -128,6 +132,18 @@ describe('computeNutrition', () => {
 
   it('leaves out frying oil, since most of it stays in the pot', () => {
     expect(computeNutrition(['1 cup rice', '2 cups vegetable oil, for deep frying']).missing).toHaveLength(1)
+    const counted = ['1 lb potatoes, for frying', '1 tbsp butter, melted, plus more for frying']
+    expect(computeNutrition(counted).missing).toEqual([])
+  })
+
+  it('counts a food with no amount as missing, but not a seasoning or a garnish', () => {
+    expect(computeNutrition(['2 eggs', '1 cup rice', 'bacon']).missing).toEqual(['bacon'])
+    expect(computeNutrition(['2 eggs', 'salt and pepper', 'paprika', 'parsley, for garnish']).missing).toEqual([])
+  })
+
+  it('skips zest, but not a line that only mentions it', () => {
+    const { facts } = computeNutrition(['zest of 1 orange', '1/2 cup sugar, mixed with the zest of one lemon'])
+    expect(facts).toMatchObject({ calories: 387, counted: 2 })
   })
 
   it('does not count water, or salt to taste, as missing', () => {

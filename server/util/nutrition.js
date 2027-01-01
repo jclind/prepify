@@ -5,7 +5,7 @@
 // does not guess: it's left out of the totals and named in `missing`, so the
 // page can say the facts are partial.
 
-const { parse, isFreeIngredient, isNegligibleAmount } = require('@jclind/ingredient-parser')
+const { parse, isFreeIngredient } = require('@jclind/ingredient-parser')
 const { nutrients: NUTRIENT_KEYS, foods } = require('../data/foods.json')
 const { normalizeFoodName } = require('./foodName')
 
@@ -84,12 +84,13 @@ const ENDING_RE = / (?:in(?! .*\b(?:oil|syrup)\b)|for|from) .*$/
 const KIND_RE = /\b(?:fresh|frozen|panko|white|dark|smoked)\b/
 // "93% lean", "93/7" and "93% lean/7% fat" all become the first.
 const LEAN_RE = /\b(\d\d)(?:% lean(?:\/\d+% fat)?|\/\d\d?(?!\S))/
-const SALT_RE = /\b(?:(?:low|lower|less|reduced) (sodium|salt)|no (?:salt added|added salt))\b/
+const SALT_RE = /\b(?:(low|lower|less) (?:sodium|salt)|(reduced) (?:sodium|salt)|no (?:salt added|added salt))\b/
 // What a note can say about the food itself: "mayonnaise, light", "butter,
 // unsalted", "chicken thighs, bone-in, skin-on". Each is tried in turn.
 const LABELS_IN_NOTES = [
   [/\b\d\d% lean\b/, label => [label]],
   [/\blow sodium\b/, () => ['low sodium']],
+  [/\breduced sodium\b/, () => ['reduced sodium']],
   [/\bno salt added\b|\bunsalted\b/, () => ['no salt added', 'unsalted']],
   [/\b(?:low ?fat|reduced fat|lite)\b|\blight\b(?! (?:brown|golden|green))/, () => ['light', 'low fat']],
   [/\b(?:non ?fat|fat free)\b|\bskim\b|(?:^| )0%/, () => ['nonfat', 'skim']],
@@ -109,7 +110,9 @@ const labelsIn = notes => {
 const evenLabels = text =>
   text
     .replace(LEAN_RE, '$1% lean')
-    .replace(SALT_RE, (_, low) => (low ? 'low sodium' : 'no salt added'))
+    .replace(SALT_RE, (_, low, reduced) =>
+      low ? 'low sodium' : reduced ? 'reduced sodium' : 'no salt added'
+    )
 const IS_CANNED = /\bcanned\b/
 const IS_COOKED = /\b(?:cooked|roasted|boiled|baked)\b/
 // Sold dry, so "dry" and "raw" say nothing new about them.
@@ -140,8 +143,7 @@ function byLooseName(name) {
   const sets = Array.from({ length: 2 ** small.length }, (_, bits) => small.filter((_i, n) => bits & (2 ** n)))
   for (const dropped of sets.sort((a, b) => a.length - b.length)) {
     const food = byName(words.filter((_word, i) => !dropped.includes(i)).join(' '))
-    // The table's weight for a bone-in cut doesn't fit a boneless one.
-    if (food && !(food.grams.yield && words.includes('boneless'))) return food
+    if (food) return food
   }
   return undefined
 }
@@ -178,7 +180,15 @@ function orderedChoices([first, ...others]) {
   return SHARED_NOUN_RE.test(last) && !first.includes(' ') ? [last] : [first, ...others]
 }
 
-function findFood({ ingredient, unit: givenUnit, containerSize, comment }) {
+// The table's weight for a bone-in cut doesn't fit a boneless one.
+function findFood(parsed) {
+  const food = matchFood(parsed)
+  const { name, descriptors = [], preparation = [] } = parsed.ingredient
+  const boneless = /\bboneless\b/i.test([name, ...descriptors, ...preparation, parsed.comment].join(' '))
+  return food?.grams.yield && boneless ? undefined : food
+}
+
+function matchFood({ ingredient, unit: givenUnit, containerSize, comment }) {
   const unit = asCan(givenUnit)
   const { name, descriptors = [], preparation = [] } = ingredient
   const options = name.split(/\s+or\s+/i).map(option =>
@@ -191,18 +201,22 @@ function findFood({ ingredient, unit: givenUnit, containerSize, comment }) {
   const labels = labelsIn(notes)
   const noted = notes.match(FORM_RE)?.[0]
   const kind = KIND_RE.exec(notes)?.[0]
-  // Cooked is how it's measured only for a volume: "1 cup rice, cooked".
-  const byVolume = CUPS[unit?.name] !== undefined && !containerSize
+  // Cooked is how it's measured only for a volume, "1 cup rice, cooked", or when
+  // the line says so, "100 g rice (cooked weight)".
+  const measuredCooked =
+    (CUPS[unit?.name] !== undefined && !containerSize) || /\bcooked weight\b|\bweighed cooked\b/.test(notes)
 
   for (const choice of choices) {
     // A name the table has as written settles it: "dry white wine", "ears of corn".
     const exact =
       (unit && byName(`${unit.name} of ${choice}`)) ??
       labels?.map(label => byName(`${label} ${choice.replace(/^(?:extra )?lean /, '')}`)).find(Boolean) ??
-      descriptors.map(word => byName(`${normalizeFoodName(word)} ${withoutSmallWords(choice)}`)).find(Boolean) ??
+      descriptors
+        .flatMap(word => [choice, withoutSmallWords(choice)].map(food => byName(`${normalizeFoodName(word)} ${food}`)))
+        .find(Boolean) ??
       (kind && byName(`${kind} ${choice}`))
     if (exact) {
-      const fits = !noted || foodIsIn(noted, exact) || (noted === 'cooked' && !byVolume)
+      const fits = !noted || foodIsIn(noted, exact) || (noted === 'cooked' && !measuredCooked)
       return fits ? exact : undefined
     }
     // The plain food would be a guess.
@@ -222,7 +236,7 @@ function findFood({ ingredient, unit: givenUnit, containerSize, comment }) {
       if (unit?.name === 'can') {
         // A can of corn is canned corn, if the table has both.
         food = inForm('canned', bare, food) ?? food
-      } else if (noted === 'cooked' && !byVolume) {
+      } else if (noted === 'cooked' && !measuredCooked) {
         // "1 pound spaghetti, cooked and drained" is weighed as it was bought.
         // "6 slices bacon, cooked" are counted, and cooked ones weigh their own.
         const cooked = inForm(noted, bare, food)
@@ -285,6 +299,17 @@ function lineGrams({ quantity, unit: givenUnit, containerSize, comment }, grams)
   return notedGrams(quantity.value, unit, comment, grams) ?? measureGrams(quantity.value, unit, grams)
 }
 
+// A line with no amount that hardly counts: "salt to taste", "parsley for
+// serving", "paprika". Any other, like "bacon", is missing from the total.
+const isPinch = ({ purpose, ingredient }, food) =>
+  !!purpose ||
+  /^(?:salt|pepper|salt and pepper|cooking spray)$/.test(normalizeFoodName(ingredient.name)) ||
+  /^(?:Salt|Spices|Oil, .*spray)/.test(food?.usda ?? '')
+
+// Nobody eats the whole pot of frying oil, and how much they do is a guess.
+const isForFrying = (line, { usda }) =>
+  /^(?:Oil|Lard|Shortening)\b/.test(usda) && /\bfor (?:deep[- ]|pan[- ]|shallow[- ])?frying\b/i.test(line) && !/\bplus\b/i.test(line)
+
 const round = n => Math.round(n * 100) / 100
 
 /**
@@ -298,24 +323,14 @@ function computeNutrition(lines) {
   const missing = []
   let known = 0
   for (const line of lines) {
-    // Nobody eats the whole pot of frying oil, and how much they do is a guess.
-    if (/\bfor (?:deep[- ]|pan[- ]|shallow[- ])?frying\b/i.test(line)) {
-      missing.push(line)
-      continue
-    }
     // A few calories at most, and the parser reads it as the whole fruit.
-    if (/\bzest of\b/i.test(line)) continue
+    if (/^[\d\s./]*(?:finely )?(?:grated )?zest of\b/i.test(line)) continue
     const parsed = parse(line)
     const { name } = parsed.ingredient
-    // Water, and "salt to taste", add nothing and aren't missing either.
-    if (
-      isFreeIngredient(name) ||
-      isNegligibleAmount(parsed.purpose, parsed.quantity.value, parsed.unit !== null)
-    ) {
-      continue
-    }
+    if (isFreeIngredient(name)) continue
     const food = findFood(parsed)
-    const grams = food && parsed.quantity.value != null ? lineGrams(parsed, food.grams) : undefined
+    if (parsed.quantity.value == null && isPinch(parsed, food)) continue
+    const grams = food && parsed.quantity.value != null && !isForFrying(line, food) ? lineGrams(parsed, food.grams) : undefined
     if (!Number.isFinite(grams) || grams < 0) {
       missing.push(name || line)
       continue

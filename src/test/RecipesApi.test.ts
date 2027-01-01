@@ -1039,7 +1039,7 @@ describe('RecipeAPI.getRecipeNutrition — ingr payload rules', () => {
     nutritionPost.mockResolvedValue({ data: null })
   })
 
-  it('sends each measured line as typed, dropping labels and lines with no amount', async () => {
+  it('sends each line as typed, dropping section labels', async () => {
     const ingredients: IngredientsType[] = [
       { id: 'i1', parsedIngredient: parsed(), ingredientData: null },
       // Section label — no parsedIngredient, must not be sent.
@@ -1071,7 +1071,7 @@ describe('RecipeAPI.getRecipeNutrition — ingr payload rules', () => {
     await RecipeAPI.getRecipeNutrition(ingredients)
 
     expect(nutritionPost).toHaveBeenCalledWith('api/nutrition/details', {
-      ingr: ['2 cups flour', '3 Eggs'],
+      ingr: ['2 cups flour', 'Salt to taste', '3 Eggs'],
     })
   })
 })

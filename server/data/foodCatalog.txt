@@ -265,7 +265,7 @@
 174592 | turkey bacon | slice=28 each=28
 173864 | ham, diced ham, cooked ham | cup=140 slice=28
 174575 | pepperoni | each=2
-172934 | breakfast sausage, ground sausage, sausage, pork sausage |
+172934 | ground sausage, sausage |
 171631 | italian sausage, sweet italian sausage, hot italian sausage, mild italian sausage | each=113 link=113
 174605 | chicken sausage | each=84
 173859 | chorizo | each=60
@@ -490,14 +490,12 @@
 170460 | no salt added crushed tomatoes, no salt added tomato puree | cup=250 can=794
 170013 | canned peas | cup=175 can=250 net=.6
 173128 | beef brisket, brisket |
-174577 | sausage link, sausage links, pork sausages | each=85
-172934 | breakfast sausage link, breakfast sausage links, breakfast sausages | each=25 link=25
 173879 | kielbasa, polish sausage, smoked sausage, andouille sausage, andouille | each=370 link=85
 175027 | brioche bun, brioche buns | each=80
 172796 | slider bun, slider buns | each=26
 171242 | gruyere, gruyere cheese | cup=108 slice=28
 169396 | ancho chili powder, ancho powder, chipotle powder, pure chile powder | cup=128
-171445 | rotisserie chicken, rotisserie chicken breast | cup=140 each=600
+171445 | rotisserie chicken | cup=140 each=600
 174290 | tofu, firm tofu, extra firm tofu | cup=252 block=396 package=396
 174924 | fresh bread crumbs, fresh breadcrumbs, soft bread crumbs, soft breadcrumbs | cup=45
 172470 | unsalted peanut butter | cup=258
@@ -514,3 +512,6 @@
 170567 | almonds, raw almonds, whole almonds | cup=143
 173944 | mashed banana, mashed bananas | cup=225
 171705 | mashed avocado, mashed avocados | cup=230
+172934 | breakfast sausage, breakfast sausages, breakfast sausage link, breakfast sausage links | each=25 link=25
+172934 | pork sausage, pork sausages, sausage link, sausage links | each=85 link=85
+171445 | rotisserie chicken breast, rotisserie chicken breasts | cup=140 each=175

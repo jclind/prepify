@@ -572,13 +572,15 @@ class RecipeAPIClass {
   // The ingredient lines the nutrition facts are worked out from, as the author
   // typed them, so "drained", "dried" and the size of a can all count. Shared by
   // getRecipeNutrition and editRecipe, so the "did the ingredients change?" check
-  // compares what actually drives the result. A line with no amount is left out.
+  // compares what actually drives the result. A line with no amount goes too, so
+  // the facts can say they don't count it. Empty when no line has one.
   buildNutritionIngredients(ingrArr: IngredientsType[]): string[] {
-    return ingrArr.flatMap(ing => {
-      if (!('parsedIngredient' in ing) || !ing.parsedIngredient.quantity) return []
-      const { quantity, unit, ingredient, originalIngredientString } = ing.parsedIngredient
-      return [originalIngredientString || [quantity, unit, ingredient].filter(Boolean).join(' ')]
-    })
+    const rows = ingrArr.flatMap(ing => ('parsedIngredient' in ing ? [ing.parsedIngredient] : []))
+    if (!rows.some(row => row.quantity)) return []
+    return rows.map(
+      ({ quantity, unit, ingredient, originalIngredientString }) =>
+        originalIngredientString || [quantity, unit, ingredient].filter(Boolean).join(' ')
+    )
   }
   // The server works the facts out from USDA's food data (POST
   // /api/nutrition/details). Never throws, so a failure can't block a save, and

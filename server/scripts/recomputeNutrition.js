@@ -18,11 +18,11 @@ const { computeNutrition } = require('../util/nutrition')
 
 // The same lines the form sends (buildNutritionIngredients in src/api/recipes.ts).
 function nutritionLines(ingredients) {
-  return (ingredients ?? []).flatMap(item => {
-    const row = item?.parsedIngredient
-    if (!row?.quantity) return []
-    return [row.originalIngredientString || [row.quantity, row.unit, row.ingredient].filter(Boolean).join(' ')]
-  })
+  const rows = (ingredients ?? []).flatMap(item => item?.parsedIngredient ?? [])
+  if (!rows.some(row => row.quantity)) return []
+  return rows.map(
+    row => row.originalIngredientString || [row.quantity, row.unit, row.ingredient].filter(Boolean).join(' ')
+  )
 }
 
 async function recomputeAll(recipes, { apply, log = console.log }) {

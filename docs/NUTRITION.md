@@ -15,7 +15,8 @@ are public domain. No network call, no key, no quota. The form asks for it throu
 3. The amount becomes grams, from the food's own weights: one cup, one piece, one can.
 4. USDA's numbers per 100 g are added up for the whole recipe.
 
-A line that fails step 2 or 3 is left out of the totals. It never falls back to a similar food. The page then
+A line that fails step 2 or 3, or a food with no amount, is left out of the totals. Seasonings and garnishes
+with no amount don't count either way. It never falls back to a similar food. The page then
 says "based on 11 of 12 ingredients", and search engines aren't sent the calories. A recipe with more lines
 missing than known gets no facts at all.
 
