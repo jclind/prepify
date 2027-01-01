@@ -457,7 +457,8 @@ export function useDraftAutosave({
         return
       if (conflictRef.current) return
       const id = draftIdRef.current
-      const dirty = JSON.stringify(contentRef.current) !== lastSavedRef.current
+      const snapshot = JSON.stringify(contentRef.current)
+      const dirty = snapshot !== lastSavedRef.current
       // No-op when there's nothing pending: no unsaved edits and no save
       // currently in flight (an in-flight axios save may not survive the unload,
       // so we still flush to guarantee it lands).
@@ -477,7 +478,15 @@ export function useDraftAutosave({
         id,
         contentRef.current,
         updatedAtRef.current ?? '',
-        { supersede: inFlightRef.current }
+        {
+          supersede: inFlightRef.current,
+          // The page may come back from the browser's cache, and its next save
+          // has to build on this one.
+          onSaved: updatedAt => {
+            updatedAtRef.current = updatedAt
+            lastSavedRef.current = snapshot
+          },
+        }
       )
     }
     // A bfcache restore reuses the same page; allow a later unload to flush again.

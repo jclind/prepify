@@ -62,6 +62,16 @@ describe('DraftAPI.flushDraftKeepalive', () => {
     expect(JSON.parse(init.body)).toEqual({ ...content, updatedAt: '1000' })
   })
 
+  it('reports the version it saved', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ updatedAt: '2000' }))
+    )
+    const onSaved = vi.fn()
+    DraftAPI.flushDraftKeepalive('draft-1', content, '1000', { supersede: false, onSaved })
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith('2000'))
+  })
+
   it('POSTs a brand-new draft (no id) without an updatedAt field', () => {
     DraftAPI.flushDraftKeepalive(null, content, '', { supersede: false })
 

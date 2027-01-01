@@ -84,7 +84,10 @@ class DraftAPIClass {
     id: string | null,
     content: RecipeDraftContent,
     baseUpdatedAt: string,
-    { supersede }: { supersede: boolean }
+    {
+      supersede,
+      onSaved,
+    }: { supersede: boolean; onSaved?: (updatedAt: string) => void }
   ): boolean {
     if (!AuthAPI.getUID()) return false
     const token = getCachedIdToken()
@@ -110,8 +113,11 @@ class DraftAPIClass {
         updatedAt: baseUpdatedAt,
         ...(supersede && { supersede }),
       })
-        .then(res => {
-          if (res.ok || res.status === 409) return
+        .then(async res => {
+          // Only heard when the page survives: a download link, or a browser that
+          // keeps the page for Back.
+          if (res.ok) return onSaved?.((await res.json()).updatedAt)
+          if (res.status === 409) return
           // A PUT can still 404 if the draft was
           // deleted elsewhere while this tab held it open — in which case we
           // give up rather than recreate it (a keepalive flush must never

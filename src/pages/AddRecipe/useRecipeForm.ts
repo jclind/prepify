@@ -123,7 +123,7 @@ type SetFieldAction = {
 
 type RecipeFormAction =
   | SetFieldAction
-  | { type: 'HYDRATE'; values: Partial<RecipeFormState> }
+  | { type: 'LOAD_DRAFT'; draft: Partial<RecipeFormState> }
 
 function recipeFormReducer(
   state: RecipeFormState,
@@ -146,8 +146,10 @@ function recipeFormReducer(
           : action.value
       return { ...state, [key]: next }
     }
-    case 'HYDRATE':
-      return { ...state, ...action.values }
+    // Merged here, where updates queued just before it (a price coming back) are
+    // already in.
+    case 'LOAD_DRAFT':
+      return { ...state, ...mergeDraft(state, action.draft) }
     default:
       return state
   }
@@ -203,10 +205,7 @@ const mergeDraft = (live: RecipeFormState, draft: Partial<RecipeFormState>) => {
       ...new Set([...(draft.nutritionLabels ?? []), ...live.nutritionLabels]),
     ],
   }
-  const addedToDraft = (Object.keys(draft) as (keyof RecipeFormState)[]).some(
-    key => !isUntouched(live, key)
-  )
-  return { merged, addedToDraft }
+  return merged
 }
 
 // When `initialRecipe` is supplied the form runs in edit mode: every field is
@@ -423,9 +422,13 @@ export function useRecipeForm(
           }
           // The form stays usable while the draft loads, so neither side may
           // overwrite the other.
-          const { merged, addedToDraft } = mergeDraft(stateRef.current, hydrateValues)
-          dispatch({ type: 'HYDRATE', values: merged })
-          setAddedWhileLoading(addedToDraft)
+          dispatch({ type: 'LOAD_DRAFT', draft: hydrateValues })
+          const live = stateRef.current
+          setAddedWhileLoading(
+            (Object.keys(hydrateValues) as (keyof RecipeFormState)[]).some(
+              key => !isUntouched(live, key)
+            )
+          )
           // A draft autosaved while a row's lookup was still in flight persists
           // that row as ingredientData:null. Nothing re-enriches on resume, so
           // without a status the row would render settled and the submit gate

@@ -542,7 +542,7 @@ describe('useDraftAutosave — open draft deleted elsewhere (W14 404 recovery)',
       null,
       { title: 'Soup revived' },
       '',
-      { supersede: false }
+      expect.objectContaining({ supersede: false })
     )
   })
 })
@@ -583,7 +583,7 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
       null,
       { title: 'Soup' },
       '',
-      { supersede: false }
+      expect.objectContaining({ supersede: false })
     )
   })
 
@@ -613,7 +613,7 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
       'existing-draft',
       { title: 'Soup' },
       '1000',
-      { supersede: false }
+      expect.objectContaining({ supersede: false })
     )
   })
 
@@ -645,8 +645,42 @@ describe('useDraftAutosave — unload flush (V8 item 1)', () => {
       'existing-draft',
       { title: 'Soup, hot' },
       '1000',
-      { supersede: true }
+      expect.objectContaining({ supersede: true })
     )
+  })
+
+  it('builds on the flushed version when the page comes back from the browser cache', () => {
+    const { rerender } = renderHook(
+      ({ content }) =>
+        useDraftAutosave({
+          content,
+          enabled: true,
+          isSignedIn: true,
+          canCreate: true,
+          draftId: 'existing-draft',
+          draftUpdatedAt: '1000',
+          onDraftCreated: vi.fn(),
+        }),
+      { initialProps: { content: { title: '' } as Record<string, unknown> } }
+    )
+    rerender({ content: { title: 'Soup' } })
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    mockedDraftAPI.flushDraftKeepalive.mock.calls[0][3].onSaved('2000')
+    act(() => {
+      window.dispatchEvent(new Event('pageshow'))
+    })
+
+    rerender({ content: { title: 'Soup, hot' } })
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    expect(mockedDraftAPI.flushDraftKeepalive.mock.calls[1].slice(0, 3)).toEqual([
+      'existing-draft',
+      { title: 'Soup, hot' },
+      '2000',
+    ])
   })
 
   it('does not flush twice when both beforeunload and pagehide fire', () => {
