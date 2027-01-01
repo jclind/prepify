@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toastSaveError } from 'src/api/http-common'
 import AuthAPI from 'src/api/auth'
 import { SITE_URL } from 'src/util/seo'
-import { Toggle, SettingRow, SaveBar } from '../components/controls'
+import { Toggle, SettingRow, LoadError, SaveBar } from '../components/controls'
 import { useSettingsDirty } from '../SettingsDirtyContext'
 import './sections.scss'
 
@@ -14,7 +14,11 @@ const PrivacySection: FC = () => {
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
 
-  const { data: profile } = useQuery({
+  const {
+    data: profile,
+    isLoadingError: profileFailed,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ['profile', uid],
     queryFn: () => AuthAPI.getProfile(),
     enabled: !!uid,
@@ -105,6 +109,9 @@ const PrivacySection: FC = () => {
           />
         }
       />
+      {profileFailed && (
+        <LoadError what='privacy settings' onRetry={() => refetchProfile()} />
+      )}
       <SaveBar
         dirty={dirty}
         loading={saving}

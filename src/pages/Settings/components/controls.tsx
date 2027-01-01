@@ -214,6 +214,22 @@ export const SettingRow: FC<SettingRowProps> = ({
   </div>
 )
 
+/* ------------------------------------------------------------- Load error ---- */
+
+// Shown when a section's saved values don't load. It retries in place, since a
+// page refresh would lose anything typed in the fields that did load.
+export const LoadError: FC<{ what: string; onRetry: () => void }> = ({
+  what,
+  onRetry,
+}) => (
+  <p className='sr-load-error' role='alert'>
+    Couldn&rsquo;t load your {what}.{' '}
+    <button type='button' className='sr-btn-text btn btn--ghost' onClick={onRetry}>
+      Try again
+    </button>
+  </p>
+)
+
 /* --------------------------------------------------------------- Save bar ---- */
 
 // Sticky "you have unsaved changes" bar. Shown by a section while its form is

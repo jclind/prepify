@@ -11,7 +11,7 @@ import {
   EMAIL_IN_USE,
   IMAGE_TOO_LARGE,
 } from 'src/util/toastMessages'
-import { AvatarField, TextField, TextArea, SaveBar } from '../components/controls'
+import { AvatarField, TextField, TextArea, LoadError, SaveBar } from '../components/controls'
 import { useSettingsDirty } from '../SettingsDirtyContext'
 import './sections.scss'
 
@@ -31,18 +31,26 @@ type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid'
 // (bio/location — stored in userProfiles) live in separate stores, so the save
 // routes each side independently: editing only your bio never re-writes your
 // avatar, and vice versa.
-const ProfileSection: FC = () => {
+const ProfileForm: FC = () => {
   const authRes = useAuth()
   usePreloadSaveCode()
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
 
-  const { data: fetchedUsername, isLoadingError: usernameFailed } = useQuery({
+  const {
+    data: fetchedUsername,
+    isLoadingError: usernameFailed,
+    refetch: refetchUsername,
+  } = useQuery({
     queryKey: ['username', uid],
     queryFn: () => AuthAPI.getUsername(),
     enabled: !!uid,
   })
-  const { data: fetchedProfile, isLoadingError: profileFailed } = useQuery({
+  const {
+    data: fetchedProfile,
+    isLoadingError: profileFailed,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ['profile', uid],
     queryFn: () => AuthAPI.getProfile(),
     enabled: !!uid,
@@ -304,9 +312,13 @@ const ProfileSection: FC = () => {
         maxLength={BIO_MAX_LENGTH}
       />
       {(usernameFailed || profileFailed) && (
-        <p className='sr-load-error' role='alert'>
-          Couldn&rsquo;t load your profile. Refresh the page to try again.
-        </p>
+        <LoadError
+          what='profile'
+          onRetry={() => {
+            if (usernameFailed) refetchUsername()
+            if (profileFailed) refetchProfile()
+          }}
+        />
       )}
       <SaveBar
         dirty={dirty}
@@ -317,5 +329,9 @@ const ProfileSection: FC = () => {
     </div>
   )
 }
+
+// A new form for each account, so unsaved text never carries over to the next
+// person who signs in.
+const ProfileSection: FC = () => <ProfileForm key={useAuth()?.user?.uid} />
 
 export default ProfileSection

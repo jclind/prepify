@@ -317,4 +317,40 @@ describe('Profile settings — text typed around a load', () => {
     renderProfile()
     expect(await screen.findByRole('alert')).toHaveTextContent(/load your profile/)
   })
+
+  it('retries in place, keeping what was typed in the fields that loaded', async () => {
+    mockGetProfile.mockRejectedValueOnce(new Error('down'))
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('John'), {
+      target: { value: 'Jane' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByDisplayValue('old bio')).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Jane')).toBeInTheDocument()
+  })
+
+  it('drops unsaved text when another account signs in', async () => {
+    const client = createTestQueryClient()
+    const page = (
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(page)
+    fireEvent.change(await screen.findByDisplayValue('John'), {
+      target: { value: 'Unsaved' },
+    })
+    mockUseAuth.mockReturnValue({
+      user: { displayName: 'Ann', photoURL: '', email: 'a@x.com', uid: 'u2' },
+      updateProfileData: mockUpdateProfileData,
+    })
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByDisplayValue('Ann')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Unsaved')).not.toBeInTheDocument()
+  })
 })
