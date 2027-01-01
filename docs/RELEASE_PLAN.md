@@ -260,6 +260,9 @@ a feature flag. Do these together:
   `.env.test`, CLAUDE.md) + the stale `firebase/analytics` test mock, so no cookie/consent notice is
   required. If usage analytics is wanted post-1.0, prefer a cookieless tool (Plausible / Fathom /
   Cloudflare Web Analytics) to stay banner-free. **(was: blocker if analytics on → resolved, off)**
+  > **[Corrected 2026-12-31]:** analytics was on the whole time. `index.html` loaded Google Analytics
+  > through its own `gtag.js` snippet, separate from the Firebase setup checked here. Removed on 2026-12-31,
+  > along with its lines on the Privacy page.
 - `[x]` **SEO basics** — `public/robots.txt` (allow-all) and a static `public/sitemap.xml`
   (prepifymeals.com URLs) are present, and `react-helmet-async` is wired (`HelmetProvider` in
   `src/App.tsx:60`, per-page titles e.g. SingleRecipe). Recipe pages are crawlable. **(nice-to-have → done)**
