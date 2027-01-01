@@ -218,7 +218,9 @@ const ProfileForm: FC = () => {
       if (usernameChanged) {
         await authRes?.updateProfileData({ username })
         // Known now, so the form doesn't wait on the refetch to stop reading as
-        // unsaved. Same for the profile below.
+        // unsaved. Same for the profile below. A read that's already on its way
+        // could still bring the old value back, so it's stopped first.
+        await queryClient.cancelQueries({ queryKey: ['username', uid] })
         queryClient.setQueryData(['username', uid], username)
         saved.push('username')
       }
@@ -235,6 +237,7 @@ const ProfileForm: FC = () => {
         await AuthAPI.updateProfile(next)
         setBio(current => (current === bio ? next.bio : current))
         setLocation(current => (current === location ? next.location : current))
+        await queryClient.cancelQueries({ queryKey: ['profile', uid] })
         queryClient.setQueryData<UserProfile>(['profile', uid], latest =>
           latest && { ...latest, ...next }
         )

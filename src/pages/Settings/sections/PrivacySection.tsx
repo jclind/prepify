@@ -61,7 +61,9 @@ const PrivacyForm: FC = () => {
     if (!dirty) return
     setSaving(true)
     AuthAPI.updatePrivacy(isPublic, hideLocation)
-      .then(() => {
+      .then(async () => {
+        // As in ProfileSection: a read on its way could bring the old value back.
+        await queryClient.cancelQueries({ queryKey: ['profile', uid] })
         queryClient.setQueryData<UserProfile>(['profile', uid], latest =>
           latest && { ...latest, isPublic, hideLocation }
         )
