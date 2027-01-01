@@ -62,11 +62,9 @@ const PrivacyForm: FC = () => {
     setSaving(true)
     AuthAPI.updatePrivacy(isPublic, hideLocation)
       .then(() => {
-        queryClient.setQueryData<UserProfile>(['profile', uid], latest => ({
-          ...latest,
-          isPublic,
-          hideLocation,
-        }))
+        queryClient.setQueryData<UserProfile>(['profile', uid], latest =>
+          latest && { ...latest, isPublic, hideLocation }
+        )
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
         setSaving(false)
         toast.success('Privacy settings saved.')

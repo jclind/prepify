@@ -235,10 +235,9 @@ const ProfileForm: FC = () => {
         await AuthAPI.updateProfile(next)
         setBio(current => (current === bio ? next.bio : current))
         setLocation(current => (current === location ? next.location : current))
-        queryClient.setQueryData<UserProfile>(['profile', uid], latest => ({
-          ...latest,
-          ...next,
-        }))
+        queryClient.setQueryData<UserProfile>(['profile', uid], latest =>
+          latest && { ...latest, ...next }
+        )
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
       }
     }
