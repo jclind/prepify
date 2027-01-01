@@ -6,7 +6,7 @@ import { contactEmail } from 'src/Components/Footer/footerData'
 // When the site starts or stops sending data to a service, change the list here
 // and the date with it.
 const Privacy: FC = () => (
-  <LegalDocument title='Privacy Policy' effectiveDate='December 31, 2026'>
+  <LegalDocument title='Privacy Policy' effectiveDate='January 1, 2027'>
     <section>
       <p>
         This Privacy Policy explains what information Prepify (&ldquo;we&rdquo;,
