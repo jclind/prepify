@@ -10,6 +10,7 @@ import { dietLabelsOptions, formatDietLabel } from 'src/recipeData/dietLabels'
 import mealTypesList from 'src/recipeData/mealTypesList'
 import { calculateServingPrice } from 'src/util/calculateServingPrice'
 import { ingredientPriceCents } from 'src/util/ingredientPrice'
+import { servingsCount } from 'src/util/servingsCount'
 import { isUnpricedIngredient } from 'src/util/unpricedIngredients'
 import { useMediaQuery } from 'src/hooks/useMediaQuery'
 import styles from 'src/_exports.module.scss'
@@ -74,17 +75,18 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const nutrition = useLiveNutrition(ingredients, Number(servings))
+  const count = servingsCount(servings)
+  const nutrition = useLiveNutrition(ingredients, count ?? 0)
   const cost = useMemo(() => {
     const isPriced = ingredients.some(row => ingredientPriceCents(row) !== null)
     return {
-      cents: servings && isPriced ? calculateServingPrice(ingredients, Number(servings)) : null,
+      cents: count && isPriced ? calculateServingPrice(ingredients, count) : null,
       missingPrices: ingredients.filter(
         row => isUnpricedIngredient(row) && form.ingredientStatusById[row.id] !== 'loading'
       ).length,
-      needsServings: !servings && ingredients.length > 0,
+      needsServings: !count && ingredients.length > 0,
     }
-  }, [ingredients, servings, form.ingredientStatusById])
+  }, [ingredients, count, form.ingredientStatusById])
 
   const cancel = initialRecipe
     ? () => navigate(`/recipes/${initialRecipe._id}`)

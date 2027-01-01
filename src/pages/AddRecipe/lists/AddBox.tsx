@@ -56,19 +56,20 @@ const AddBox: FC<AddBoxProps> = ({
       setProblem('')
       return 'empty'
     }
-    const added: string[] = []
-    const kept: string[] = []
-    for (const line of lines) {
-      const fits = line.length <= maxLength && added.length < room
-      ;(fits ? added : kept).push(line)
-    }
-    const isFull = kept.some(line => line.length <= maxLength)
+    // Everything from the first line that doesn't fit stays behind, so the list
+    // keeps the order it was pasted in.
+    const stop = lines.findIndex((line, i) => line.length > maxLength || i >= room)
+    const added = stop < 0 ? lines : lines.slice(0, stop)
+    const kept = stop < 0 ? [] : lines.slice(stop)
+    const isFull = kept.length > 0 && kept[0].length <= maxLength
     setText(kept.join('\n'))
     setProblem(
       isFull
         ? `A recipe can have ${limit} ${noun}s, counting section names. ${kept.length === 1 ? 'This one is' : 'These are'} left over.`
         : kept.length
-          ? `${kept.length === 1 ? 'This' : 'Each of these'} is over ${maxLength} characters. Shorten it to add it.`
+          ? kept.length === 1
+            ? `This is over ${maxLength} characters. Shorten it to add it.`
+            : `The first line here is over ${maxLength} characters. Shorten it to add the rest.`
           : ''
     )
     if (added.length) onAdd(added)

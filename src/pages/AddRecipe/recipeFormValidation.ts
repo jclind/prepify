@@ -7,7 +7,9 @@ import {
   MAX_INSTRUCTIONS,
 } from 'src/util/recipeLimits'
 import { isStep } from 'src/util/numberSteps'
+import { servingsCount } from 'src/util/servingsCount'
 
+export const SERVINGS_RANGE = 'Use a whole number, 1 to 1,000'
 export const UNREADABLE_TIME = 'Try 90 or 1h 30m'
 
 export type TimeVal = { hours: number; minutes: number } | null
@@ -65,19 +67,10 @@ export function validateRecipeForm(
     errors.description = `Description cannot exceed ${DESCRIPTION_MAX_LENGTH} characters`
   }
 
-  // Servings must be a positive whole number — a truthiness check alone let
-  // negative and fractional values (e.g. -2, 1.5) through. `form.servings` is the
-  // raw field string, so coerce
-  // with Number() before the range check. Defence-in-depth: this coercion stays
-  // even though the type is now `string`, since the value's numeric-ness is still
-  // only guaranteed at this boundary.
-  if (!form.servings) {
+  if (!form.servings.trim()) {
     errors.servings = 'Servings are required'
-  } else {
-    const numServings = Number(form.servings)
-    if (!Number.isInteger(numServings) || numServings < 1) {
-      errors.servings = 'Servings must be a whole number of at least 1'
-    }
+  } else if (servingsCount(form.servings) === null) {
+    errors.servings = SERVINGS_RANGE
   }
   if (form.unreadablePrep) errors.prepTime = UNREADABLE_TIME
   else if (!form.prepTime) errors.prepTime = 'Prep time is required'

@@ -1,4 +1,5 @@
 import React, { FC, Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { toast } from 'react-hot-toast'
 import { v4 as uuidv4 } from 'uuid'
 import { InstructionsType } from 'types'
 import { PlusIcon } from 'src/Components/icons'
@@ -13,7 +14,7 @@ import AddBox, { AddBoxHandle } from 'src/pages/AddRecipe/lists/AddBox'
 import NewSection from 'src/pages/AddRecipe/lists/NewSection'
 import { DragHandle, MoveButtons, RemoveButton } from 'src/pages/AddRecipe/lists/RowControls'
 import RowText from 'src/pages/AddRecipe/lists/RowText'
-import { sectionName, splitLines } from 'src/pages/AddRecipe/lists/splitLines'
+import { readLines, splitLines } from 'src/pages/AddRecipe/lists/splitLines'
 import UndoNotice from 'src/pages/AddRecipe/lists/UndoNotice'
 import { useReorder } from 'src/pages/AddRecipe/lists/useReorder'
 import { useRowUndo } from 'src/pages/AddRecipe/lists/useRowUndo'
@@ -47,6 +48,8 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
   const addBoxRef = useRef<AddBoxHandle>(null)
   const instructionsRef = useRef(instructions)
   instructionsRef.current = instructions
+  const textRef = useRef(text)
+  textRef.current = text
   const [namingSection, setNamingSection] = useState(false)
   // The step to put the cursor in once it's on the page, and where in it.
   const [focusStep, setFocusStep] = useState<{ id: string; at: 'start' | 'end' } | null>(null)
@@ -78,10 +81,10 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
   }, [focusStep, listRef])
 
   const addLines = (lines: string[]) => {
-    const rows = lines.map((line): InstructionsType => {
-      const label = lines.length > 1 ? sectionName(line) : null
-      return label && label.length <= 60 ? { id: uuidv4(), label } : newStep(line)
-    })
+    const rows = readLines(lines).map(
+      ({ text, label }): InstructionsType =>
+        label ? { id: uuidv4(), label } : newStep(text)
+    )
     setSteps(prev => [...prev, ...rows])
     noteAdded(rows, 'step')
   }
@@ -115,12 +118,18 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
   )
 
   const pasteIntoStep = useCallback(
-    (id: string, joined: string) => {
+    (id: string, joined: string, pasted: string) => {
       const lines = splitLines(joined, { steps: true })
       const room = MAX_INSTRUCTIONS - instructionsRef.current.length
-      // Left to the browser, the text goes into this one step and nothing is lost.
+      // Only list markers: let the browser paste them as they are.
+      if (!lines.length) return false
+      // The step's own box would cut off what doesn't fit, so it all goes to the
+      // add box instead, which keeps it.
       if (lines.length - 1 > room || lines.some(l => l.length > INSTRUCTION_MAX_LENGTH)) {
-        return false
+        setText([textRef.current.trim(), pasted.trim()].filter(Boolean).join('\n'))
+        addBoxRef.current?.focus()
+        toast("That's more than fits in this step, so it's in the box below.")
+        return true
       }
       const [first, ...rest] = lines
       const added = rest.map(newStep)
@@ -130,7 +139,7 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
       if (added.length) setFocusStep({ id: added[added.length - 1].id, at: 'end' })
       return true
     },
-    [setSteps]
+    [setSteps, setText]
   )
 
   const dropEmptyStep = useCallback(

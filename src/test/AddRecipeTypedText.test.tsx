@@ -135,6 +135,23 @@ describe('publishing with text left in an add box', () => {
     )
   })
 
+  it('the missing-price button skips a row that is still loading', async () => {
+    const user = userEvent.setup()
+    getIngredientData.mockImplementation((line: string) =>
+      line.includes('milk')
+        ? new Promise(() => {})
+        : Promise.resolve({
+            parsedIngredient: parsed(line, 'salt'),
+            ingredientData: { name: 'salt', totalPriceUSACents: null },
+          })
+    )
+    renderForm()
+    await user.type(ingredientBox(), '1 cup milk{Enter}')
+    await user.type(ingredientBox(), '1 tsp salt{Enter}')
+    await user.click(await screen.findByRole('button', { name: '1 price missing' }))
+    expect(screen.getByLabelText('Price in dollars for 1 tsp salt')).toHaveFocus()
+  })
+
   it('"Save anyway" saves without the price', async () => {
     const user = userEvent.setup()
     getIngredientData.mockImplementation(async (line: string) => ({

@@ -1,4 +1,4 @@
-import { MutableRefObject, useCallback, useRef } from 'react'
+import { MutableRefObject, useCallback, useEffect, useRef } from 'react'
 import { toast } from 'react-hot-toast'
 import { IngredientsType } from 'types'
 import RecipeAPI, {
@@ -34,6 +34,18 @@ export const useIngredientLookups = (
   const waitingRef = useRef<{ run: () => Promise<void>; giveUp: () => void }[]>([])
   const runningRef = useRef(0)
 
+  // Each lookup counts against the account's daily limit, so leaving the page
+  // drops the ones still waiting, and nothing comes back to show a toast.
+  const leftRef = useRef(false)
+  useEffect(() => {
+    // Strict Mode unmounts and remounts once in dev.
+    leftRef.current = false
+    return () => {
+      leftRef.current = true
+      waitingRef.current = []
+    }
+  }, [])
+
   const runNext = useCallback(() => {
     while (runningRef.current < LOOKUPS_AT_ONCE && waitingRef.current.length) {
       const job = waitingRef.current.shift()!
@@ -50,6 +62,7 @@ export const useIngredientLookups = (
       const lookup = (newestRef.current.get(id) ?? 0) + 1
       newestRef.current.set(id, lookup)
       const isCurrent = () =>
+        !leftRef.current &&
         newestRef.current.get(id) === lookup &&
         ingredientsRef.current.some(ingr => ingr.id === id)
       setItemStatus(id, 'loading')

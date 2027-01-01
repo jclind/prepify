@@ -26,6 +26,7 @@ import { hrMinToMin } from 'src/util/hrMinToMin'
 import { minToHrMin, prepMinToHrMin } from 'src/util/minToHrMin'
 import { checkAchievements } from 'src/util/gamificationQuery'
 import { isStep, numberSteps } from 'src/util/numberSteps'
+import { servingsCount } from 'src/util/servingsCount'
 import { unconfirmedPublish } from 'src/util/unconfirmedPublish'
 import { unpricedIngredientLines } from 'src/util/unpricedIngredients'
 import RecipeAPI, { type NutritionProblem } from 'src/api/recipes'
@@ -298,6 +299,9 @@ export function useRecipeForm(
   // draft as it's typed, and publishing adds it.
   const [ingredientText, setIngredientText] = useState('')
   const [stepText, setStepText] = useState('')
+  // For the draft load below, which finishes long after it started.
+  const typedRef = useRef('')
+  typedRef.current = ingredientText + stepText
   const ingredientListRef = useRef<IngredientListHandle>(null)
   const stepListRef = useRef<AddBoxHandle>(null)
   // Publish was pressed and goes ahead by itself: 'added' once the text it took
@@ -428,6 +432,7 @@ export function useRecipeForm(
           dispatch({ type: 'LOAD_DRAFT', draft: hydrateValues })
           const live = stateRef.current
           setAddedWhileLoading(
+            !!typedRef.current.trim() ||
             (Object.keys(hydrateValues) as (keyof RecipeFormState)[]).some(
               key => !isUntouched(live, key)
             )
@@ -480,7 +485,7 @@ export function useRecipeForm(
       // Send explicit null (not undefined) when empty so clearing a field is
       // persisted rather than silently dropped from the payload — see
       // RecipeDraftContent.
-      servings: servings === '' ? null : Number(servings),
+      servings: servingsCount(servings),
       prepTime: prepTime ? hrMinToMin(prepTime) : null,
       cookTime: cookTime ? hrMinToMin(cookTime) : null,
       fridgeLife,
@@ -689,7 +694,7 @@ export function useRecipeForm(
       title: title.trim(),
       prepTime: hrMinToMin(prepTime),
       cookTime: hrMinToMin(cookTime),
-      servings: Number(servings),
+      servings: servingsCount(servings) ?? 0,
       fridgeLife,
       freezerLife,
       description,

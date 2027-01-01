@@ -8,7 +8,9 @@ type StepRowProps = {
   onChange: (id: string, content: string) => void
   // Enter: the text before and after the cursor.
   onSplit: (id: string, before: string, after: string) => void
-  onPasteLines: (id: string, text: string) => boolean
+  // A pasted list: the step's text with it in, and the list alone. False leaves
+  // the paste to the browser.
+  onPasteLines: (id: string, joined: string, pasted: string) => boolean
   // An empty step goes away when it's left, or on Backspace.
   onEmpty: (id: string, byKey: boolean) => void
 }
@@ -37,7 +39,7 @@ const StepRow: FC<StepRowProps> = ({ step, onChange, onSplit, onPasteLines, onEm
         const pasted = e.clipboardData.getData('text')
         if (!/[\r\n]/.test(pasted.trim())) return
         const joined = value.slice(0, selectionStart) + pasted + value.slice(selectionEnd)
-        if (onPasteLines(step.id, joined)) e.preventDefault()
+        if (onPasteLines(step.id, joined, pasted)) e.preventDefault()
       }}
       onKeyDown={e => {
         if (e.key !== 'Backspace' || step.content) return

@@ -1,4 +1,4 @@
-import { sectionName, splitLines } from 'src/pages/AddRecipe/lists/splitLines'
+import { readLines, splitLines } from 'src/pages/AddRecipe/lists/splitLines'
 
 describe('splitLines', () => {
   it.each([
@@ -43,11 +43,11 @@ describe('splitLines', () => {
   })
 })
 
-describe('sectionName', () => {
-  it('reads a line that ends in a colon', () => {
-    expect(sectionName('For the sauce:')).toBe('For the sauce')
-    expect(sectionName('2 cups rice:')).toBeNull()
-    expect(sectionName('1 egg')).toBeNull()
-    expect(sectionName(':')).toBeNull()
+describe('readLines', () => {
+  it('reads a line that ends in a colon as a section, in a list', () => {
+    const labels = (lines: string[]) => readLines(lines).map(l => l.label)
+    expect(labels(['For the sauce:', '2 cups rice:', '1 egg', ':'])).toEqual(['For the sauce', null, null, null])
+    expect(labels(['For the sauce:'])).toEqual([null])
+    expect(labels([`${'Stir it '.repeat(9)}until:`, 'Done'])).toEqual([null, null])
   })
 })

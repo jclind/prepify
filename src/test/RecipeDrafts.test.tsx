@@ -61,14 +61,17 @@ vi.mock('react-top-loading-bar', () => ({ default: () => null }))
 vi.mock(
   'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer',
   () => ({
-    default: ({ setIngredients }: any) => (
-      <button
-        onClick={() =>
-          setIngredients((prev: any[]) => [...prev, { label: 'Typed early', id: 'typed' }])
-        }
-      >
-        Add a row
-      </button>
+    default: ({ setIngredients, setText }: any) => (
+      <>
+        <button
+          onClick={() =>
+            setIngredients((prev: any[]) => [...prev, { label: 'Typed early', id: 'typed' }])
+          }
+        >
+          Add a row
+        </button>
+        <button onClick={() => setText('1 egg')}>Type in the add box</button>
+      </>
     ),
   })
 )
@@ -211,6 +214,29 @@ describe('AddRecipe draft autosave', () => {
           { label: 'Chicken', id: 'a' },
           { label: 'Rice', id: 'b' },
           { label: 'Typed early', id: 'typed' },
+        ],
+      }),
+      '2000'
+    )
+  })
+
+  it('saves text typed in an add box while the draft was loading', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let answer!: (draft: RecipeDraftType) => void
+    mockedDraftAPI.getDraft.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    fireEvent.click(screen.getByText('Type in the add box'))
+    await act(async () => answer(makeDraft()))
+    await act(async () => {
+      vi.advanceTimersByTime(1600)
+    })
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
+      'draft-1',
+      expect.objectContaining({
+        ingredients: [
+          expect.objectContaining({
+            parsedIngredient: expect.objectContaining({ originalIngredientString: '1 egg' }),
+          }),
         ],
       }),
       '2000'

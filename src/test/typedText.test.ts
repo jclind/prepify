@@ -40,5 +40,13 @@ describe('withTypedText', () => {
     const ids = savedAgain.ingredients.map(r => r.id)
     expect(new Set(ids).size).toBe(3)
     expect(reopened[0]).toBe(egg)
+    // The server takes rows with no id.
+    expect(withRowIds([{ label: 'Sauce' } as never])[0]).toMatchObject({ id: expect.any(String) })
+  })
+
+  it('reads sections the way adding the text would', () => {
+    const saved = withTypedText({ ...lists, ingredientText: 'Sauce:\n1 lime', stepText: 'Later:\nEat' })
+    expect(saved.ingredients[1]).toMatchObject({ label: 'Sauce' })
+    expect(saved.instructions[1]).toMatchObject({ label: 'Later' })
   })
 })

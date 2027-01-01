@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ServingsField from 'src/pages/AddRecipe/fields/ServingsField'
 import TimeField from 'src/pages/AddRecipe/fields/TimeField'
+import { servingsCount } from 'src/util/servingsCount'
 import { TimeVal } from 'src/pages/AddRecipe/recipeFormValidation'
 
 const Servings = () => {
@@ -21,23 +22,25 @@ const Time = ({ start = null }: { start?: TimeVal }) => {
 }
 
 describe('ServingsField', () => {
-  // Keeping only the digits would turn these into 15, 46 and 13.
-  it.each(['1.5', '4-6', '1e3', '-2', '0', '1001', 'many'])('refuses %j', async text => {
+  const box = () => screen.getByLabelText('Servings')
+
+  // One key at a time, like a person. Refusing just the dot would leave 15.
+  it.each(['1.5', '4-6', '1e3', '-2', '0', '1001', 'many'])('keeps %j as typed and flags it', async text => {
     const user = userEvent.setup()
     render(<Servings />)
-    const box = screen.getByLabelText('Servings')
-    await user.tripleClick(box)
-    await user.paste(text)
-    expect(box).toHaveValue('8')
+    await user.clear(box())
+    await user.type(box(), text)
+    expect(box()).toBeValid()
+    await user.tab()
+    expect(box()).toHaveValue(text)
+    expect(box()).toBeInvalid()
+    expect(box()).toHaveAccessibleDescription('Use a whole number, 1 to 1,000')
+    expect(servingsCount(text)).toBeNull()
   })
 
-  it('takes up to 1,000', async () => {
-    const user = userEvent.setup()
-    render(<Servings />)
-    const box = screen.getByLabelText('Servings')
-    await user.tripleClick(box)
-    await user.paste('1000')
-    expect(box).toHaveValue('1000')
+  it('takes up to 1,000', () => {
+    expect(servingsCount('1000')).toBe(1000)
+    expect(servingsCount(' 4 ')).toBe(4)
   })
 })
 

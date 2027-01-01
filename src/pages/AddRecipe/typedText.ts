@@ -8,14 +8,17 @@ import {
   MAX_INGREDIENTS,
   MAX_INSTRUCTIONS,
 } from 'src/util/recipeLimits'
-import { splitLines } from 'src/pages/AddRecipe/lists/splitLines'
+import { readLines, splitLines } from 'src/pages/AddRecipe/lists/splitLines'
 
 // Rows saved from an add box. They're ordinary rows once the draft is opened
 // again, so they get ordinary ids then (see withRowIds).
 const TYPED_ID = 'typed-'
 
 export const withRowIds = <T extends { id: string }>(rows: T[]): T[] =>
-  rows.map(row => (row.id.startsWith(TYPED_ID) ? { ...row, id: uuidv4() } : row))
+  rows.map(row =>
+    // The server takes a row with no id at all.
+    !row.id || row.id.startsWith(TYPED_ID) ? { ...row, id: uuidv4() } : row
+  )
 
 type Lists = {
   ingredients: IngredientsType[]
@@ -39,21 +42,29 @@ export const withTypedText = ({
   return {
     ingredients: [
       ...ingredients,
-      ...splitLines(ingredientText).map(
-        (line, i): IngredientsType => ({
-          id: `${TYPED_ID}${i}`,
-          parsedIngredient: parseIngredientString(line.slice(0, INGREDIENT_MAX_LENGTH)),
-          ingredientData: null,
-        })
+      ...readLines(splitLines(ingredientText)).map(
+        ({ text, label }, i): IngredientsType =>
+          label
+            ? { id: `${TYPED_ID}${i}`, label }
+            : {
+                id: `${TYPED_ID}${i}`,
+                parsedIngredient: parseIngredientString(text.slice(0, INGREDIENT_MAX_LENGTH)),
+                ingredientData: null,
+              }
       ),
     ].slice(0, MAX_INGREDIENTS),
     instructions: numberSteps([
       ...steps,
-      ...splitLines(stepText, { steps: true }).map((line, i) => ({
-        id: `${TYPED_ID}${i}`,
-        content: line.slice(0, INSTRUCTION_MAX_LENGTH),
-        index: 0,
-      })),
+      ...readLines(splitLines(stepText, { steps: true })).map(
+        ({ text, label }, i): InstructionsType =>
+          label
+            ? { id: `${TYPED_ID}${i}`, label }
+            : {
+                id: `${TYPED_ID}${i}`,
+                content: text.slice(0, INSTRUCTION_MAX_LENGTH),
+                index: 0,
+              }
+      ),
     ]).slice(0, MAX_INSTRUCTIONS),
   }
 }

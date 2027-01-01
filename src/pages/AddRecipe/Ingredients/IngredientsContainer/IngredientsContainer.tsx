@@ -12,7 +12,7 @@ import { useIngredientLookups } from 'src/pages/AddRecipe/Ingredients/useIngredi
 import AddBox, { AddBoxHandle } from 'src/pages/AddRecipe/lists/AddBox'
 import NewSection from 'src/pages/AddRecipe/lists/NewSection'
 import { DragHandle, MoveButtons, RemoveButton } from 'src/pages/AddRecipe/lists/RowControls'
-import { sectionName } from 'src/pages/AddRecipe/lists/splitLines'
+import { readLines } from 'src/pages/AddRecipe/lists/splitLines'
 import UndoNotice from 'src/pages/AddRecipe/lists/UndoNotice'
 import { useReorder } from 'src/pages/AddRecipe/lists/useReorder'
 import { useRowUndo } from 'src/pages/AddRecipe/lists/useRowUndo'
@@ -66,13 +66,12 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
 
   // The row shows at once with its text, and the price comes in after.
   const addLines = (lines: string[]) => {
-    const rows = lines.map((line): IngredientsType => {
-      const id = uuidv4()
-      const label = lines.length > 1 ? sectionName(line) : null
-      return label
-        ? { id, label }
-        : { id, parsedIngredient: parseIngredientString(line), ingredientData: null }
-    })
+    const rows = readLines(lines).map(
+      ({ text, label }): IngredientsType =>
+        label
+          ? { id: uuidv4(), label }
+          : { id: uuidv4(), parsedIngredient: parseIngredientString(text), ingredientData: null }
+    )
     setIngredients(prev => [...prev, ...rows])
     // Before the lookups start, so they find their rows.
     ingredientsRef.current = [...ingredientsRef.current, ...rows]
@@ -168,7 +167,9 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
     add: () => addBoxRef.current?.add() ?? 'empty',
     focus: () => addBoxRef.current?.focus(),
     priceNext: () => {
-      const row = ingredients.find(isUnpricedIngredient)
+      const row = ingredients.find(
+        ingr => isUnpricedIngredient(ingr) && statusById[ingr.id] !== 'loading'
+      )
       if (!row) return
       setPricingId(row.id)
       listRef.current

@@ -164,7 +164,7 @@ describe('validateRecipeForm', () => {
       'Servings are required'
     )
     expect(validateRecipeForm({ ...validForm(), servings: '0' }).servings).toBe(
-      'Servings must be a whole number of at least 1'
+      'Use a whole number, 1 to 1,000'
     )
   })
 
@@ -174,10 +174,10 @@ describe('validateRecipeForm', () => {
     // servings must be a positive integer (>= 1).
     expect(
       validateRecipeForm({ ...validForm(), servings: '-2' }).servings
-    ).toBe('Servings must be a whole number of at least 1')
+    ).toBe('Use a whole number, 1 to 1,000')
     expect(
       validateRecipeForm({ ...validForm(), servings: '1.5' }).servings
-    ).toBe('Servings must be a whole number of at least 1')
+    ).toBe('Use a whole number, 1 to 1,000')
     expect(
       validateRecipeForm({ ...validForm(), servings: '1' }).servings
     ).toBeUndefined()

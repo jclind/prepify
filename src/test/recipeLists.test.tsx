@@ -10,7 +10,7 @@ import InstructionsContainer from 'src/pages/AddRecipe/Instructions/Instructions
 
 // The two lists on the create page, with the real paste, undo and reorder code.
 
-vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn() } }))
+vi.mock('react-hot-toast', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 vi.mock('src/api/recipes', () => ({
   default: { getIngredientData: vi.fn() },
   INGREDIENT_RATE_LIMIT_CODE: 'RATE_LIMITED',
@@ -88,6 +88,28 @@ describe('pasting a list', () => {
     expect(rows).toHaveLength(50)
     expect(screen.getByLabelText('Add ingredients')).toHaveValue('51 eggs\n52 eggs')
     expect(screen.getByText(/A recipe can have 50 ingredients/)).toBeInTheDocument()
+  })
+
+  it('keeps everything from a line that is too long, so the order holds', async () => {
+    const user = userEvent.setup()
+    render(<Steps />)
+    const long = 'x'.repeat(1001)
+    await paste(user, 'Add steps', `Boil\n${long}\nEat`)
+    expect(stepLines()).toEqual(['1. Boil'])
+    expect(screen.getByLabelText('Add steps')).toHaveValue(`${long}\nEat`)
+    expect(screen.getByText(/The first line here is over 1000 characters/)).toBeInTheDocument()
+  })
+
+  it('stops looking up prices once the page is left', async () => {
+    const user = userEvent.setup()
+    const finish: (() => void)[] = []
+    lookUp.mockImplementation(() => new Promise(resolve => finish.push(() => resolve({}))))
+    const { unmount } = render(<Ingredients />)
+    await paste(user, 'Add ingredients', Array.from({ length: 9 }, (_, i) => `${i + 1} eggs`).join('\n'))
+    unmount()
+    finish.forEach(f => f())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(lookUp).toHaveBeenCalledTimes(6)
   })
 
   it('looks up a few prices at a time', async () => {
@@ -250,6 +272,31 @@ describe('steps', () => {
     expect(steps).toHaveLength(4)
     await user.click(document.body)
     await waitFor(() => expect(steps).toHaveLength(3))
+  })
+
+  it('a list pasted into a step splits it, and one that does not fit goes to the add box', async () => {
+    const user = userEvent.setup()
+    render(<Steps initial={two} />)
+    await user.click(screen.getByLabelText('Step 1'))
+    await user.paste(' well\nDrain')
+    expect(stepLines().slice(0, 2)).toEqual(['1. Boil the rice well', '2. Drain'])
+
+    const long = `Rest\n${'x'.repeat(1001)}`
+    await user.click(screen.getByLabelText('Step 1'))
+    await user.paste(long)
+    expect(stepLines()[0]).toBe('1. Boil the rice well')
+    expect(screen.getByLabelText('Add steps')).toHaveValue(long)
+  })
+
+  it('a paste of nothing but list markers leaves the step standing', async () => {
+    const user = userEvent.setup()
+    render(<Steps initial={two} />)
+    const box = screen.getByLabelText('Step 1') as HTMLTextAreaElement
+    await user.click(box)
+    box.select()
+    await user.paste('Step 1\nStep 2')
+    expect(steps).toHaveLength(3)
+    expect(screen.getByLabelText('Step 1')).toBeInTheDocument()
   })
 
   it('does not add a step made of spaces', async () => {

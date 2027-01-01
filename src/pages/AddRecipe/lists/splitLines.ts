@@ -21,6 +21,16 @@ export const splitLines = (text: string, { steps = false } = {}): string[] =>
     .map(line => clean(line, steps))
     .filter(Boolean)
 
+// Longer than this, a line that ends in a colon is a sentence.
+const SECTION_LENGTH = 60
+
 // "For the sauce:" on its own line names a section of a pasted list.
-export const sectionName = (line: string): string | null =>
-  /^[^\d½¼¾⅓⅔⅛].*[^:]:$/.test(line) ? line.slice(0, -1).trim() : null
+const sectionName = (line: string): string | null =>
+  line.length <= SECTION_LENGTH && /^[^\d½¼¾⅓⅔⅛].*[^:]:$/.test(line)
+    ? line.slice(0, -1).trim()
+    : null
+
+// What each line becomes in a list. Only a list of lines has sections: a colon
+// at the end of a single one is just a colon.
+export const readLines = (lines: string[]): { text: string; label: string | null }[] =>
+  lines.map(text => ({ text, label: lines.length > 1 ? sectionName(text) : null }))
