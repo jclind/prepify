@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { render, fireEvent, waitFor, act } from '@testing-library/react'
 import IngredientItem from 'src/pages/AddRecipe/Ingredients/IngredientItem'
 import RecipeAPI from 'src/api/recipes'
+import { IngredientEnrichTimeoutError } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
 import { toast } from 'react-hot-toast'
 
 vi.mock('src/api/recipes', () => ({
@@ -124,6 +125,23 @@ describe('IngredientItem inline edit', () => {
     )
     await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', null))
     expect(mockGetIngredientData).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the new text when the lookup never answers', async () => {
+    const timeout = new IngredientEnrichTimeoutError(12_000)
+    mockGetIngredientData.mockRejectedValue(timeout)
+    const { container, setItemStatus, setIngredients } = renderItem()
+
+    editTo(container, '1 lb tofu')
+
+    await waitFor(() => expect(setItemStatus).toHaveBeenCalledWith('ing-1', 'error'))
+    const update = setIngredients.mock.calls.at(-1)![0]
+    const [row] = update([parsed('ing-1', '1 cup milk')])
+    expect(row).toMatchObject({
+      id: 'ing-1',
+      parsedIngredient: { ingredient: 'tofu', originalIngredientString: '1 lb tofu' },
+      ingredientData: null,
+    })
   })
 
   // Stale-suppression regression: on a GENUINE blur-away, real focus has

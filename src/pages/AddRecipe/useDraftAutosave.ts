@@ -107,6 +107,10 @@ type Params = {
   // the saved baseline (so resuming a draft, or landing on an empty form,
   // doesn't immediately fire a redundant save).
   enabled: boolean
+  // The content already holds something the draft doesn't when `enabled` turns
+  // true (entered while the draft loaded), so it's saved rather than taken as
+  // the baseline.
+  startsUnsaved?: boolean
   // Whether a user is currently signed in. Drafts are per-user and the API
   // no-ops without a UID, so when this is false we never attempt a save and
   // surface calm "sign in to save drafts" copy instead of a scary error badge.
@@ -163,6 +167,7 @@ type DraftAutosave = {
 export function useDraftAutosave({
   content,
   enabled,
+  startsUnsaved = false,
   isSignedIn,
   canCreate,
   draftId,
@@ -394,11 +399,11 @@ export function useDraftAutosave({
     }
     // Just (re)enabled — on mount, or after a resume loaded a draft into the
     // form. Treat whatever is on screen as the saved baseline rather than
-    // saving it back.
+    // saving it back, unless the user added to it while it loaded.
     if (!prevEnabledRef.current) {
       prevEnabledRef.current = true
-      lastSavedRef.current = JSON.stringify(content)
-      return
+      lastSavedRef.current = startsUnsaved ? null : JSON.stringify(content)
+      if (!startsUnsaved) return
     }
     // No signed-in user: a save can't happen. Once the user has anything worth
     // saving (draftable content, or an existing draft), show calm "sign in to
@@ -452,7 +457,8 @@ export function useDraftAutosave({
         return
       if (conflictRef.current) return
       const id = draftIdRef.current
-      const dirty = JSON.stringify(contentRef.current) !== lastSavedRef.current
+      const snapshot = JSON.stringify(contentRef.current)
+      const dirty = snapshot !== lastSavedRef.current
       // No-op when there's nothing pending: no unsaved edits and no save
       // currently in flight (an in-flight axios save may not survive the unload,
       // so we still flush to guarantee it lands).
@@ -464,10 +470,23 @@ export function useDraftAutosave({
         if (!canCreateRef.current || capReachedRef.current || inFlightRef.current)
           return
       }
+      // Only this tab's own unanswered save can have moved the draft past the
+      // version we know, so only then may the flush skip the version check.
+      // Otherwise a newer version is another tab's work, and the server must
+      // refuse to write over it.
       flushed = DraftAPI.flushDraftKeepalive(
         id,
         contentRef.current,
-        updatedAtRef.current ?? ''
+        updatedAtRef.current ?? '',
+        {
+          supersede: inFlightRef.current,
+          // The page may come back from the browser's cache, and its next save
+          // has to build on this one.
+          onSaved: updatedAt => {
+            updatedAtRef.current = updatedAt
+            lastSavedRef.current = snapshot
+          },
+        }
       )
     }
     // A bfcache restore reuses the same page; allow a later unload to flush again.

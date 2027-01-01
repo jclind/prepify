@@ -1,6 +1,6 @@
 import React from 'react'
 import { vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { toast } from 'react-hot-toast'
@@ -80,7 +80,17 @@ vi.mock('src/pages/AddRecipe/CuisineSelector/CuisineSelector', () => ({
 }))
 vi.mock(
   'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer',
-  () => ({ default: () => null })
+  () => ({
+    default: ({ setIngredients }: any) => (
+      <button
+        onClick={() =>
+          setIngredients((prev: any[]) => [...prev, { label: 'Typed early', id: 'typed' }])
+        }
+      >
+        Add a row
+      </button>
+    ),
+  })
 )
 vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
   default: () => null,
@@ -194,6 +204,40 @@ describe('AddRecipe draft autosave', () => {
     expect(
       screen.getByText(/Drafts don't save your image/i)
     ).toBeInTheDocument()
+  })
+
+  it('keeps a row added while the draft was loading, and every row already in the draft', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let answer!: (draft: RecipeDraftType) => void
+    mockedDraftAPI.getDraft.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve
+      })
+    )
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    fireEvent.click(screen.getByText('Add a row'))
+
+    await act(async () => {
+      answer(makeDraft({ ingredients: [{ label: 'Chicken', id: 'a' }, { label: 'Rice', id: 'b' }] }))
+    })
+    expect(titleField()).toHaveValue('Resumed Recipe')
+
+    // The draft doesn't have the new row yet, so it's saved without another edit.
+    await act(async () => {
+      vi.advanceTimersByTime(1600)
+    })
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
+      'draft-1',
+      expect.objectContaining({
+        title: 'Resumed Recipe',
+        ingredients: [
+          { label: 'Chicken', id: 'a' },
+          { label: 'Rice', id: 'b' },
+          { label: 'Typed early', id: 'typed' },
+        ],
+      }),
+      '2000'
+    )
   })
 
   it('on a transient load error keeps the draftId and does NOT start a duplicate (finding #3)', async () => {
