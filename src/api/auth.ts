@@ -2,7 +2,7 @@ import { auth } from 'src/client/db'
 import { http } from 'src/api/http-common'
 import { UserStatus } from 'types'
 
-type UserProfile = {
+export type UserProfile = {
   bio: string
   location: string
   // Present on reads (getProfile); optional so callers writing only bio/location

@@ -132,7 +132,7 @@
       @include s.focus-glow(#29a155, 0.18);
     }
   }
-  &.is-disabled input {
+  &.is-disabled :is(input, textarea) {
     background: #f4f1ea;
     color: s.$tertiary-text;
     cursor: not-allowed;
@@ -166,8 +166,12 @@
   // Subtle, state-neutral hover: a faint halo on the knob signals "interactive"
   // without a colour flip (which would fake the on-state). The state change
   // stays the primary feedback.
-  &:hover .sr-toggle-knob {
+  &:hover:not(:disabled) .sr-toggle-knob {
     box-shadow: s.$elevation-1, 0 0 0 4px rgba(s.$primary-text, 0.08);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   &.on {
     background: s.$secondary;

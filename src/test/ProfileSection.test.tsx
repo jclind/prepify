@@ -250,3 +250,154 @@ describe('Profile settings — save failures', () => {
     ])
   })
 })
+
+describe('Profile settings — text typed around a load', () => {
+  beforeEach(() => {
+    mockUpdateProfile.mockClear()
+    mockUpdateProfileData.mockReset().mockResolvedValue(undefined)
+    mockGetProfile.mockReset().mockResolvedValue({ bio: 'old bio', location: 'Portland' })
+    mockUseAuth.mockReturnValue({
+      user: { displayName: 'John', photoURL: '', email: 'j@x.com', uid: 'u1' },
+      updateProfileData: mockUpdateProfileData,
+    })
+  })
+
+  it('takes no typing in a field until its saved value is in', async () => {
+    let answer: (profile: object) => void = () => {}
+    mockGetProfile.mockReturnValue(new Promise(r => (answer = r)))
+    renderProfile()
+    await screen.findByDisplayValue('johndoe')
+    expect(screen.getByLabelText(/Bio/)).toBeDisabled()
+    expect(screen.getByLabelText(/Location/)).toBeDisabled()
+    expect(screen.getByLabelText(/Display name/)).toBeEnabled()
+
+    answer({ bio: 'old bio', location: 'Portland' })
+    expect(await screen.findByDisplayValue('old bio')).toBeEnabled()
+    expect(screen.getByLabelText(/Location/)).toBeEnabled()
+  })
+
+  it('keeps typed text when a refetch brings a different profile', async () => {
+    const client = createTestQueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    fireEvent.change(await screen.findByDisplayValue('old bio'), {
+      target: { value: 'typing this' },
+    })
+    mockGetProfile.mockResolvedValue({ bio: 'from my phone', location: 'Boise' })
+    await client.invalidateQueries({ queryKey: ['profile', 'u1'] })
+
+    // The untouched field follows the refetch, so the two can be told apart.
+    expect(await screen.findByDisplayValue('Boise')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('typing this')).toBeInTheDocument()
+  })
+
+  it('has nothing left to save after saving text with a trailing space', async () => {
+    mockUpdateProfile.mockImplementationOnce(async profile => {
+      mockGetProfile.mockResolvedValue(profile)
+    })
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('old bio'), {
+      target: { value: 'new bio ' },
+    })
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(document.querySelector('.sr-savebar')).not.toHaveClass('show')
+    )
+    expect(mockUpdateProfile).toHaveBeenCalledWith({
+      bio: 'new bio',
+      location: 'Portland',
+    })
+  })
+
+  it('says so when the profile does not load', async () => {
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    renderProfile()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/load your profile/)
+  })
+
+  it('retries in place, keeping what was typed in the fields that loaded', async () => {
+    mockGetProfile.mockRejectedValueOnce(new Error('down'))
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('John'), {
+      target: { value: 'Jane' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByDisplayValue('old bio')).toBeEnabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Jane')).toBeInTheDocument()
+  })
+
+  it('saves a field that loaded while another one did not', async () => {
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    renderProfile()
+    await screen.findByRole('alert')
+    fireEvent.change(screen.getByDisplayValue('John'), { target: { value: 'Jane' } })
+    expect(document.querySelector('.sr-savebar')).toHaveClass('show')
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ displayName: 'Jane' })
+    )
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('has nothing left to save once the save is through, even if the refetch fails', async () => {
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('old bio'), {
+      target: { value: 'new bio' },
+    })
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(document.querySelector('.sr-savebar')).not.toHaveClass('show')
+    )
+    expect(screen.getByDisplayValue('new bio')).toBeInTheDocument()
+  })
+
+  it('keeps a saved username when an older read of it lands late', async () => {
+    const client = createTestQueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    await screen.findByDisplayValue('johndoe')
+    let late: (name: string) => void = () => {}
+    vi.mocked(AuthAPI.getUsername).mockReturnValueOnce(new Promise(r => (late = r)))
+    void client.invalidateQueries({ queryKey: ['username', 'u1'] })
+
+    vi.mocked(AuthAPI.getUsername).mockResolvedValueOnce('janedoe')
+    fireEvent.change(screen.getByDisplayValue('johndoe'), { target: { value: 'janedoe' } })
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Profile updated.'))
+    late('johndoe')
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByDisplayValue('janedoe')).toBeInTheDocument()
+  })
+
+  it('drops unsaved text when another account signs in', async () => {
+    const client = createTestQueryClient()
+    const page = (
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(page)
+    fireEvent.change(await screen.findByDisplayValue('John'), {
+      target: { value: 'Unsaved' },
+    })
+    mockUseAuth.mockReturnValue({
+      user: { displayName: 'Ann', photoURL: '', email: 'a@x.com', uid: 'u2' },
+      updateProfileData: mockUpdateProfileData,
+    })
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByDisplayValue('Ann')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Unsaved')).not.toBeInTheDocument()
+  })
+})

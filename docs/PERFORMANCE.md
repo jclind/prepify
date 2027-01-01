@@ -13,7 +13,7 @@ before changing `index.html`, `AuthContext`, or anything every page imports.
    `src/api/recipeReads.ts`, which the app uses too, so the two can't drift. The app takes each answer
    once, through `takeEarly`. A refetch goes to the network.
 3. React renders as soon as its code is in. It doesn't wait for Firebase.
-4. After the page has loaded, `whenIdle` brings in the rest: analytics, Sentry, the recipe list (from
+4. After the page has loaded, `whenIdle` brings in the rest: Sentry, the recipe list (from
    Home), and the pages this visitor is likely to open next.
 
 ## Nothing waits for Firebase

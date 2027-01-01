@@ -17,6 +17,13 @@
     }
   }
 
+  .sr-load-error {
+    margin: 0;
+    font-size: s.$text-sm;
+    font-weight: 600;
+    color: s.$error-red;
+  }
+
   .sr-subsection {
     display: flex;
     flex-direction: column;

@@ -6,7 +6,7 @@ import { contactEmail } from 'src/Components/Footer/footerData'
 // When the site starts or stops sending data to a service, change the list here
 // and the date with it.
 const Privacy: FC = () => (
-  <LegalDocument title='Privacy Policy' effectiveDate='December 30, 2026'>
+  <LegalDocument title='Privacy Policy' effectiveDate='December 31, 2026'>
     <section>
       <p>
         This Privacy Policy explains what information Prepify (&ldquo;we&rdquo;,
@@ -33,10 +33,10 @@ const Privacy: FC = () => (
           images you upload.
         </li>
         <li>
-          <strong>Usage and device data.</strong> Basic analytics about how the
-          app is used, collected with Google Analytics, and technical details
-          when something goes wrong, such as the error, the page, your browser,
-          and your account ID if you&rsquo;re signed in.
+          <strong>Error and performance details.</strong> Technical details when
+          something goes wrong, such as the error, the page, your browser, and
+          your account ID if you&rsquo;re signed in. Also whether a visit ran
+          without errors, and how long some requests took.
         </li>
         <li>
           <strong>Messages you send us.</strong> What you write in the Help form
@@ -77,8 +77,8 @@ const Privacy: FC = () => (
       <p>We rely on the following third-party processors:</p>
       <ul>
         <li>
-          <strong>Google</strong>: accounts and sign-in, image storage,
-          analytics, and automated checks of the images you upload.
+          <strong>Google</strong>: accounts and sign-in, image storage, and
+          automated checks of the images you upload.
         </li>
         <li>
           <strong>OpenAI</strong>: automated checks of the text you post, such as
@@ -93,7 +93,7 @@ const Privacy: FC = () => (
           <strong>MongoDB Atlas</strong>: running the site and its database.
         </li>
         <li>
-          <strong>Sentry</strong>: error reports.
+          <strong>Sentry</strong>: error and performance reports.
         </li>
         <li>
           <strong>Resend</strong> and <strong>Formspree</strong>: the emails we
@@ -109,9 +109,8 @@ const Privacy: FC = () => (
       <h2>Cookies and local storage</h2>
       <p>
         Prepify uses cookies and browser local storage to keep you signed in and
-        to remember preferences. Analytics may also set cookies to measure usage.
-        You can clear or block cookies in your browser, though some features may
-        stop working.
+        to remember preferences. You can clear or block cookies in your browser,
+        though some features may stop working.
       </p>
     </section>
 

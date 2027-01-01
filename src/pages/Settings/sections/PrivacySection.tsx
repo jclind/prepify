@@ -2,19 +2,25 @@ import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toastSaveError } from 'src/api/http-common'
-import AuthAPI from 'src/api/auth'
+import AuthAPI, { type UserProfile } from 'src/api/auth'
+import { useAuth } from 'src/context/AuthContext'
+import { useSeededField } from 'src/hooks/useSeededField'
 import { SITE_URL } from 'src/util/seo'
-import { Toggle, SettingRow, SaveBar } from '../components/controls'
+import { Toggle, SettingRow, LoadError, SaveBar } from '../components/controls'
 import { useSettingsDirty } from '../SettingsDirtyContext'
 import './sections.scss'
 
 // Privacy gates the public /u/:username view. Seeds from the same getProfile
 // query the Profile section uses (extended to carry isPublic + hideLocation).
-const PrivacySection: FC = () => {
+const PrivacyForm: FC = () => {
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
 
-  const { data: profile } = useQuery({
+  const {
+    data: profile,
+    isLoadingError: profileFailed,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ['profile', uid],
     queryFn: () => AuthAPI.getProfile(),
     enabled: !!uid,
@@ -26,25 +32,23 @@ const PrivacySection: FC = () => {
     enabled: !!uid,
   })
 
-  const [isPublic, setIsPublic] = useState(true)
-  const [hideLocation, setHideLocation] = useState(false)
-  const [baseline, setBaseline] = useState({ isPublic: true, hideLocation: false })
+  const baseline = {
+    isPublic: profile?.isPublic ?? true,
+    hideLocation: profile?.hideLocation ?? false,
+  }
+  const [isPublic, setIsPublic] = useSeededField<boolean>(
+    profile ? baseline.isPublic : undefined,
+    true
+  )
+  const [hideLocation, setHideLocation] = useSeededField<boolean>(
+    profile ? baseline.hideLocation : undefined,
+    false
+  )
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    if (profile) {
-      const next = {
-        isPublic: profile.isPublic ?? true,
-        hideLocation: profile.hideLocation ?? false,
-      }
-      setIsPublic(next.isPublic)
-      setHideLocation(next.hideLocation)
-      setBaseline(next)
-    }
-  }, [profile])
-
   const dirty =
-    isPublic !== baseline.isPublic || hideLocation !== baseline.hideLocation
+    !!profile &&
+    (isPublic !== baseline.isPublic || hideLocation !== baseline.hideLocation)
 
   // Report unsaved changes to the shell so it can warn before navigating away.
   const { setDirty } = useSettingsDirty()
@@ -57,9 +61,12 @@ const PrivacySection: FC = () => {
     if (!dirty) return
     setSaving(true)
     AuthAPI.updatePrivacy(isPublic, hideLocation)
-      .then(() => {
-        setBaseline({ isPublic, hideLocation })
-        // Keep the shared profile query in sync for the next visit.
+      .then(async () => {
+        // As in ProfileSection: a read on its way could bring the old value back.
+        await queryClient.cancelQueries({ queryKey: ['profile', uid] })
+        queryClient.setQueryData<UserProfile>(['profile', uid], latest =>
+          latest && { ...latest, isPublic, hideLocation }
+        )
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
         setSaving(false)
         toast.success('Privacy settings saved.')
@@ -88,6 +95,7 @@ const PrivacySection: FC = () => {
           <Toggle
             checked={isPublic}
             onChange={setIsPublic}
+            disabled={!profile || saving}
             label='Public profile'
           />
         }
@@ -99,10 +107,14 @@ const PrivacySection: FC = () => {
           <Toggle
             checked={hideLocation}
             onChange={setHideLocation}
+            disabled={!profile || saving}
             label='Hide location'
           />
         }
       />
+      {profileFailed && (
+        <LoadError what='privacy settings' onRetry={() => refetchProfile()} />
+      )}
       <SaveBar
         dirty={dirty}
         loading={saving}
@@ -112,5 +124,8 @@ const PrivacySection: FC = () => {
     </div>
   )
 }
+
+// A new form for each account, as in ProfileSection.
+const PrivacySection: FC = () => <PrivacyForm key={useAuth()?.user?.uid} />
 
 export default PrivacySection
