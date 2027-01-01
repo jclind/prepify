@@ -25,8 +25,9 @@ const AddLabel: FC<AddLabelProps> = ({ addToList }) => {
   }, [isAddLabelVisible])
 
   const handleEnter = () => {
-    if (!isAddLabelVisible || !labelVal) return setIsAddLabelVisible(false)
-    addToList({ label: labelVal, id: uuidv4() })
+    const label = labelVal.trim()
+    if (!isAddLabelVisible || !label) return setIsAddLabelVisible(false)
+    addToList({ label, id: uuidv4() })
     setLabelVal('')
     setIsAddLabelVisible(false)
   }

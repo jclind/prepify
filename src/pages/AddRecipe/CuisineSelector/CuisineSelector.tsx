@@ -36,6 +36,7 @@ const CuisineSelector: FC<CuisineSelectorProps> = ({ cuisine, setCuisine }) => {
         value={getCuisineByString(cuisine)}
         onChange={handleChange}
         options={cuisineOptions}
+        isClearable
         styles={recipeSelectStyles}
         placeholder='Select a cuisine'
         aria-label='Cuisine'
