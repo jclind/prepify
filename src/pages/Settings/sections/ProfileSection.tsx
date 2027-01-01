@@ -2,6 +2,7 @@ import React, { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from 'src/context/AuthContext'
+import { useSeededField } from 'src/hooks/useSeededField'
 import { usePreloadSaveCode } from 'src/util/saveCode'
 import AuthAPI from 'src/api/auth'
 import { toastSaveError } from 'src/api/http-common'
@@ -10,7 +11,7 @@ import {
   EMAIL_IN_USE,
   IMAGE_TOO_LARGE,
 } from 'src/util/toastMessages'
-import { AvatarField, TextField, TextArea, SaveBar } from '../components/controls'
+import { AvatarField, TextField, TextArea, LoadError, SaveBar } from '../components/controls'
 import { useSettingsDirty } from '../SettingsDirtyContext'
 import './sections.scss'
 
@@ -30,18 +31,26 @@ type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid'
 // (bio/location — stored in userProfiles) live in separate stores, so the save
 // routes each side independently: editing only your bio never re-writes your
 // avatar, and vice versa.
-const ProfileSection: FC = () => {
+const ProfileForm: FC = () => {
   const authRes = useAuth()
   usePreloadSaveCode()
   const uid = AuthAPI.getUID()
   const queryClient = useQueryClient()
 
-  const { data: fetchedUsername } = useQuery({
+  const {
+    data: fetchedUsername,
+    isLoadingError: usernameFailed,
+    refetch: refetchUsername,
+  } = useQuery({
     queryKey: ['username', uid],
     queryFn: () => AuthAPI.getUsername(),
     enabled: !!uid,
   })
-  const { data: fetchedProfile } = useQuery({
+  const {
+    data: fetchedProfile,
+    isLoadingError: profileFailed,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ['profile', uid],
     queryFn: () => AuthAPI.getProfile(),
     enabled: !!uid,
@@ -50,37 +59,35 @@ const ProfileSection: FC = () => {
   const [imgFile, setImgFile] = useState<File | null>(null)
   const [imgURL, setImgURL] = useState('')
   const [avatarRemoved, setAvatarRemoved] = useState(false)
-  const [displayName, setDisplayName] = useState('')
-  const [username, setUsername] = useState('')
-  const [bio, setBio] = useState('')
-  const [location, setLocation] = useState('')
+  // The display name comes straight from the Firebase user, not from the queries
+  // below it, so it doesn't wait for them.
+  const [displayName, setDisplayName] = useSeededField(
+    authRes?.user ? authRes.user.displayName || '' : undefined
+  )
+  const [username, setUsername] = useSeededField(
+    fetchedUsername === undefined ? undefined : fetchedUsername || ''
+  )
+  const [bio, setBio] = useSeededField(
+    fetchedProfile === undefined ? undefined : fetchedProfile?.bio || ''
+  )
+  const [location, setLocation] = useSeededField(
+    fetchedProfile === undefined ? undefined : fetchedProfile?.location || ''
+  )
   const [saving, setSaving] = useState(false)
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle')
 
-  // Seed identity (avatar + display name) straight from the Firebase user as
-  // soon as it resolves — NOT gated on the username/profile queries. Coupling
-  // them made the avatar flash from the fallback initial to the real photo, and
-  // briefly read the form as dirty, on every refresh.
+  // Seed the avatar straight from the Firebase user as soon as it resolves — NOT
+  // gated on the username/profile queries. Coupling them made the avatar flash
+  // from the fallback initial to the real photo, and briefly read the form as
+  // dirty, on every refresh.
   useEffect(() => {
     if (authRes?.user) {
-      setDisplayName(authRes.user.displayName || '')
       setImgURL(authRes.user.photoURL || '')
       setImgFile(null)
       setAvatarRemoved(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authRes?.user])
-
-  useEffect(() => {
-    if (fetchedUsername !== undefined) setUsername(fetchedUsername || '')
-  }, [fetchedUsername])
-
-  useEffect(() => {
-    if (fetchedProfile) {
-      setBio(fetchedProfile.bio || '')
-      setLocation(fetchedProfile.location || '')
-    }
-  }, [fetchedProfile])
 
   // Live availability — only when the name differs from the saved one (your own
   // current username must never read as "taken"). The check ignores case, so a
@@ -210,11 +217,18 @@ const ProfileSection: FC = () => {
         saved.push('username')
       }
       if (displayNameChanged) {
-        await authRes?.updateProfileData({ displayName })
+        // The server trims these three, so the form does too. Left alone, a
+        // trailing space would read as an unsaved change after the save.
+        const name = displayName.trim()
+        await authRes?.updateProfileData({ displayName: name })
+        setDisplayName(current => (current === displayName ? name : current))
         saved.push('display name')
       }
       if (profileChanged) {
-        await AuthAPI.updateProfile({ bio, location })
+        const next = { bio: bio.trim(), location: location.trim() }
+        await AuthAPI.updateProfile(next)
+        setBio(current => (current === bio ? next.bio : current))
+        setLocation(current => (current === location ? next.location : current))
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
       }
     }
@@ -273,6 +287,7 @@ const ProfileSection: FC = () => {
           label='Username'
           value={username}
           onChange={setUsername}
+          disabled={fetchedUsername === undefined}
           prefix='@'
           error={usernameError}
           hint={usernameHint}
@@ -284,6 +299,7 @@ const ProfileSection: FC = () => {
         label='Location'
         value={location}
         onChange={setLocation}
+        disabled={fetchedProfile === undefined}
         placeholder='e.g. Portland, OR'
         maxLength={LOCATION_MAX_LENGTH}
       />
@@ -291,9 +307,19 @@ const ProfileSection: FC = () => {
         label='Bio'
         value={bio}
         onChange={setBio}
+        disabled={fetchedProfile === undefined}
         placeholder='Tell others about your cooking…'
         maxLength={BIO_MAX_LENGTH}
       />
+      {(usernameFailed || profileFailed) && (
+        <LoadError
+          what='profile'
+          onRetry={() => {
+            if (usernameFailed) refetchUsername()
+            if (profileFailed) refetchProfile()
+          }}
+        />
+      )}
       <SaveBar
         dirty={dirty}
         loading={saving}
@@ -303,5 +329,9 @@ const ProfileSection: FC = () => {
     </div>
   )
 }
+
+// A new form for each account, so unsaved text never carries over to the next
+// person who signs in.
+const ProfileSection: FC = () => <ProfileForm key={useAuth()?.user?.uid} />
 
 export default ProfileSection
