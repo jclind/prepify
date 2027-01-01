@@ -61,17 +61,21 @@ const ProfileForm: FC = () => {
   const [avatarRemoved, setAvatarRemoved] = useState(false)
   // The display name comes straight from the Firebase user, not from the queries
   // below it, so it doesn't wait for them.
-  const [displayName, setDisplayName] = useSeededField(
-    authRes?.user ? authRes.user.displayName || '' : undefined
+  const [displayName, setDisplayName] = useSeededField<string>(
+    authRes?.user ? authRes.user.displayName || '' : undefined,
+    ''
   )
-  const [username, setUsername] = useSeededField(
-    fetchedUsername === undefined ? undefined : fetchedUsername || ''
+  const [username, setUsername] = useSeededField<string>(
+    fetchedUsername === undefined ? undefined : fetchedUsername || '',
+    ''
   )
-  const [bio, setBio] = useSeededField(
-    fetchedProfile === undefined ? undefined : fetchedProfile?.bio || ''
+  const [bio, setBio] = useSeededField<string>(
+    fetchedProfile === undefined ? undefined : fetchedProfile?.bio || '',
+    ''
   )
-  const [location, setLocation] = useSeededField(
-    fetchedProfile === undefined ? undefined : fetchedProfile?.location || ''
+  const [location, setLocation] = useSeededField<string>(
+    fetchedProfile === undefined ? undefined : fetchedProfile?.location || '',
+    ''
   )
   const [saving, setSaving] = useState(false)
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle')
@@ -142,22 +146,20 @@ const ProfileForm: FC = () => {
     setAvatarRemoved(true)
   }
 
+  // Each field counts once its own saved value is in, so one that fails to load
+  // doesn't keep the others from being saved.
   const avatarChanged = !!imgFile || avatarRemoved
-  const displayNameChanged = displayName !== (authRes?.user?.displayName || '')
-  const usernameChanged = username !== (fetchedUsername || '')
+  const displayNameChanged =
+    !!authRes?.user && displayName !== (authRes.user.displayName || '')
+  const usernameLoaded = fetchedUsername !== undefined
+  const usernameChanged = usernameLoaded && username !== (fetchedUsername || '')
   const accountFieldsChanged =
     avatarChanged || displayNameChanged || usernameChanged
   const profileChanged =
-    bio !== (fetchedProfile?.bio ?? '') ||
-    location !== (fetchedProfile?.location ?? '')
-  // Only consider the form dirty once every source has loaded and seeded the
-  // fields — otherwise the gap between the auth user and the queries reads as a
-  // change and flashes the save bar on refresh.
-  const ready =
-    !!authRes?.user &&
-    fetchedUsername !== undefined &&
-    fetchedProfile !== undefined
-  const dirty = ready && (accountFieldsChanged || profileChanged)
+    fetchedProfile !== undefined &&
+    (bio !== (fetchedProfile?.bio ?? '') ||
+      location !== (fetchedProfile?.location ?? ''))
+  const dirty = accountFieldsChanged || profileChanged
 
   // Report unsaved changes to the shell so it can warn before navigating away.
   const { setDirty } = useSettingsDirty()
@@ -194,7 +196,7 @@ const ProfileForm: FC = () => {
     // Identity fields are only validated when the account side is actually being
     // written. The display name is optional: a blank one removes it, and the
     // public profile shows the @username alone.
-    if (accountFieldsChanged) {
+    if (accountFieldsChanged && usernameLoaded) {
       if (!username) return toast.error('Username is required.')
       if (usernameError) return toast.error(usernameError)
     }
@@ -208,12 +210,16 @@ const ProfileForm: FC = () => {
       if (avatarChanged) {
         // A File uploads, null clears (see updateProfileData).
         await authRes?.updateProfileData({ imgFile })
-        setImgFile(null)
-        setAvatarRemoved(false)
+        // Unless another photo was picked while this one was uploading.
+        setImgFile(current => (current === imgFile ? null : current))
+        setAvatarRemoved(current => (imgFile ? current : false))
         saved.push('photo')
       }
       if (usernameChanged) {
         await authRes?.updateProfileData({ username })
+        // Known now, so the form doesn't wait on the refetch to stop reading as
+        // unsaved. Same for the profile below.
+        queryClient.setQueryData(['username', uid], username)
         saved.push('username')
       }
       if (displayNameChanged) {
@@ -229,6 +235,7 @@ const ProfileForm: FC = () => {
         await AuthAPI.updateProfile(next)
         setBio(current => (current === bio ? next.bio : current))
         setLocation(current => (current === location ? next.location : current))
+        queryClient.setQueryData(['profile', uid], { ...fetchedProfile, ...next })
         queryClient.invalidateQueries({ queryKey: ['profile', uid] })
       }
     }

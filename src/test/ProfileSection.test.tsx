@@ -330,6 +330,32 @@ describe('Profile settings — text typed around a load', () => {
     expect(screen.getByDisplayValue('Jane')).toBeInTheDocument()
   })
 
+  it('saves a field that loaded while another one did not', async () => {
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    renderProfile()
+    await screen.findByRole('alert')
+    fireEvent.change(screen.getByDisplayValue('John'), { target: { value: 'Jane' } })
+    expect(document.querySelector('.sr-savebar')).toHaveClass('show')
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ displayName: 'Jane' })
+    )
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('has nothing left to save once the save is through, even if the refetch fails', async () => {
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('old bio'), {
+      target: { value: 'new bio' },
+    })
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(document.querySelector('.sr-savebar')).not.toHaveClass('show')
+    )
+    expect(screen.getByDisplayValue('new bio')).toBeInTheDocument()
+  })
+
   it('drops unsaved text when another account signs in', async () => {
     const client = createTestQueryClient()
     const page = (

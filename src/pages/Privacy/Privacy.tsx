@@ -33,9 +33,10 @@ const Privacy: FC = () => (
           images you upload.
         </li>
         <li>
-          <strong>Error details.</strong> Technical details when something goes
-          wrong, such as the error, the page, your browser, and your account ID
-          if you&rsquo;re signed in.
+          <strong>Error and performance details.</strong> Technical details when
+          something goes wrong, such as the error, the page, your browser, and
+          your account ID if you&rsquo;re signed in. Also whether a visit ran
+          without errors, and how long some requests took.
         </li>
         <li>
           <strong>Messages you send us.</strong> What you write in the Help form
@@ -92,7 +93,7 @@ const Privacy: FC = () => (
           <strong>MongoDB Atlas</strong>: running the site and its database.
         </li>
         <li>
-          <strong>Sentry</strong>: error reports.
+          <strong>Sentry</strong>: error and performance reports.
         </li>
         <li>
           <strong>Resend</strong> and <strong>Formspree</strong>: the emails we
