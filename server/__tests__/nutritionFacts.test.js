@@ -39,7 +39,14 @@ describe('matching a line to a food and a weight', () => {
     ['2 tomatoes, diced', /Tomatoes.*raw/, 246],
     ['1 cup tomatoes, diced', /Tomatoes.*raw/, 180],
     ['2 ears of corn', /Corn.*raw/, 204],
+    // one noun for two foods
+    ['4 cups chicken or vegetable broth', /Soup, chicken broth/, 996],
+    ['1/4 cup olive or vegetable oil', /Oil, olive/, 54],
+    ['1 cup bread or all-purpose flour', /white, bread/, 137],
     // an instruction, so the weight is dry or raw
+    ['1 lb spaghetti, cooked and drained', /Pasta, dry/, 454],
+    ['1 (16 oz) package penne, cooked', /Pasta, dry/, 454],
+    ['6 slices bacon, cooked and crumbled', /bacon, cooked/, 48],
     ['4 oz spaghetti, cooked according to package directions', /Pasta, dry/, 113],
     ['1 lb ground beef, cooked and drained', /80% lean.*raw/, 454],
     // a weight beside a count, each or in total
@@ -51,6 +58,16 @@ describe('matching a line to a food and a weight', () => {
     ['2 chicken breasts, cut into 1-ounce pieces', /breast/, 400],
     ['1 cup (225g) ground beef', /80% lean/, 225],
     ['1 bulb of garlic', /Garlic/, 40],
+    ['2 tbsp butter (from a 1 lb block)', /Butter, salted/, 28],
+    // what a note says about the food
+    ['1 cup mayonnaise, light', /light/, 240],
+    ['1/2 cup butter, unsalted', /without salt/, 114],
+    ['1 cup Greek yogurt (2%)', /lowfat/, 245],
+    ['4 chicken thighs, bone-in, skin-on', /meat and skin/, 560],
+    ['1 cup fresh bread crumbs', /soft bread crumbs/, 45],
+    ['1/2 cup sun-dried tomatoes in oil', /packed in oil/, 55],
+    ['10 oz frozen spinach, thawed and squeezed dry', /Spinach, frozen/, 283],
+    ['8 chicken tenders', /breast/, 360],
     // the label, before or after the name
     ['1 lb ground beef (93% lean/7% fat)', /93% lean/, 454],
     ['1 pound lean ground beef (90/10)', /90% lean/, 454],
@@ -63,14 +80,15 @@ describe('matching a line to a food and a weight', () => {
     ['2 jalapeños, seeded', /jalapeno/, 28],
     ['8 oz freshly grated organic cheddar', /cheddar/, 227],
     ['1 tbsp olive oil or butter', /Oil, olive/, 14],
-    ['1 tbsp vegetable or canola oil', /canola/, 14],
+    ['1 tbsp vegetable or canola oil', /soybean/, 14],
+    ['1 cup butter or olive oil', /Oil, olive/, 216],
   ])('%s', (line, usda, grams) => {
     const found = match(line)
     expect(found.usda).toMatch(usda)
     expect(found.grams).toBe(grams)
   })
 
-  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
+  it.each(['1/2 cup vegan butter', '1 cup oat milk', '1 tsp garlic salt', '1 cup sugar substitute', '1/2 cup walnut or pecan oil', '1 cup almond milk, sweetened', '1 cup unsalted vegetable stock', '2 cups couscous, cooked and fluffed', '1 cup chicken with skin', '1 cup dried mango', '1 cup mango (dried)', '1 cup couscous (cooked)', '1 lb cooked pork shoulder', '1 cup low sodium salsa', '1 lb ground turkey (85% lean)', '1 box brownie mix'])(
     'has no answer for %s, rather than a similar food',
     line => expect(match(line)).toBeUndefined()
   )
@@ -79,28 +97,37 @@ describe('matching a line to a food and a weight', () => {
 describe('computeNutrition', () => {
   it("adds up USDA's numbers", () => {
     // 100 g of butter and 200 g of sugar, by USDA's own table.
-    const facts = computeNutrition(['100 grams butter', '200 grams sugar'])
-    expect(facts).toMatchObject({ source: 'USDA', calories: 717 + 2 * 387, lines: 2, missing: [] })
+    const { facts, missing } = computeNutrition(['100 grams butter', '200 grams sugar'])
+    expect(facts).toMatchObject({ source: 'USDA', calories: 717 + 2 * 387, lines: 2, counted: 2 })
     expect(facts.totalNutrients.FAT).toEqual({ label: 'Total lipid (fat)', quantity: 81.1, unit: 'g' })
     expect(Object.keys(facts.totalNutrients)).toHaveLength(9)
+    expect(missing).toEqual([])
   })
 
   it('names the lines it left out', () => {
-    const facts = computeNutrition(['1 cup rice', '2 eggs', '1 box brownie mix', '1 cup water'])
-    expect(facts).toMatchObject({ lines: 4, missing: ['brownie mix'] })
+    const { facts, missing } = computeNutrition(['1 cup rice', '2 eggs', '1 box brownie mix', '1 cup water'])
+    expect(facts).toMatchObject({ lines: 4, counted: 3 })
+    expect(missing).toEqual(['brownie mix'])
   })
 
   it('counts a known food with no weight for its unit as missing', () => {
     expect(computeNutrition(['1 cup rice', '2 ground beef']).missing).toEqual(['ground beef'])
   })
 
+  it('leaves out frying oil, since most of it stays in the pot', () => {
+    expect(computeNutrition(['1 cup rice', '2 cups vegetable oil, for deep frying']).missing).toHaveLength(1)
+  })
+
   it('does not count water, or salt to taste, as missing', () => {
     expect(computeNutrition(['1 cup rice', '2 cups water', 'salt, to taste']).missing).toEqual([])
   })
 
-  it('answers null when it knows less than half of the recipe', () => {
-    expect(computeNutrition(['1 box brownie mix', '1 cup oat milk', '2 eggs'])).toBeNull()
-    expect(computeNutrition([])).toBeNull()
+  it.each([
+    ['more is missing than known', ['1 box brownie mix', '1 cup oat milk', '2 eggs']],
+    ['only the water is known', ['1 box brownie mix', '2 cups water']],
+    ['there is nothing', []],
+  ])('has no facts when %s', (_case, lines) => {
+    expect(computeNutrition(lines).facts).toBeNull()
   })
 })
 

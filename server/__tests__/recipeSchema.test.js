@@ -130,7 +130,7 @@ const create = (body) => request(server).post('/api/addRecipe').set(AUTH).send(b
 const createDraft = (body) => request(server).post('/api/drafts').set(AUTH).send(body)
 
 describe('client payloads accepted and sanitized', () => {
-  it('POST /addRecipe stores the form submit, minus unused Edamam fields', async () => {
+  it('POST /addRecipe stores the form submit, minus unused nutrition fields', async () => {
     const sent = clientPayload()
     const res = await create(sent)
     expect(res.status).toBe(201)

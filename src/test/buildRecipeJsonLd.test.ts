@@ -66,7 +66,7 @@ describe('buildRecipeJsonLd', () => {
     expect('aggregateRating' in ld).toBe(false)
   })
 
-  it('divides calories by the servings, not by the yield Edamam guessed', () => {
+  it('divides calories by the servings, not by a yield saved with them', () => {
     const recipe = {
       ...baseRecipe,
       nutritionData: { calories: 2000, yield: 10 } as RecipeType['nutritionData'],
@@ -75,6 +75,11 @@ describe('buildRecipeJsonLd', () => {
       '@type': 'NutritionInformation',
       calories: '500 calories',
     })
+  })
+
+  it('leaves out calories that skip some of the ingredients', () => {
+    const nutritionData = { calories: 2000, lines: 12, counted: 11 } as RecipeType['nutritionData']
+    expect(buildRecipeJsonLd({ ...baseRecipe, nutritionData }, PAGE_URL)).not.toHaveProperty('nutrition')
   })
 
   it('sends dates as ISO 8601, and leaves out one it cannot read', () => {

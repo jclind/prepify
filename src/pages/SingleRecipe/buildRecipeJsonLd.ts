@@ -1,5 +1,5 @@
 import { dietLabelsOptions } from 'src/recipeData/dietLabels'
-import { getQuantity } from 'src/util/nutrition'
+import { getQuantity, isPartial } from 'src/util/nutrition'
 import { IngredientsType, InstructionsType, RecipeType } from 'types'
 
 // Build a schema.org/Recipe JSON-LD object for a recipe so search engines can
@@ -98,10 +98,11 @@ export const buildRecipeJsonLd = (
     }
   }
 
-  // Edamam's totals are for the whole recipe, so divide by the recipe's servings,
-  // as the page does. Its own `yield` is a guess that ignores them.
-  const calories = getQuantity(recipe.nutritionData?.calories, recipe.servings)
-  if (calories && calories > 0) {
+  // The totals are for the whole recipe, so divide by its servings, as the page
+  // does. The page can say they're partial and this can't, so partial ones stay out.
+  const facts = recipe.nutritionData
+  const calories = getQuantity(facts?.calories, recipe.servings)
+  if (facts && calories && calories > 0 && !isPartial(facts)) {
     jsonLd.nutrition = {
       '@type': 'NutritionInformation',
       calories: `${calories} calories`,

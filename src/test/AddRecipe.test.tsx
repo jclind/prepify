@@ -497,13 +497,13 @@ describe('AddRecipe form', () => {
 
   // DV-20: the recipe saved without nutrition facts, so the author hears why
   // right after the usual toast.
-  it('tells the author when the daily nutrition limit left a new recipe without nutrition facts', async () => {
+  it('tells the author when a new recipe saved without nutrition facts', async () => {
     const user = userEvent.setup()
     mockAddRecipe.mockResolvedValue({
       status: 'success',
       id: 'new-1',
       pendingReview: false,
-      nutritionProblem: 'daily-limit',
+      nutritionProblem: 'failed',
     })
     renderAddRecipe()
     await fillAllFields(user)
@@ -514,7 +514,7 @@ describe('AddRecipe form', () => {
     await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
     expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
     expect(toastBase).toHaveBeenCalledWith(
-      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
+      "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
       expect.anything()
     )
   })
@@ -602,12 +602,12 @@ describe('AddRecipe form', () => {
     editRecipe.mockResolvedValue({
       status: 'success',
       recipe: { _id: 'r0', status: 'published' },
-      nutritionProblem: 'daily-limit',
+      nutritionProblem: 'failed',
     })
     await user.click(screen.getByText('Save Changes'))
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
     expect(toastBase).toHaveBeenCalledWith(
-      "Nutrition facts weren't added. Today's nutrition lookup limit was reached. Edit the recipe tomorrow to add them.",
+      "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
       expect.anything()
     )
   })

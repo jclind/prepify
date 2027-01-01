@@ -91,12 +91,10 @@ const coerceRating = (r: unknown): number | null => {
   return Number.isNaN(n) ? null : n
 }
 
-// Why a save went through without fresh nutrition facts (DV-20). 'daily-limit'
-// is the nutrition proxy's DAILY_QUOTA_EXCEEDED 429, and 'failed' is anything
-// else that kept the lookup from answering. There's no value for Edamam
-// answering that it can't compute nutrition for these ingredients: the server
-// sends that as a 200 with null, and trying again won't change it.
-export type NutritionProblem = 'daily-limit' | 'failed'
+// Set when a save went through without fresh nutrition facts because the lookup
+// failed (DV-20). Knowing too few of the ingredients isn't a problem: the server
+// answers that with null, and trying again won't change it.
+export type NutritionProblem = 'failed'
 type NutritionLookup = {
   nutritionData: NutritionDataType | null
   problem?: NutritionProblem
@@ -131,10 +129,6 @@ type RecipeFacets = {
   diets: string[]
   mealTypes: string[]
 }
-
-// A size that opens an ingredient's note, like "5-pound" or "10- to 12-inch".
-const NOTED_SIZE_RE =
-  /^\d[\d\s./]*(?:-? ?(?:to|or) [\d\s./]+|-[\d\s./]+)?-(?:oz|ounces?|lbs?|pounds?|g|grams?|kg|inch(?:es)?|cm)\b/i
 
 const readPublic = async <T>(path: string): Promise<T> =>
   (await takeEarly<T>(path)) ?? (await http.get<T>(path, { publicRead: true })).data
@@ -352,8 +346,8 @@ class RecipeAPIClass {
       instructions: data.instructions,
       cuisine: data.cuisine,
       mealTypes: data.mealTypes,
-      // Author-selected diet tags. Unlike nutritionData (still computed from
-      // Edamam), these come straight from the form.
+      // Author-selected diet tags. Unlike nutritionData (computed by
+      // the server), these come straight from the form.
       nutritionLabels: data.nutritionLabels,
       recipeImage: computed.recipeImage,
       nutritionData: computed.nutritionData,
@@ -391,8 +385,8 @@ class RecipeAPIClass {
       )
       setProgress(80)
       const totalTime: number = recipeData.prepTime + (recipeData.cookTime ?? 0)
-      // Diet labels now come from the form (recipeData.nutritionLabels); Edamam
-      // only supplies the numeric nutrition facts.
+      // Diet labels now come from the form (recipeData.nutritionLabels); the
+      // lookup only supplies the numeric nutrition facts.
       const { nutritionData, problem: nutritionProblem } = await this.getRecipeNutrition(
         recipeData.ingredients
       )
@@ -502,13 +496,12 @@ class RecipeAPIClass {
       )
       const totalTime: number = recipeData.prepTime + (recipeData.cookTime ?? 0)
 
-      // Numeric nutrition is a paid Edamam call, so only re-run it when the
-      // ingredient set actually changed; minor edits (title, instructions, times)
-      // reuse the stored nutrition data. Diet labels are author-supplied via the
+      // Only look nutrition up again when the ingredients changed; other edits
+      // (title, instructions, times) reuse the stored facts. Diet labels are author-supplied via the
       // form, so they're not part of this check. Compare the exact strings the
       // lookup would send, element-wise.
-      const newIngredients = await this.buildNutritionIngredients(recipeData.ingredients)
-      const oldIngredients = await this.buildNutritionIngredients(originalRecipe.ingredients)
+      const newIngredients = this.buildNutritionIngredients(recipeData.ingredients)
+      const oldIngredients = this.buildNutritionIngredients(originalRecipe.ingredients)
       const ingredientsChanged =
         newIngredients.length !== oldIngredients.length ||
         newIngredients.some((ingr, i) => ingr !== oldIngredients[i])
@@ -526,22 +519,15 @@ class RecipeAPIClass {
         !originalRecipe.nutritionData ||
         originalRecipe.nutritionData.outdated
       ) {
-        // getRecipeNutrition soft-fails to null when Edamam is unreachable. Only
-        // overwrite when it actually returned data — otherwise a transient lookup
-        // failure during an ingredient edit would erase the recipe's existing
-        // nutrition facts for all viewers. Facts kept that way describe the old
-        // ingredients, so they're marked outdated for the next edit to retry.
+        // A failed lookup must not erase the recipe's facts for every viewer, so
+        // they're kept, and marked outdated for the next edit to retry. An answer
+        // of null means too few of these ingredients are known, and the old facts
+        // describe the old ones, so they go.
         const fresh = await this.getRecipeNutrition(recipeData.ingredients)
-        if (fresh.nutritionData) {
-          nutritionData = fresh.nutritionData
-        } else if (fresh.problem && nutritionData) {
-          nutritionData = { ...nutritionData, outdated: true }
-        } else if (nutritionData?.outdated) {
-          // Edamam answered that it can't compute these ingredients. Another try
-          // would get the same answer, so stop retrying (and paying) on each edit.
-          const { outdated: _dropped, ...rest } = nutritionData
-          nutritionData = rest
-        }
+        nutritionData =
+          fresh.problem && nutritionData
+            ? { ...nutritionData, outdated: true }
+            : fresh.nutritionData
         nutritionProblem = fresh.problem
       }
       setProgress(90)
@@ -583,62 +569,32 @@ class RecipeAPIClass {
       return { status: 'error', message: 'Failed to update recipe. Please try again.' }
     }
   }
-  // The exact ingredient strings sent to Edamam for nutrition lookup. Shared by
-  // getRecipeNutrition and editRecipe so the "did the ingredients change?" check
-  // compares the same representation that actually drives the nutrition result.
-  async buildNutritionIngredients(ingrArr: IngredientsType[]): Promise<string[]> {
-    const { CONTAINER_UNITS, parse, UNITS } = await loadIngredientParser()
-    const ingr: string[] = []
-    ingrArr.forEach(ing => {
-      if ('parsedIngredient' in ing) {
-        const { quantity, unit, ingredient, comment, originalIngredientString } =
-          ing.parsedIngredient
-        // "2 15-oz cans beans" is saved as 2 cans. Send the label's weight, since
-        // a can alone could be any size.
-        const size =
-          unit && CONTAINER_UNITS.has(unit)
-            ? parse(originalIngredientString ?? '').containerSize
-            : null
-        // Likewise "1 5-pound chicken" is saved as 1 chicken, noted "5-pound".
-        const measured = UNITS.some(u => u.name === unit && /mass|volume/.test(u.type))
-        const noted = measured ? null : comment?.match(NOTED_SIZE_RE)?.[0]
-        if (quantity && size) {
-          ingr.push(`${quantity * size.value} ${size.unit.name} ${ingredient}`)
-        } else if (quantity) {
-          ingr.push(`${quantity} ${noted ? `${noted} ` : ''}${unit || ''} ${ingredient}`)
-        }
-      }
+  // The ingredient lines the nutrition facts are worked out from, as the author
+  // typed them, so "drained", "dried" and the size of a can all count. Shared by
+  // getRecipeNutrition and editRecipe, so the "did the ingredients change?" check
+  // compares what actually drives the result. A line with no amount is left out.
+  buildNutritionIngredients(ingrArr: IngredientsType[]): string[] {
+    return ingrArr.flatMap(ing => {
+      if (!('parsedIngredient' in ing) || !ing.parsedIngredient.quantity) return []
+      const { quantity, unit, ingredient, originalIngredientString } = ing.parsedIngredient
+      return [originalIngredientString || [quantity, unit, ingredient].filter(Boolean).join(' ')]
     })
-    return ingr
   }
-  // Fetches the numeric nutrition facts (calories, macros…) for the given
-  // ingredients via the server proxy (POST /api/nutrition/details), which holds
-  // the Edamam app id/key server-side — they no longer ship in the client bundle.
-  // Diet/health labels are no longer derived here — authors set those manually on
-  // the form. Soft-fails to null so a lookup outage never blocks recipe
-  // creation/editing, and says why in `problem` so the form can tell the author.
-  // The daily-limit code is the same one the ingredient lookup gets, from the
-  // shared paidQuota.js.
+  // The server works the facts out from USDA's food data (POST
+  // /api/nutrition/details). Never throws, so a failure can't block a save, and
+  // says so in `problem` so the form can tell the author.
   async getRecipeNutrition(ingrArr: IngredientsType[]): Promise<NutritionLookup> {
-    const ingr = await this.buildNutritionIngredients(ingrArr)
-    // No row has a quantity, so there's nothing to look up. The server would
+    const ingr = this.buildNutritionIngredients(ingrArr)
+    // No row has a quantity, so there's nothing to work out. The server would
     // refuse an empty list with a 400, which isn't a problem worth telling the
     // author about.
     if (ingr.length === 0) return { nutritionData: null }
     try {
-      const nutritionResultRes = await http.post('api/nutrition/details', {
-        title: 'recipe 1',
-        ingr,
-      })
-      const nutritionResult: NutritionDataType | null = nutritionResultRes.data
-      return { nutritionData: nutritionResult ?? null }
+      const { data } = await http.post<NutritionDataType | null>('api/nutrition/details', { ingr })
+      return { nutritionData: data ?? null }
     } catch (error: unknown) {
       console.error('getRecipeNutrition failed:', error)
-      const dailyLimit =
-        axios.isAxiosError(error) &&
-        error.response?.status === 429 &&
-        error.response.data?.code === INGREDIENT_DAILY_LIMIT_CODE
-      return { nutritionData: null, problem: dailyLimit ? 'daily-limit' : 'failed' }
+      return { nutritionData: null, problem: 'failed' }
     }
   }
 

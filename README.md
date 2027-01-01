@@ -17,7 +17,7 @@ I built it alone: the React frontend, the Express API, the deploy setup on Netli
 ## What it does
 
 - Prices each ingredient and the whole recipe per serving. If the parser can't price a row, the author can enter a price, and the site warns before publishing a recipe with unpriced rows.
-- Nutrition facts for each recipe, from the Edamam API through the server.
+- Nutrition facts for each recipe, worked out on the server from USDA's food data.
 - Search with autocomplete, filters for cuisine, meal type, and diet, and sorting by popularity, date, price, or cooking time. A "What should I cook?" button on the home page suggests a recipe.
 - Accounts with Firebase Auth: save recipes into collections, rate and review them, keep drafts, and earn achievements. Each user has a public profile.
 - Moderation runs on every write. Text goes through a blocklist and OpenAI's moderation API, images through Google Cloud Vision, and users can report recipes and other users. Admins get a dashboard for reports, users, and recipes.
@@ -32,7 +32,7 @@ Browser ──► prepifymeals.com (Netlify)
                                                           ├── MongoDB Atlas
                                                           ├── Firebase Admin (auth, storage)
                                                           ├── ingredient proxy ──► Spoonacular
-                                                          └── Edamam, OpenAI, Cloud Vision
+                                                          └── OpenAI, Cloud Vision
 ```
 
 - **Frontend.** React 19 and TypeScript, built with Vite. TanStack Query handles server state, React Router handles routes, and Firebase's client SDK handles sign-in. An axios interceptor attaches the user's Firebase ID token to every API call.

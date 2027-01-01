@@ -13,8 +13,8 @@ const LABEL_MAX_LENGTH = 1000 // ingredient and instruction section labels
 const PARSED_TEXT_MAX_LENGTH = 200 // parsed name and comment, cut from a 200-char line
 const UNIT_MAX_LENGTH = 50
 const ROW_ID_MAX_LENGTH = 100 // the client sends a 36-char uuid
-const MAX_LIST_ITEMS = 100 // possibleUnits, Edamam label lists, nutrient maps
-// Edamam codes like FAT or CHOCDF.net. A leading letter also keeps out __proto__.
+const MAX_LIST_ITEMS = 100 // possibleUnits, nutrition label lists, nutrient maps
+// Nutrient codes like FAT or CHOCDF.net. A leading letter also keeps out __proto__.
 const NUTRIENT_KEY = /^[A-Za-z][A-Za-z0-9_.]{0,39}$/
 
 class ShapeError extends Error {}
@@ -168,8 +168,8 @@ function instructionRow(row) {
   fail('Each instruction must be a step or a section label')
 }
 
-// Edamam's response, cut to what the recipe page reads plus its label lists.
-// The rest (its per-ingredient breakdown alone is about 30 KB) is dropped.
+// Nutrition facts, from util/nutrition.js. The keys up to totalNutrientsKCal that
+// it doesn't send are from Edamam, which recipes saved before 2027 may still have.
 function nutrientMap(label) {
   const entry = shape({ label: text(100, label), quantity: num(label), unit: text(20, label) }, label)
   return (v) => {
@@ -184,19 +184,23 @@ function nutrientMap(label) {
     return out
   }
 }
-const edamamLabels = list(text(UNIT_MAX_LENGTH, 'A nutrition label'), 'Nutrition labels')
+const oldLabels = list(text(UNIT_MAX_LENGTH, 'A nutrition label'), 'Nutrition labels')
 const NUTRITION_DATA = shape(
   {
     uri: text(300, 'Nutrition data uri'),
     yield: num('Nutrition yield'),
     calories: num('Calories'),
     totalWeight: num('Nutrition total weight'),
-    dietLabels: edamamLabels,
-    healthLabels: edamamLabels,
-    cautions: edamamLabels,
+    dietLabels: oldLabels,
+    healthLabels: oldLabels,
+    cautions: oldLabels,
     totalNutrients: nutrientMap('Nutrients'),
     totalDaily: nutrientMap('Nutrients'),
     totalNutrientsKCal: nutrientMap('Nutrients'),
+    // Where the numbers come from, and how many of the recipe's lines they count.
+    source: oneOf(['USDA'], 'Nutrition source'),
+    lines: num('Nutrition lines'),
+    counted: num('Nutrition lines counted'),
     // Set by the client when an ingredient edit kept these facts because the
     // fresh lookup failed, so its next edit looks them up again (DV-20).
     outdated: (v) => {

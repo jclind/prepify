@@ -48,3 +48,19 @@ export const safeNutrientMap = (
   new Proxy(map ?? {}, {
     get: (target, key: string) => target[key] ?? emptyNutrient,
   })
+
+/** Whether the facts leave out some of the recipe's ingredients. */
+export const isPartial = ({ lines, counted }: { lines?: number; counted?: number }): boolean =>
+  lines != null && counted != null && counted < lines
+
+/** The credit under the facts, or null for facts saved before the move to USDA. */
+export const nutritionSource = (data: {
+  source?: string
+  lines?: number
+  counted?: number
+}): string | null => {
+  if (data.source !== 'USDA') return null
+  return isPartial(data)
+    ? `From USDA food data, based on ${data.counted} of ${data.lines} ingredients`
+    : 'From USDA food data'
+}
