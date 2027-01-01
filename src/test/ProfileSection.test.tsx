@@ -330,6 +330,53 @@ describe('Profile settings — text typed around a load', () => {
     expect(screen.getByDisplayValue('Jane')).toBeInTheDocument()
   })
 
+  it('saves a field that loaded while another one did not', async () => {
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    renderProfile()
+    await screen.findByRole('alert')
+    fireEvent.change(screen.getByDisplayValue('John'), { target: { value: 'Jane' } })
+    expect(document.querySelector('.sr-savebar')).toHaveClass('show')
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(mockUpdateProfileData).toHaveBeenCalledWith({ displayName: 'Jane' })
+    )
+    expect(mockUpdateProfile).not.toHaveBeenCalled()
+  })
+
+  it('has nothing left to save once the save is through, even if the refetch fails', async () => {
+    renderProfile()
+    fireEvent.change(await screen.findByDisplayValue('old bio'), {
+      target: { value: 'new bio' },
+    })
+    mockGetProfile.mockRejectedValue(new Error('down'))
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() =>
+      expect(document.querySelector('.sr-savebar')).not.toHaveClass('show')
+    )
+    expect(screen.getByDisplayValue('new bio')).toBeInTheDocument()
+  })
+
+  it('keeps a saved username when an older read of it lands late', async () => {
+    const client = createTestQueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <ProfileSection />
+      </QueryClientProvider>
+    )
+    await screen.findByDisplayValue('johndoe')
+    let late: (name: string) => void = () => {}
+    vi.mocked(AuthAPI.getUsername).mockReturnValueOnce(new Promise(r => (late = r)))
+    void client.invalidateQueries({ queryKey: ['username', 'u1'] })
+
+    vi.mocked(AuthAPI.getUsername).mockResolvedValueOnce('janedoe')
+    fireEvent.change(screen.getByDisplayValue('johndoe'), { target: { value: 'janedoe' } })
+    fireEvent.click(screen.getByText('Save changes'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Profile updated.'))
+    late('johndoe')
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByDisplayValue('janedoe')).toBeInTheDocument()
+  })
+
   it('drops unsaved text when another account signs in', async () => {
     const client = createTestQueryClient()
     const page = (
