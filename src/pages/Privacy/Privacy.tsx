@@ -6,7 +6,7 @@ import { contactEmail } from 'src/Components/Footer/footerData'
 // When the site starts or stops sending data to a service, change the list here
 // and the date with it.
 const Privacy: FC = () => (
-  <LegalDocument title='Privacy Policy' effectiveDate='December 31, 2026'>
+  <LegalDocument title='Privacy Policy' effectiveDate='January 1, 2027'>
     <section>
       <p>
         This Privacy Policy explains what information Prepify (&ldquo;we&rdquo;,
@@ -51,8 +51,8 @@ const Privacy: FC = () => (
         <li>To create and maintain your account and authenticate you.</li>
         <li>To store and display the recipes, reviews, and images you submit.</li>
         <li>
-          To calculate nutrition and price estimates for recipes using
-          third-party services.
+          To work out nutrition facts for recipes, and price estimates using a
+          third-party service.
         </li>
         <li>
           To check the text and images you post for harmful content, using
@@ -85,8 +85,8 @@ const Privacy: FC = () => (
           recipes, reviews, usernames, and bios.
         </li>
         <li>
-          <strong>Edamam</strong> and <strong>Spoonacular</strong>: nutrition and
-          price estimates, made from your recipe&rsquo;s ingredients.
+          <strong>Spoonacular</strong>: price estimates, made from your
+          recipe&rsquo;s ingredients.
         </li>
         <li>
           <strong>Netlify</strong>, <strong>Railway</strong>, and{' '}

@@ -1,5 +1,6 @@
 import React from 'react'
 import FormInput from 'src/Components/Form/FormInput'
+import { MAX_SERVINGS } from 'src/util/recipeLimits'
 
 interface ServingSizeInputProps {
   // The raw field string (empty until the user types). Numeric coercion is the
@@ -22,7 +23,7 @@ const ServingSizeInput: React.FC<ServingSizeInputProps> = ({
     const num = Number(raw)
     if (
       raw === '' ||
-      (!isNaN(num) && num % 1 === 0 && num >= 1 && num <= 99)
+      (!isNaN(num) && num % 1 === 0 && num >= 1 && num <= MAX_SERVINGS)
     ) {
       // Store the raw string as typed; submit-time Number() does the coercion.
       setServings(raw)

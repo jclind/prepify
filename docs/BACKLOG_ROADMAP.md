@@ -3171,4 +3171,8 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   Released in [#570](https://github.com/jclind/prepify/pull/570); `/version` showed `bafe5b2`.
 - **2026-12-31** — 1.2.33 on `development`: [#572](https://github.com/jclind/prepify/pull/572) text typed in Settings is no longer overwritten when the saved
   profile loads, [#573](https://github.com/jclind/prepify/pull/573) removes Google Analytics, and [#574](https://github.com/jclind/prepify/pull/574) adds a nutrition calculator built on USDA's
-  food data, which no route uses yet (`NUTRITION.md`). Codex reviewed all three. Not released yet.
+  food data, which no route uses yet (`NUTRITION.md`). [#577](https://github.com/jclind/prepify/pull/577) fixes what a second review of Settings found.
+  Codex reviewed all four. Released in [#576](https://github.com/jclind/prepify/pull/576); `/version` showed `1efaca5`.
+- **2027-01-01** — 1.2.34 on `development`: [#578](https://github.com/jclind/prepify/pull/578) nutrition facts come from USDA food data instead of Edamam, and the
+  nutrition card says how many ingredients it counted. Saved recipes keep their old numbers until
+  `server/scripts/recomputeNutrition.js --apply` runs. Codex reviewed it. Not released yet.

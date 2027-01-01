@@ -63,7 +63,7 @@ describe('requireActive blocks suspended/banned users from writes', () => {
   })
 
   // Audit L1: these two write routes previously omitted requireActive, so a
-  // banned/suspended account kept burning paid Edamam quota and mutating
+  // banned/suspended account kept using the nutrition lookup and mutating
   // gamification state for the ~1h its token stayed valid.
   it('banned → 403 ACCOUNT_BANNED on POST /nutrition/details (audit L1)', async () => {
     await setStatus('banned')

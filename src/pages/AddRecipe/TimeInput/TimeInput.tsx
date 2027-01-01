@@ -68,11 +68,12 @@ const TimeInput: React.FC<TimeInputProps> = ({
       setHours(raw)
     }
   }
+  // "90 minutes" is how people write it, so minutes may run past an hour.
   const onMinutesChange = (raw: string) => {
     const num = Number(raw)
     if (
       raw === '' ||
-      (!isNaN(num) && num % 1 === 0 && num >= 0 && num <= 59)
+      (!isNaN(num) && num % 1 === 0 && num >= 0 && num <= 999)
     ) {
       hasUserEdited.current = true
       setMinutes(raw)

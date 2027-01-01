@@ -104,7 +104,10 @@ const FormInput = ({
               : undefined
           }
           onKeyDown={e => {
-            if (e.key === 'Enter' && onEnter) onEnter()
+            if (e.key !== 'Enter' || !onEnter) return
+            // Or the same press also clicks a button that onEnter moves focus to.
+            e.preventDefault()
+            onEnter()
           }}
           ref={inputRef}
           onBlur={onBlur}

@@ -2,11 +2,11 @@ const { getDB } = require('../db')
 
 // ─── Paid-API daily spend ceiling (audit H1) ────────────────────────────────
 //
-// The per-user-per-MINUTE limiters (writeLimiter / parseLimiter / nutrition) and
+// The per-user-per-MINUTE limiters (writeLimiter / parseLimiter) and
 // the global per-IP backstop bound BURST rate, but nothing bounds cumulative
 // daily spend: a fresh Firebase account resets the per-uid minute budget and IPs
 // rotate freely, so an attacker with N throwaway accounts multiplies the paid
-// Spoonacular/Edamam/Vision/OpenAI bill linearly (a Sybil quota-drain / dollar-
+// Spoonacular/Vision/OpenAI bill linearly (a Sybil quota-drain / dollar-
 // cost DoS). This adds two DAILY counters per paid surface, in Mongo:
 //   • a per-ACCOUNT daily cap  — bounds a single account's daily spend, and
 //   • a global daily ceiling   — bounds TOTAL daily spend across ALL accounts,

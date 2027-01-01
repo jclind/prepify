@@ -1,6 +1,11 @@
 import React, { FC } from 'react'
 import { NutritionDataType } from 'types'
-import { getQuantity, percentDailyValue, safeNutrientMap } from 'src/util/nutrition'
+import {
+  getQuantity,
+  nutritionSource,
+  percentDailyValue,
+  safeNutrientMap,
+} from 'src/util/nutrition'
 
 type NutritionDataProps = {
   data: NutritionDataType
@@ -36,6 +41,7 @@ const NutritionData: FC<NutritionDataProps> = ({ data, servings }) => {
     })
   const macros = withValues(MACROS)
   const others = withValues(OTHERS)
+  const source = nutritionSource(data)
 
   // Nothing usable, so no empty card.
   if (calories == null && !macros.length && !others.length) return null
@@ -93,6 +99,7 @@ const NutritionData: FC<NutritionDataProps> = ({ data, servings }) => {
             )}
           </div>
         )}
+        {source && <p className='nd-source'>{source}</p>}
       </div>
     </section>
   )

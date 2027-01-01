@@ -494,14 +494,18 @@ describe('IngredientsContainer — author-entered price', () => {
     expect(currentRows[0].ingredientData).toBeNull()
   })
 
-  it('offers only the retry when an edit times out on a row that has data', async () => {
+  it('shows the new text, the retry and the price button when an edit times out', async () => {
     const { user } = await addUnpriced()
     mockWithTimeout.mockRejectedValueOnce(new IngredientEnrichTimeoutError(12_000))
     await user.click(document.querySelector('.item-btn') as HTMLElement)
     await user.keyboard(' and more{enter}')
 
     expect(await screen.findByLabelText('Retry ingredient lookup')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Add a price/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Add a price for .* and more/ })).toBeInTheDocument()
+    expect(currentRows[0]).toMatchObject({
+      parsedIngredient: { originalIngredientString: expect.stringContaining(' and more') },
+      ingredientData: null,
+    })
   })
 
   it('leaves the row errored when the price field closes empty', async () => {

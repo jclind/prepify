@@ -1,0 +1,62 @@
+[
+  {
+    "fdcId": 2410981,
+    "description": "Gochujang, Korean fermented chili sauce",
+    "foodNutrients": [
+      {
+        "nutrient": {
+          "number": "208"
+        },
+        "amount": 225
+      },
+      {
+        "nutrient": {
+          "number": "204"
+        },
+        "amount": 0
+      },
+      {
+        "nutrient": {
+          "number": "606"
+        },
+        "amount": 0
+      },
+      {
+        "nutrient": {
+          "number": "205"
+        },
+        "amount": 50
+      },
+      {
+        "nutrient": {
+          "number": "291"
+        },
+        "amount": 5
+      },
+      {
+        "nutrient": {
+          "number": "269"
+        },
+        "amount": 10
+      },
+      {
+        "nutrient": {
+          "number": "203"
+        },
+        "amount": 5
+      },
+      {
+        "nutrient": {
+          "number": "601"
+        },
+        "amount": 0
+      },
+      {
+        "nutrient": {
+          "number": "307"
+        },
+        "amount": 2750
+      }
+    ]
+  }
+]

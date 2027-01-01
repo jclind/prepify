@@ -84,3 +84,10 @@ describe('InstructionsContainer', () => {
     ).toEqual(['1', '2', '3'])
   })
 })
+
+it("doesn't add a step made of spaces", async () => {
+  const user = userEvent.setup()
+  render(<Wrapper />)
+  await user.type(screen.getByLabelText('Add a step'), '   {Enter}')
+  expect(screen.getByTestId('count').textContent).toBe('0')
+})

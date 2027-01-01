@@ -152,7 +152,7 @@ http.interceptors.response.use(
       const status = error.response?.status
       const unreachable = isUnreachableError(error)
       // A 5xx with code UPSTREAM_FAILED is a service the API calls failing
-      // (Edamam), reported by the server too. The API answered, so it's not an
+      // (the ingredient lookup), reported by the server too. The API answered, so it's not an
       // outage.
       const upstream =
         status !== undefined && status >= 500 && data?.code === 'UPSTREAM_FAILED'

@@ -270,19 +270,23 @@ export interface NutritionDataType {
   // failed, so they describe the old ingredients. The next edit looks them up
   // again (DV-20).
   outdated?: true
-  uri: string
-  yield: number
+  // Absent on facts saved before the move to USDA's food data.
+  source?: 'USDA'
+  // How many of the recipe's ingredient lines the totals count.
+  lines?: number
+  counted?: number
   calories: number
-  totalWeight: number
-  dietLabels: string[]
-  healthLabels: string[]
-  cautions: string[]
   totalNutrients: Record<string, NutrientInfo>
-  totalDaily: Record<string, NutrientInfo>
-  // Edamam's per-ingredient breakdown. Nothing reads it, so the server stops
-  // storing it (util/recipeSchema); only older documents still have it.
+  // The rest come only with facts saved from Edamam. Nothing reads them.
+  uri?: string
+  yield?: number
+  totalWeight?: number
+  dietLabels?: string[]
+  healthLabels?: string[]
+  cautions?: string[]
+  totalDaily?: Record<string, NutrientInfo>
   ingredients?: unknown[]
-  totalNutrientsKCal: Record<string, NutrientInfo>
+  totalNutrientsKCal?: Record<string, NutrientInfo>
 }
 
 // GET /api/recipes (browse) returns only these two keys — the earlier
