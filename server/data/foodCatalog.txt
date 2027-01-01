@@ -7,7 +7,7 @@
 # Grams: cup is one US cup (spoons scale from it), each is one piece with no unit,
 # and anything else is one of that unit. yield is the edible share of a weight
 # bought with bones in. net is the drained share of the weight on a can's label,
-# for foods USDA lists drained. A line with no weight that fits is left out of the total
+# for foods USDA lists drained, and only counts for a can or jar. A line with no weight that fits is left out of the total
 # and counted as missing, so only add a weight you'd defend. Most come from USDA's
 # own portions. A can, jar or package with no size is the usual US size.
 #
@@ -148,15 +148,15 @@
 171009 | mayonnaise, mayo | cup=220
 173592 | ranch, ranch dressing | cup=240
 171011 | shortening, vegetable shortening | cup=205 stick=96
-171966 | crab, crab meat, crabmeat, lump crab meat | cup=135 can=120
+171966 | crab, crab meat, crabmeat, lump crab meat | cup=135 can=120 net=0.7
 175179 | shrimp, large shrimp, raw shrimp | each=12
-173724 | canned salmon | can=150 net=0.8
+173724 | canned salmon, pink salmon | can=150 net=0.8
 174183 | anchovies, anchovy fillets, anchovy | each=4
 171955 | cod, cod fillets, cod fillet, white fish, white fish fillets | each=170
 174200 | halibut | each=170
 175167 | salmon, salmon fillet, salmon fillets, salmon filets | each=170
 173687 | smoked salmon |
-175139 | sardines | cup=149 each=12 can=92 net=0.85
+175139 | sardines, sardines in oil | cup=149 each=12 can=92 net=0.85
 175176 | tilapia, tilapia fillets | each=116
 175159 | tuna steak, tuna steaks, ahi tuna | each=170
 173708 | tuna in olive oil, tuna in oil | cup=146 can=113 net=0.8
@@ -207,8 +207,8 @@
 173744 | dried kidney beans | cup=184
 175201 | pinto beans | cup=240 can=425
 175199 | dried pinto beans, dry pinto beans | cup=193
-175204 | white beans, cannellini beans, great northern beans, navy beans, butter beans | cup=262 can=425
-175206 | chickpeas, garbanzo beans, canned chickpeas | cup=240 can=425
+175204 | white beans, cannellini beans, great northern beans, navy beans, butter beans, white kidney beans | cup=262 can=425
+175206 | chickpeas, garbanzo beans, garbanzos, canned chickpeas | cup=240 can=425
 173756 | dried chickpeas | cup=200
 174289 | hummus | cup=246
 174284 | red lentils, split red lentils | cup=192
@@ -283,15 +283,15 @@
 172886 | hoisin sauce, hoisin | cup=256
 171186 | sriracha, sriracha sauce, chili garlic sauce, sambal oelek | cup=312
 174529 | oyster sauce | cup=288
-171192 | marinara, marinara sauce, pasta sauce, spaghetti sauce | cup=257 jar=680
+171192 | marinara, marinara sauce, pasta sauce, spaghetti sauce | cup=257 jar=680 can=680
 171581 | pesto, basil pesto | cup=252 jar=180
 174527 | hot sauce, tabasco, buffalo sauce, franks red hot | cup=230
-174524 | salsa, salsa verde, pico de gallo | cup=259 jar=454
+174524 | salsa, salsa verde, pico de gallo | cup=259 jar=454 can=454
 174066 | sweet chili sauce, thai sweet chili sauce | cup=280
 171167 | teriyaki sauce | cup=288
 171610 | worcestershire sauce, worcestershire | cup=275
 171538 | beef broth, beef stock | cup=240 can=411 carton=946
-172889 | reduced sodium beef broth | cup=240 can=411 carton=946
+172889 | reduced sodium beef broth, reduced sodium beef stock, low sodium beef broth, low sodium beef stock | cup=240 can=411 carton=946
 171563 | bouillon cube, chicken bouillon, bouillon, chicken bouillon cube, better than bouillon, chicken bouillon powder | each=4 cube=4 teaspoon=4 tablespoon=12
 174536 | chicken broth, chicken stock, chicken bone broth | cup=249 can=411 carton=946
 171146 | cream of chicken soup, condensed cream of chicken soup | cup=252 can=298
@@ -330,7 +330,7 @@
 171328 | oregano, dried oregano, italian seasoning, mexican oregano, herbes de provence | cup=48
 171329 | paprika, smoked paprika, sweet paprika, hot paprika | cup=109
 170930 | dried parsley, parsley flakes | cup=24
-170931 | black pepper, pepper, ground pepper, peppercorns | cup=110
+170931 | black pepper, pepper, ground pepper, ground black pepper, cracked black pepper, peppercorns | cup=110
 170932 | cayenne, cayenne pepper, red pepper flakes, crushed red pepper, crushed red pepper flakes, chili flakes, ground red pepper | cup=85
 170933 | white pepper | cup=114
 171330 | poppy seeds | cup=134
@@ -366,7 +366,7 @@
 170277 | agave, agave nectar, agave syrup | cup=336
 168837 | corn syrup, light corn syrup | cup=341
 169661 | maple syrup, pure maple syrup | cup=315
-168387 | artichoke hearts | cup=168 can=240
+168387 | artichoke hearts | cup=168 can=240 net=0.6
 169387 | arugula, rocket, baby arugula | cup=20
 168389 | asparagus, asparagus spears | cup=134 each=16 bunch=340
 169143 | canned green beans | cup=135 can=250 net=0.6
@@ -419,7 +419,7 @@
 170010 | snow peas, sugar snap peas, snap peas | cup=98
 170016 | peas, frozen peas, green peas, frozen green peas, petite peas | cup=134
 168577 | green chiles, green chilies, diced green chiles, canned green chiles | cup=139 can=113
-168576 | jalapeno, jalapenos, jalapeno pepper | cup=90 each=14
+168576 | jalapeno, jalapenos, jalapeno pepper | cup=90 each=14 can=113
 169395 | serrano pepper, serrano peppers, serrano chile, chili pepper, red chili, thai chili | cup=105 each=6.1
 170427 | green bell pepper, green pepper, green bell peppers | cup=149 each=119
 170108 | red bell pepper, red pepper, bell pepper, bell peppers, red bell peppers, sweet pepper, orange bell pepper | cup=149 each=119
@@ -455,7 +455,7 @@
 168567 | sun dried tomatoes, dried sun tomatoes | cup=54 each=2
 170465 | turnip, turnips | cup=130 each=122
 170471 | frozen mixed vegetables, mixed vegetables, frozen peas and carrots, peas and carrots | cup=140
-170067 | water chestnuts | cup=140 can=140
+170067 | water chestnuts | cup=140 can=140 net=0.6
 
 # Added after trying lines the live recipes don't have.
 171796 | 85/15 ground beef, 85% lean ground beef |
@@ -475,12 +475,12 @@
 170489 | kabocha squash, kabocha, winter squash | cup=116 each=900
 170138 | no salt added diced tomatoes, no salt added canned tomatoes | cup=240 can=411
 169074 | no salt added tomato sauce | cup=245 can=425
-175245 | low sodium kidney beans | cup=256 can=425
-175247 | low sodium pinto beans | cup=240 can=425
-175250 | low sodium chickpeas, low sodium garbanzo beans | cup=240 can=425
+175245 | low sodium kidney beans, reduced sodium kidney beans | cup=256 can=425
+175247 | low sodium pinto beans, reduced sodium pinto beans | cup=240 can=425
+175250 | low sodium chickpeas, low sodium garbanzo beans, reduced sodium chickpeas | cup=240 can=425
 168105 | frozen yogurt | cup=174
 173862 | hot dog, hot dogs, frankfurters | each=45
-175238 | low sodium black beans | cup=240 can=425
+175238 | low sodium black beans, reduced sodium black beans | cup=240 can=425
 
 # Canned beans without their liquid. USDA has no drained black or white beans, so those
 # are cooked beans with salt, about as salty as the drained ones it has.
@@ -489,16 +489,18 @@
 174286 | drained pinto beans | cup=169 can=255 net=0.6
 173790 | drained white beans | cup=177 can=255 net=0.6
 173801 | drained chickpeas | cup=152 can=255 net=0.6
+175254 | canned lentils | cup=198 can=255 net=0.6
+171110 | canned chicken, canned chicken breast | cup=205 can=125 net=0.88
 
-2410981 | gochujang, gochujang paste, korean chili paste | cup=320
+2410981 | gochujang, gochujang paste, gochujang chili paste, korean chili paste, korean red pepper paste | cup=320
 # Added or split out after a cook's review of every name and weight above.
 172924 | prepared chicken bouillon, prepared bouillon | cup=241
 171077 | chicken tender, chicken tenders, chicken tenderloin, chicken tenderloins | cup=140 each=45
 173904 | steel cut oats | cup=168
 173468 | kosher salt, coarse salt, coarse kosher salt, flaky salt | cup=230
-169312 | canned artichoke hearts | cup=168 can=240
+169312 | canned artichoke hearts | cup=168 can=240 net=0.6
 171609 | low sodium chicken broth, low sodium chicken stock, no salt added chicken broth, unsalted chicken broth, unsalted chicken stock | cup=240 can=411 carton=946
-172888 | reduced sodium chicken broth | cup=240 can=411 carton=946
+172888 | reduced sodium chicken broth, reduced sodium chicken stock | cup=240 can=411 carton=946
 170501 | crushed tomatoes, canned crushed tomatoes | cup=242 can=794
 170460 | no salt added crushed tomatoes, no salt added tomato puree | cup=250 can=794
 170013 | canned peas | cup=175 can=250 net=.6

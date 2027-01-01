@@ -32,6 +32,14 @@ describe('matching a line to a food and a weight', () => {
     ['1 can chickpeas, drained but not rinsed', /Chickpeas.*rinsed/, 255],
     ['1 can black beans drained and rinsed', /black.*with salt/, 255],
     ['1 can chickpeas (240g drained weight)', /Chickpeas.*rinsed/, 240],
+    ['2 cans chickpeas (240g drained each)', /Chickpeas.*rinsed/, 480],
+    ['240g drained chickpeas', /Chickpeas.*rinsed/, 240],
+    ['1 can (15 oz) drained, rinsed black beans', /black.*with salt/, 255],
+    ['1 can black beans, un-rinsed', /turtle.*canned/, 425],
+    // a can of lentils is cooked, and 15 oz of dry ones is five times the food
+    ['1 can (15 oz) lentils, drained', /Lentils.*cooked/, 255],
+    ['1 can (14 oz) artichoke hearts, drained', /Artichokes/, 238],
+    ['1/2 tsp freshly ground black pepper', /Spices, pepper, black/, 1],
     ['15 oz black beans, drained', /turtle.*canned/, 425],
     ['1 cup dried black beans, rinsed', /black.*raw/, 194],
     ['2 tbsp gochujang', /Gochujang/, 40],
@@ -154,6 +162,12 @@ describe('computeNutrition', () => {
   it('counts a food with no amount as missing, but not a seasoning or a garnish', () => {
     expect(computeNutrition(['2 eggs', '1 cup rice', 'bacon']).missing).toEqual(['bacon'])
     expect(computeNutrition(['2 eggs', 'salt and pepper', 'paprika', 'parsley, for garnish']).missing).toEqual([])
+    const traces = ['Kosher salt & freshly ground black pepper', 'olive oil, for drizzling', 'butter for greasing']
+    expect(computeNutrition(['2 eggs', ...traces]).missing).toEqual([])
+  })
+
+  it('leaves out a can of something the table only has raw', () => {
+    expect(computeNutrition(['2 eggs', '1 can (15 oz) potatoes, drained']).missing).toEqual(['potatoes'])
   })
 
   it('skips zest, but not a line that only mentions it', () => {

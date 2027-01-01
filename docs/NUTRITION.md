@@ -52,6 +52,8 @@ node scripts/recomputeNutrition.js --apply
 - Canned beans count the whole can, liquid included, unless the line says they're drained or rinsed. Then
   it's 60% of the label's weight and about half the salt. Foods USDA lists drained, like tuna and corn,
   always count the drained share.
+- A can of something the table only has raw or dry, like potatoes, counts as missing. 15 oz of dry lentils is
+  five times a can of them.
 - A range counts its low end: "1 to 2 tablespoons" is 1.
 - Frying oil is left out, since most of it stays in the pot.
 - SR Legacy's last release was April 2018, so newer foods like oat milk aren't in it.
