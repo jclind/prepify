@@ -1,6 +1,6 @@
 {
   "name": "prepify",
-  "version": "1.2.34",
+  "version": "1.2.35",
   "private": true,
   "engines": {
     "node": ">=24.0.0"
@@ -8,7 +8,7 @@
   "dependencies": {
     "@fontsource-variable/montserrat": "^5.3.1",
     "@formspree/react": "^3.0.0",
-    "@jclind/ingredient-parser": "2.5.0",
+    "@jclind/ingredient-parser": "2.5.1",
     "@sentry/react": "^10.57.0",
     "@tanstack/react-query": "^5.100.10",
     "@types/node": "^25.6.2",
