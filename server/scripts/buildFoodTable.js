@@ -5,7 +5,8 @@
 //
 // Download the JSON from https://fdc.nal.usda.gov/download-datasets (SR Legacy,
 // April 2018, its last release). It's 200 MB, so it isn't in the repo. Running
-// this again on the same catalog writes the same file.
+// this again on the same catalog writes the same file. Foods SR Legacy lacks are in
+// data/brandedFoods.json, copied from USDA's record of a product's label.
 
 const fs = require('fs')
 const path = require('path')
@@ -68,7 +69,10 @@ if (require.main === module) {
     process.exit(1)
   }
   const catalog = readCatalog(fs.readFileSync(path.join(DATA, 'foodCatalog.txt'), 'utf8'))
-  const foods = build(catalog, JSON.parse(fs.readFileSync(source, 'utf8')).SRLegacyFoods)
+  const foods = build(catalog, [
+    ...JSON.parse(fs.readFileSync(source, 'utf8')).SRLegacyFoods,
+    ...JSON.parse(fs.readFileSync(path.join(DATA, 'brandedFoods.json'), 'utf8')),
+  ])
   const out =
     `{"nutrients":${JSON.stringify(Object.keys(NUTRIENTS))},"foods":[\n` +
     `${foods.map(food => JSON.stringify(food)).join(',\n')}\n]}\n`

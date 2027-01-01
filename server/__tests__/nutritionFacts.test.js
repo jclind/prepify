@@ -19,7 +19,18 @@ describe('matching a line to a food and a weight', () => {
     ['3 large eggs', /Egg, whole, raw/, 150],
     ['1 stick unsalted butter, melted', /without salt/, 113],
     // the size on the label, however it's written
-    ['2 cans (15 oz) chickpeas, rinsed', /Chickpeas.*canned/, 850],
+    ['2 cans (15 oz) chickpeas', /Chickpeas.*solids and liquids/, 850],
+    // drained and rinsed beans leave the can's salty liquid behind
+    ['2 cans (15 oz) chickpeas, rinsed', /Chickpeas.*rinsed/, 510],
+    ['1 can (15 oz) black beans, drained and rinsed', /black.*with salt/, 255],
+    ['1 can rinsed and drained kidney beans', /kidney.*rinsed/, 255],
+    ['1 cup canned pinto beans, drained', /pinto.*drained/, 169],
+    ['1 can (400 g) cannellini beans (drained)', /northern.*with salt/, 240],
+    ['1 can chickpeas, undrained', /solids and liquids/, 425],
+    ['1 can chickpeas, not drained', /solids and liquids/, 425],
+    ['15 oz black beans, drained', /turtle.*canned/, 425],
+    ['1 cup dried black beans, rinsed', /black.*raw/, 194],
+    ['2 tbsp gochujang', /Gochujang/, 40],
     ['1 15-oz can black beans', /black.*canned/, 425],
     ['1 can diced tomatoes', /Tomatoes.*canned/, 411],
     ['1 5-pound whole chicken', /meat and skin, raw/, 1542], // less the bones

@@ -36,6 +36,9 @@ node scripts/buildFoodTable.js <FoodData_Central_sr_legacy_food_json_2018-04.jso
 The JSON comes from https://fdc.nal.usda.gov/download-datasets, under SR Legacy. Look up a food's id at
 https://fdc.nal.usda.gov. A test fails if the catalog and the table don't match.
 
+If SR Legacy doesn't have the food, add USDA's record of a plain product's label to
+`server/data/brandedFoods.json`, per 100 g, and use its id. Gochujang is there.
+
 Saved recipes keep the facts they were saved with. To bring them up to date, look at the dry run, then apply:
 
 ```bash
@@ -46,8 +49,9 @@ node scripts/recomputeNutrition.js --apply
 ## What to expect
 
 - All the salt in a recipe counts, so sodium reads higher than services that assume some stays in the pan.
-- Canned beans count the whole can, liquid included. Foods USDA lists drained, like tuna and corn, count the
-  drained share of the label's weight.
+- Canned beans count the whole can, liquid included, unless the line says they're drained or rinsed. Then
+  it's 60% of the label's weight and about half the salt. Foods USDA lists drained, like tuna and corn,
+  always count the drained share.
 - A range counts its low end: "1 to 2 tablespoons" is 1.
 - Frying oil is left out, since most of it stays in the pot.
 - SR Legacy's last release was April 2018, so newer foods like oat milk aren't in it.

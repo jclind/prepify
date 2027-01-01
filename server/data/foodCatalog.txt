@@ -10,6 +10,9 @@
 # for foods USDA lists drained. A line with no weight that fits is left out of the total
 # and counted as missing, so only add a weight you'd defend. Most come from USDA's
 # own portions. A can, jar or package with no size is the usual US size.
+#
+# An id that isn't in SR Legacy comes from data/brandedFoods.json, USDA's record of
+# a product's label. "drained X" is used for a can or cup of X the line drains or rinses.
 
 174899 | bagel, bagels | each=105
 174928 | breadcrumbs, bread crumbs, dry breadcrumbs, dry bread crumbs | cup=108
@@ -478,6 +481,16 @@
 168105 | frozen yogurt | cup=174
 173862 | hot dog, hot dogs, frankfurters | each=45
 175238 | low sodium black beans | cup=240 can=425
+
+# Canned beans without their liquid. USDA has no drained black or white beans, so those
+# are cooked beans with salt, about as salty as the drained ones it has.
+175237 | drained black beans | cup=172 can=255 net=0.6
+175243 | drained kidney beans | cup=158 can=255 net=0.6
+174286 | drained pinto beans | cup=169 can=255 net=0.6
+173790 | drained white beans | cup=177 can=255 net=0.6
+173801 | drained chickpeas | cup=152 can=255 net=0.6
+
+2410981 | gochujang, gochujang paste, korean chili paste | cup=320
 # Added or split out after a cook's review of every name and weight above.
 172924 | prepared chicken bouillon, prepared bouillon | cup=241
 171077 | chicken tender, chicken tenders, chicken tenderloin, chicken tenderloins | cup=140 each=45

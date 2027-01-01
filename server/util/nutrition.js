@@ -180,9 +180,21 @@ function orderedChoices([first, ...others]) {
   return SHARED_NOUN_RE.test(last) && !first.includes(' ') ? [last] : [first, ...others]
 }
 
+const DRAINED_RE = /\b(?:drained|rinsed)\b/i
+const NOT_DRAINED_RE = /\b(?:not|un)[- ]?drained\b/i
+
+// The beans without the can's liquid, which holds much of the salt. "15 oz black
+// beans, drained" could be either weight, so only a can or a cup counts.
+function withoutLiquid(food, { ingredient, unit, containerSize, comment }) {
+  const text = [ingredient.name, ...(ingredient.preparation ?? []), comment].join(' ')
+  const weighed = MASS_GRAMS[unit?.name] && !containerSize
+  if (!food || weighed || !DRAINED_RE.test(text) || NOT_DRAINED_RE.test(text)) return food
+  return byName(`drained ${food.names[0]}`) ?? food
+}
+
 // The table's weight for a bone-in cut doesn't fit a boneless one.
 function findFood(parsed) {
-  const food = matchFood(parsed)
+  const food = withoutLiquid(matchFood(parsed), parsed)
   const { name, descriptors = [], preparation = [] } = parsed.ingredient
   const boneless = /\bboneless\b/i.test([name, ...descriptors, ...preparation, parsed.comment].join(' '))
   return food?.grams.yield && boneless ? undefined : food
@@ -195,6 +207,7 @@ function matchFood({ ingredient, unit: givenUnit, containerSize, comment }) {
     evenLabels(normalizeFoodName(option))
       .replace(/^(.*) with (?:skin|bones?)$/, 'bone in $1')
       .replace(/ in .* oil$/, ' in oil')
+      .replace(/\b(?:drained|rinsed)(?: and|,)? /g, '')
   )
   const choices = orderedChoices(options).flatMap(choice => [choice, choice.replace(ENDING_RE, '')])
   const notes = evenLabels(normalizeFoodName([...preparation, comment ?? ''].join(' '))).replace(TO_DO_RE, '').trim()
