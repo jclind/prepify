@@ -5,6 +5,10 @@ $hairline: #ececec;
 $box-border: #8a8f96;
 // How much of the top of the window the fixed nav bar covers, once scrolled.
 $nav-cover: 5.5rem;
+// What stays clear above a field that's scrolled to: the nav bar and its label.
+$scroll-room: $nav-cover + 2.5rem;
+// The height of the "Still needed" line in the phone's bottom bar.
+$needed-line: 32px;
 
 // The phone's bottom bar sits against the footer, so its usual gap would show as
 // an empty strip between them.
@@ -118,6 +122,17 @@ $nav-cover: 5.5rem;
     &.invalid h2 {
       color: s.$error-red;
     }
+
+    h2 svg {
+      width: 16px;
+      height: 16px;
+      margin-left: 6px;
+      vertical-align: -2px;
+    }
+  }
+
+  :is(input, textarea, select, button, .cr-photo) {
+    scroll-margin-block: $scroll-room 2rem;
   }
 
   // Fields
@@ -142,7 +157,7 @@ $nav-cover: 5.5rem;
     svg {
       width: 14px;
       height: 14px;
-      margin-right: 4px;
+      margin-left: 4px;
       vertical-align: -2px;
     }
 
@@ -424,14 +439,6 @@ $nav-cover: 5.5rem;
     font-weight: 600;
     color: s.$error-red;
 
-    &:not(:empty) {
-      margin-top: 14px;
-    }
-
-    &:empty {
-      display: none;
-    }
-
     button {
       min-height: 28px;
       font-weight: 700;
@@ -439,10 +446,16 @@ $nav-cover: 5.5rem;
     }
   }
 
+  // Kept even when there's nothing to say, so Publish never moves.
+  .cr-side .cr-needed {
+    min-height: 28px;
+    margin-block: 8px;
+    line-height: 28px;
+  }
+
   .cr-publish {
     display: grid;
     gap: 6px;
-    margin-top: 18px;
 
     .btn {
       min-height: 50px;
@@ -505,6 +518,10 @@ $nav-cover: 5.5rem;
       padding: 16px;
       border-radius: 0;
       box-shadow: none;
+
+      &:last-child {
+        padding-bottom: $needed-line + 8px;
+      }
     }
 
     .cr-photo-field {
@@ -537,8 +554,8 @@ $nav-cover: 5.5rem;
     }
 
     // Everything stays clear of the bar when it's scrolled to.
-    :is(input, textarea, select, button) {
-      scroll-margin-block: $nav-cover 11rem;
+    :is(input, textarea, select, button, .cr-photo) {
+      scroll-margin-block: $scroll-room 11rem;
     }
 
     .cr-bar {
@@ -554,6 +571,12 @@ $nav-cover: 5.5rem;
       // Upward, like the site's other bottom bars.
       box-shadow: 0 -1px 8px rgba(s.$primary-text, 0.14);
 
+      // At the end of the page the bar no longer floats. Its extra line goes
+      // over the room below the last card, so Publish stays where it is.
+      &:has(.cr-needed:not(:empty)) {
+        margin-top: -$needed-line;
+      }
+
       .cr-cost {
         grid-area: 2 / 1;
         justify-content: start;
@@ -566,16 +589,20 @@ $nav-cover: 5.5rem;
 
       .cr-needed {
         grid-area: 1 / 1 / 2 / 3;
-        margin: 0;
+
+        &:empty {
+          display: none;
+        }
+
+        line-height: $needed-line;
 
         button {
-          min-height: 32px;
+          min-height: $needed-line;
         }
       }
 
       .cr-publish {
         grid-area: 2 / 2;
-        margin: 0;
 
         .btn {
           min-height: 44px;

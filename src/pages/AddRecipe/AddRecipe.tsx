@@ -17,9 +17,10 @@ import styles from 'src/_exports.module.scss'
 import EmptyState from 'src/Components/EmptyState/EmptyState'
 import IngredientsContainer from 'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer'
 import InstructionsContainer from 'src/pages/AddRecipe/Instructions/InstructionsContainer'
+import { goTo } from 'src/pages/AddRecipe/goTo'
 import PhotoInput from 'src/pages/AddRecipe/PhotoInput/PhotoInput'
 import Chips from 'src/pages/AddRecipe/fields/Chips'
-import Field, { errorId } from 'src/pages/AddRecipe/fields/Field'
+import Field, { errorId, Problem } from 'src/pages/AddRecipe/fields/Field'
 import ServingsField from 'src/pages/AddRecipe/fields/ServingsField'
 import TimeField from 'src/pages/AddRecipe/fields/TimeField'
 import GrowingTextarea from 'src/pages/AddRecipe/lists/GrowingTextarea'
@@ -98,9 +99,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
         {...cost}
         onFix={() => {
           if (!cost.needsServings) return form.ingredientListRef.current?.priceNext()
-          const box = document.getElementById('recipe-servings')
-          box?.focus({ preventScroll: true })
-          box?.scrollIntoView({ block: 'center' })
+          goTo(document.getElementById('recipe-servings'))
         }}
       />
       {!isOneColumn && <Nutrition {...nutrition} />}
@@ -131,11 +130,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             .join(' ') || undefined
         }
       />
-      {errors.image && (
-        <p className='sr-only' id={errorId('recipe-photo')}>
-          {errors.image}
-        </p>
-      )}
+      <Problem id='recipe-photo' error={errors.image} />
       {needsPhotoAgain && (
         <p className='cr-photo-hint' id='draft-photo-hint'>
           <InfoIcon /> Drafts don't keep the photo. Add it again before you publish.
@@ -301,11 +296,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                 describedBy={errors.ingredients ? errorId('ingredients') : undefined}
                 handleRef={form.ingredientListRef}
               />
-              {errors.ingredients && (
-                <p className='cr-problem' id={errorId('ingredients')}>
-                  {errors.ingredients}
-                </p>
-              )}
+              <Problem id='ingredients' error={errors.ingredients} />
               {isOneColumn && nutrition.facts && (
                 <div className='cr-nutrition-inline'>
                   <h3>Nutrition per serving</h3>
@@ -327,11 +318,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                 describedBy={errors.instructions ? errorId('instructions') : undefined}
                 handleRef={form.stepListRef}
               />
-              {errors.instructions && (
-                <p className='cr-problem' id={errorId('instructions')}>
-                  {errors.instructions}
-                </p>
-              )}
+              <Problem id='instructions' error={errors.instructions} />
             </section>
 
             <section
@@ -339,7 +326,9 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
               aria-labelledby='section-meal-type'
             >
               <div className='cr-section-head'>
-                <h2 id='section-meal-type'>Meal type</h2>
+                <h2 id='section-meal-type'>
+                  Meal type{errors.mealType && <AlertCircleIcon aria-hidden='true' />}
+                </h2>
               </div>
               <div id='meal-types'>
                 <Chips
@@ -351,11 +340,7 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
                   describedBy={errors.mealType ? errorId('meal-type') : undefined}
                 />
               </div>
-              {errors.mealType && (
-                <p className='cr-problem' id={errorId('meal-type')}>
-                  {errors.mealType}
-                </p>
-              )}
+              <Problem id='meal-type' error={errors.mealType} />
               <details className='cr-fold'>
                 <summary>
                   <span>
