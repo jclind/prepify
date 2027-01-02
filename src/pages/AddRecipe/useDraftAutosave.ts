@@ -117,9 +117,8 @@ type Params = {
   isSignedIn: boolean
   // Whether a brand-new draft may be created for the current content. Gated on
   // the form holding any real content (see hasDraftableContent), so an
-  // all-default form doesn't spawn a throwaway draft. Only governs creation —
-  // an existing draft (draftId set) is always updated, so clearing fields
-  // still persists.
+  // all-default form doesn't spawn a throwaway draft. An existing draft is updated
+  // while it holds anything, and deleted once everything in it is cleared.
   canCreate: boolean
   // The current draft's id, or null until the first save creates one.
   draftId: string | null
@@ -146,6 +145,9 @@ type Params = {
   // param) so the next edit re-creates a fresh draft instead of retrying the
   // doomed PUT; it should also surface the message. See the 404 branch below.
   onDeletedElsewhere?: (message: string) => void
+  // Called after a draft with nothing left in it is deleted, with its id. The
+  // caller drops its own copy of the id, as above. Can run after the page is left.
+  onEmptied?: (id: string) => void
   // Called once after the user leaves the page, when this visit's work is safely
   // in a draft. The badge on the form is gone by then, so the caller says it
   // somewhere that outlives the page (a toast).
@@ -162,6 +164,9 @@ type DraftAutosave = {
   // screen is in it, or null if it couldn't be saved within `timeoutMs`. For a
   // caller about to leave the page with a link back to the draft.
   saveAndGetId: (timeoutMs?: number) => Promise<string | null>
+  // The same, for a caller that doesn't need a draft to come back to. True once
+  // nothing is left to save, which includes a draft deleted for being empty.
+  saveAll: (timeoutMs?: number) => Promise<boolean>
 }
 
 export function useDraftAutosave({
@@ -176,6 +181,7 @@ export function useDraftAutosave({
   onLimitReached,
   onConflict,
   onDeletedElsewhere,
+  onEmptied,
   onSavedOnLeave,
 }: Params): DraftAutosave {
   const [status, setStatus] = useState<DraftStatus>('idle')
@@ -245,11 +251,13 @@ export function useDraftAutosave({
   const onLimitReachedRef = useRef(onLimitReached)
   const onConflictRef = useRef(onConflict)
   const onDeletedElsewhereRef = useRef(onDeletedElsewhere)
+  const onEmptiedRef = useRef(onEmptied)
   const onSavedOnLeaveRef = useRef(onSavedOnLeave)
   onDraftCreatedRef.current = onDraftCreated
   onLimitReachedRef.current = onLimitReached
   onConflictRef.current = onConflict
   onDeletedElsewhereRef.current = onDeletedElsewhere
+  onEmptiedRef.current = onEmptied
   onSavedOnLeaveRef.current = onSavedOnLeave
 
   // Runs when the page unmounts and again when a save finishes after that. Only
@@ -259,6 +267,25 @@ export function useDraftAutosave({
     if (disabledRef.current || inFlightRef.current) return
     if (JSON.stringify(contentRef.current) !== lastSavedRef.current) return
     onSavedOnLeaveRef.current?.()
+  }
+
+  // Runs right after an empty version was saved. That save is what makes this safe:
+  // the server would have refused it if another tab had put something in the draft.
+  const deleteEmptyDraft = async (id: string) => {
+    try {
+      await DraftAPI.deleteDraft(id)
+    } catch (err) {
+      if (!isDraftDeletedError(err)) {
+        console.error('Failed to delete an empty draft:', err)
+        return false
+      }
+    }
+    draftIdRef.current = null
+    updatedAtRef.current = null
+    // Nothing is saved any more, so leaving shouldn't say so.
+    savedThisVisitRef.current = false
+    onEmptiedRef.current?.(id)
+    return true
   }
 
   const saveNow = async () => {
@@ -275,6 +302,7 @@ export function useDraftAutosave({
     )
       return
     const snapshot = JSON.stringify(contentRef.current)
+    const isEmptyVersion = !canCreateRef.current
     if (snapshot === lastSavedRef.current) return
     const id = draftIdRef.current
     // Creating a new draft requires draftable content (canCreate) and that
@@ -321,7 +349,10 @@ export function useDraftAutosave({
       if (persisted) {
         lastSavedRef.current = snapshot
         savedThisVisitRef.current = true
-        setStatus('saved')
+        // Cleared while an earlier version was saving? Then the save that follows
+        // this one deletes it.
+        const isEmpty = isEmptyVersion && !canCreateRef.current && !disabledRef.current
+        setStatus(id && isEmpty && (await deleteEmptyDraft(id)) ? 'idle' : 'saved')
       } else {
         // A null result means the request never went out (e.g. no auth), so the
         // draft was NOT saved. Surface it rather than falsely showing "saved",
@@ -515,12 +546,10 @@ export function useDraftAutosave({
     }
   }
 
-  // Saves anything not yet saved and returns the draft's id, for a caller that
-  // is about to leave and needs a link back to the draft. Null unless the draft
-  // holds everything on screen: the save failed, was refused (draft limit, an
-  // edit conflict, signed out), or is still running after `timeoutMs`. Waits
-  // out a save already in flight.
-  const saveAndGetId = async (timeoutMs = 5000): Promise<string | null> => {
+  // Saves anything not yet saved, waiting out a save already in flight. False when
+  // something on screen isn't saved: the save failed, was refused (draft limit, an
+  // edit conflict, signed out), or is still running after `timeoutMs`.
+  const saveAll = async (timeoutMs = 5000): Promise<boolean> => {
     const deadline = Date.now() + timeoutMs
     const save = async () => {
       while (Date.now() < deadline) {
@@ -535,10 +564,13 @@ export function useDraftAutosave({
       save(),
       new Promise(resolve => setTimeout(resolve, timeoutMs)),
     ])
-    const id = draftIdRef.current
     const allSaved = JSON.stringify(contentRef.current) === lastSavedRef.current
-    return id && allSaved && !inFlightRef.current ? id : null
+    return allSaved && !inFlightRef.current
   }
 
-  return { status, clearDraft, saveAndGetId }
+  // For a caller that is about to leave and needs a link back to the draft.
+  const saveAndGetId = async (timeoutMs?: number): Promise<string | null> =>
+    (await saveAll(timeoutMs)) ? draftIdRef.current : null
+
+  return { status, clearDraft, saveAndGetId, saveAll }
 }

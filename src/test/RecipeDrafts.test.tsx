@@ -267,6 +267,102 @@ describe('drafts menu on the create page', () => {
   })
 })
 
+describe('a draft with everything cleared', () => {
+  const clearTitle = async () => {
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: '' } })
+  }
+  const SAVED = { timeout: 3000 }
+
+  it('is deleted, and typing again starts a new one', async () => {
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'), SAVED)
+    // Saved first: the server refuses that if another tab has changed the draft.
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Draft saved')).toBeNull()
+    fireEvent.change(titleField(), { target: { value: 'Second try' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Second try' })
+        ),
+      SAVED
+    )
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the same title typed again after it was cleared mid-save', async () => {
+    let finishSave = (_: RecipeDraftType) => {}
+    mockedDraftAPI.updateDraft.mockReturnValueOnce(
+      new Promise(resolve => {
+        finishSave = resolve
+      })
+    )
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: 'Soup' } })
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1), SAVED)
+    fireEvent.change(titleField(), { target: { value: '' } })
+    await act(async () => finishSave(makeDraft({ title: 'Soup' })))
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'), SAVED)
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(2)
+    fireEvent.change(titleField(), { target: { value: 'Soup' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Soup' })
+        ),
+      SAVED
+    )
+  })
+
+  it('is kept when another tab has changed it', async () => {
+    mockedDraftAPI.updateDraft.mockRejectedValue(
+      new AxiosError('conflict', '409', undefined, undefined, {
+        status: 409,
+        data: { code: 'DRAFT_CONFLICT', error: 'Changed elsewhere' },
+      } as AxiosResponse)
+    )
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Changed elsewhere'), SAVED)
+    expect(mockedDraftAPI.deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it('is kept while anything else is in it', async () => {
+    mockedDraftAPI.getDraft.mockResolvedValue(makeDraft({ servings: 4 }))
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalled(), SAVED)
+    await screen.findByText('Draft saved')
+    expect(mockedDraftAPI.deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it("is deleted when the author leaves at once, and doesn't count as saved", async () => {
+    const { unmount } = renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    unmount()
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'))
+    await act(async () => {})
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("doesn't stop the author opening another draft", async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([
+      makeDraft(),
+      makeDraft({ _id: 'd-stew', title: 'Stew' }),
+    ])
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    fireEvent.click(screen.getByRole('button', { name: '2 drafts' }))
+    fireEvent.click(screen.getByRole('link', { name: /Stew/ }))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/add-recipe?draftId=d-stew'))
+    expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+})
+
 describe('AddRecipe draft autosave', () => {
   it('re-hydrates when the draft id changes in-place (drafts menu, no remount)', async () => {
     // The drafts menu navigates to /add-recipe?draftId=… while AddRecipe is

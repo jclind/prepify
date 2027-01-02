@@ -532,7 +532,17 @@ export function useRecipeForm(
   // an existing draft is unaffected.
   const canCreateDraft = hasDraftableContent(draftContent)
 
-  const { status: draftStatus, clearDraft, saveAndGetId } = useDraftAutosave({
+  // True once the form has unmounted. Before the autosave hook, so it's set by the
+  // time that saves on the way out.
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
+    }
+  }, [])
+
+  const { status: draftStatus, clearDraft, saveAndGetId, saveAll } = useDraftAutosave({
     content: draftContent,
     enabled: !isEditMode && hydrated,
     startsUnsaved: addedWhileLoading,
@@ -565,6 +575,22 @@ export function useRecipeForm(
       setSearchParams(next, { replace: true })
       toast.error(message)
     },
+    onEmptied: (id: string) => {
+      queryClient.setQueryData<RecipeDraftType[]>(['drafts'], drafts =>
+        drafts?.filter(draft => draft._id !== id)
+      )
+      queryClient.invalidateQueries({ queryKey: ['drafts'] })
+      // The URL belongs to another page by now.
+      if (goneRef.current) return
+      submitIdRef.current = null
+      setDraftId(null)
+      setDraftUpdatedAt(null)
+      // The form is blank again, so there's no photo to add back.
+      setResumedFromDraft(false)
+      const next = new URLSearchParams(searchParams)
+      next.delete('draftId')
+      setSearchParams(next, { replace: true })
+    },
     onSavedOnLeave: () => {
       // On the way to pick a username, that message already covers it.
       if (!leavingRef.current) toast.success('Draft saved.')
@@ -590,16 +616,9 @@ export function useRecipeForm(
   // save that failed after leaving would lose what was typed.
   const isPublishingRef = useRef(false)
   isPublishingRef.current = addRecipeLoading || publishOnce !== null
-  const goneRef = useRef(false)
-  useEffect(() => {
-    goneRef.current = false
-    return () => {
-      goneRef.current = true
-    }
-  }, [])
   const saveAndGoTo = async (path: string) => {
     const hasWork = hydrated && (!!draftId || canCreateDraft)
-    const isSaved = !hasWork || !!(await saveAndGetId())
+    const isSaved = !hasWork || (await saveAll())
     // Publish, or another way out, was clicked while this saved.
     if (isPublishingRef.current || leavingRef.current || goneRef.current) return
     if (!isSaved) {
