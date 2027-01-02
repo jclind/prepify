@@ -388,7 +388,7 @@ export function useRecipeForm(
     setHydrationRetry(n => n + 1)
   }
 
-  // Load the draft named in the URL. The resume banner and Back change it on the
+  // Load the draft named in the URL. The drafts menu and Back change it on the
   // same route, with no remount. If it now names another draft, or this form's
   // own never loaded, start over: what's on screen would be saved over the wrong
   // draft, or not at all.
@@ -585,6 +585,31 @@ export function useRecipeForm(
     setSearchParams(next, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId])
+
+  // Leaves for another draft, or the list of them, once everything here is saved. A
+  // save that failed after leaving would lose what was typed.
+  const isPublishingRef = useRef(false)
+  isPublishingRef.current = addRecipeLoading || publishOnce !== null
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
+    }
+  }, [])
+  const saveAndGoTo = async (path: string) => {
+    const hasWork = hydrated && (!!draftId || canCreateDraft)
+    const isSaved = !hasWork || !!(await saveAndGetId())
+    // Publish, or another way out, was clicked while this saved.
+    if (isPublishingRef.current || leavingRef.current || goneRef.current) return
+    if (!isSaved) {
+      toast.error("This recipe couldn't be saved as a draft, so it's still open.")
+      return
+    }
+    leavingRef.current = true
+    queryClient.invalidateQueries({ queryKey: ['drafts'] })
+    navigate(path)
+  }
 
   const [unreadablePrep, setUnreadablePrep] = useState(false)
   const [unreadableCook, setUnreadableCook] = useState(false)
@@ -862,6 +887,8 @@ export function useRecipeForm(
     draftId,
     draftLoadError,
     retryDraftLoad,
+    isDraftLoaded: hydrated,
+    saveAndGoTo,
     resumedFromDraft,
     addRecipeFormRef,
     // handlers

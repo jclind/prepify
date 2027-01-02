@@ -19,7 +19,7 @@ export const RECIPES_PATH = '/recipes'
 
 // Account sub-routes. `accountTabs` (src/pages/Account/components/accountTabs.tsx)
 // consumes these for its tab `to` fields, and the app-wide nav links (DesktopBar,
-// DesktopAccountMenu, the footer, and DraftResumeBanner) point at the same
+// DesktopAccountMenu, the footer, and DraftsMenu) point at the same
 // constants — so the account-page tab strip and the global nav can't drift apart.
 export const ACCOUNT_SAVED_RECIPES_PATH = '/account/saved-recipes'
 export const ACCOUNT_RATINGS_PATH = '/account/ratings'
