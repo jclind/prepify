@@ -131,8 +131,13 @@ $needed-line: 32px;
     }
   }
 
-  :is(input, textarea, select, button, .cr-photo) {
-    scroll-margin-block: $scroll-room 2rem;
+  // The bottom has room for the message under a list.
+  :is(input, textarea, select, button) {
+    scroll-margin-block: $scroll-room 7rem;
+  }
+
+  .cr-photo {
+    scroll-margin-block: $scroll-room 1rem;
   }
 
   // Fields
@@ -555,7 +560,7 @@ $needed-line: 32px;
 
     // Everything stays clear of the bar when it's scrolled to.
     :is(input, textarea, select, button, .cr-photo) {
-      scroll-margin-block: $scroll-room 11rem;
+      scroll-margin-block: $scroll-room 13rem;
     }
 
     .cr-bar {
