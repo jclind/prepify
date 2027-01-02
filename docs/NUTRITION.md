@@ -4,6 +4,10 @@
 are public domain. No network call, no key, no quota. The form asks for it through `POST
 /api/nutrition/details` when a recipe is saved, and the facts are stored on the recipe.
 
+The create page shows the same facts while a recipe is being written (`src/pages/AddRecipe/useLiveNutrition.ts`).
+It waits 2.5 seconds after the last ingredient change, because the route allows 30 lookups a minute per account and
+publishing needs one of them. Nothing it shows is saved.
+
 ## How a line becomes numbers
 
 1. The ingredient parser splits `2 cans (15 oz) black beans, drained` into an amount, a unit, a size and a

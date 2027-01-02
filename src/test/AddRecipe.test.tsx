@@ -1,6 +1,6 @@
 import React from 'react'
 import { vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HelmetProvider } from 'react-helmet-async'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -39,8 +39,14 @@ vi.mock('react-hot-toast', () => {
 })
 
 vi.mock('src/api/recipes', () => ({
-  default: { addRecipe: vi.fn(), editRecipe: vi.fn() },
+  default: { addRecipe: vi.fn(), editRecipe: vi.fn(), buildNutritionIngredients: () => [] },
   ADD_RECIPE_AUTH_ERROR: 'AUTH_ERROR',
+}))
+
+// jsdom can't decode or draw a photo.
+vi.mock('src/util/preparePhoto', async importOriginal => ({
+  ...(await importOriginal<typeof import('src/util/preparePhoto')>()),
+  preparePhoto: async (file: File) => file,
 }))
 
 vi.mock('src/api/auth', () => ({
@@ -72,41 +78,21 @@ vi.mock('src/api/drafts', () => ({
 
 vi.mock('react-top-loading-bar', () => ({ default: () => null }))
 
-// Strip the character-limit guard so tests can type any length string
-vi.mock('src/Components/Form/FormInput', () => ({
-  default: ({ val, setVal, placeholder, type, onEnter, onBlur }: any) => (
-    <input
-      type={type || 'text'}
-      placeholder={placeholder}
-      value={val ?? ''}
-      onChange={e => setVal(e.target.value)}
-      onKeyDown={e => { if (e.key === 'Enter' && onEnter) onEnter() }}
-      onBlur={onBlur}
-    />
+vi.mock('src/pages/AddRecipe/PhotoInput/PhotoInput', () => ({
+  default: ({ setPhoto, invalid }: any) => (
+    <>
+      <button
+        data-testid='set-image'
+        aria-invalid={invalid}
+        onClick={() => setPhoto(new File([''], 'photo.jpg', { type: 'image/jpeg' }))}
+      >
+        Set Image
+      </button>
+      <button data-testid='clear-image' onClick={() => setPhoto(undefined)}>
+        Clear Image
+      </button>
+    </>
   ),
-}))
-
-vi.mock('src/pages/AddRecipe/ImagePicker/ImagePicker', () => ({
-  default: ({ setImage }: any) => (
-    <button
-      data-testid='set-image'
-      onClick={() => setImage(new File([''], 'photo.jpg', { type: 'image/jpeg' }))}
-    >
-      Set Image
-    </button>
-  ),
-}))
-
-vi.mock('src/pages/AddRecipe/MealTypeSelector/MealTypeSelector', () => ({
-  default: ({ setMealTypes }: any) => (
-    <button data-testid='set-meal-type' onClick={() => setMealTypes(['dinner'])}>
-      Set Meal Type
-    </button>
-  ),
-}))
-
-vi.mock('src/pages/AddRecipe/CuisineSelector/CuisineSelector', () => ({
-  default: () => null,
 }))
 
 vi.mock('src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer', () => ({
@@ -209,13 +195,8 @@ vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
   ),
 }))
 
-vi.mock('src/pages/AddRecipe/TimeInput/TimeInput', () => ({
-  default: ({ setVal }: any) => (
-    <button data-testid='set-time' onClick={() => setVal({ hours: 0, minutes: 30 })}>
-      Set Time
-    </button>
-  ),
-}))
+const nameBox = () => screen.getByLabelText('Recipe name')
+const publishButton = () => screen.getByRole('button', { name: 'Publish' })
 
 const mockAddRecipe = RecipeAPI.addRecipe as ReturnType<typeof vi.fn>
 
@@ -235,20 +216,20 @@ const renderAddRecipe = (
 }
 
 const fillAllFields = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.type(screen.getByPlaceholderText('Name your recipe'), 'My Great Recipe')
+  await user.type(nameBox(), 'My Great Recipe')
   await user.click(screen.getByTestId('set-image'))
   await user.type(
-    screen.getByPlaceholderText('Describe it in a sentence or two'),
+    screen.getByLabelText(/^Description/),
     'A delicious recipe'
   )
   await user.type(
-    screen.getByPlaceholderText('How many does it make?'),
+    screen.getByLabelText('Servings'),
     '4'
   )
-  await user.click(screen.getAllByTestId('set-time')[0]) // PrepTime
+  await user.type(screen.getByLabelText('Prep time in minutes'), '30')
   await user.click(screen.getByTestId('add-ingredient'))
   await user.click(screen.getByTestId('add-instruction'))
-  await user.click(screen.getByTestId('set-meal-type'))
+  await user.click(screen.getByRole('button', { name: 'Dinner' }))
 }
 
 describe('AddRecipe form', () => {
@@ -278,10 +259,7 @@ describe('AddRecipe form', () => {
     const fillWithUnpriced = async (user: ReturnType<typeof userEvent.setup>) => {
       await fillAllFields(user)
       await user.click(screen.getByTestId('add-unpriced-ingredient'))
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-      await user.click(screen.getByText('Create Recipe'))
+      await user.click(publishButton())
     }
 
     it('asks before publishing, listing the line the author typed', async () => {
@@ -304,20 +282,17 @@ describe('AddRecipe form', () => {
     })
   })
 
-  it('clicking "Create Recipe" when valid calls RecipeAPI.addRecipe with the mapped payload and navigates', async () => {
+  it('clicking "Publish" when valid calls RecipeAPI.addRecipe with the mapped payload and navigates', async () => {
     const user = userEvent.setup()
     mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
     renderAddRecipe()
     await fillAllFields(user)
     // Trailing whitespace on the title must be trimmed out of the payload.
     await user.type(
-      screen.getByPlaceholderText('Name your recipe'),
+      nameBox(),
       '   '
     )
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
 
     // The submit maps form state → API payload (see useRecipeForm.handleSubmit):
@@ -329,7 +304,7 @@ describe('AddRecipe form', () => {
         description: 'A delicious recipe',
         servings: 4,
         prepTime: 30,
-        mealTypes: ['dinner'],
+        mealTypes: ['Dinner'],
       })
     )
     expect(payload.recipeImage).toBeInstanceOf(File)
@@ -350,41 +325,56 @@ describe('AddRecipe form', () => {
     draftDelete.mockReturnValueOnce(new Promise(() => {}))
     mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
     renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
-    await screen.findByText(/Drafts don't save your image/i)
+    await screen.findByText(/Drafts don't keep the photo/i)
     await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() => expect(draftDelete).toHaveBeenCalledWith('d1'))
     await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
     expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
   })
 
-  it('announces a field error and ties it to its input', async () => {
+  it('ties a missing field to its message, and lists what is missing by Publish', async () => {
     const user = userEvent.setup()
     renderAddRecipe()
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
 
-    expect(screen.getByText('Description is required')).toHaveAttribute('role', 'alert')
-    expect(
-      screen.getByPlaceholderText('Describe it in a sentence or two')
-    ).toHaveAccessibleDescription('Description is required')
+    expect(nameBox()).toBeInvalid()
+    expect(nameBox()).toHaveAccessibleDescription('Recipe name is required')
+    expect(screen.getByText(/Still needed/)).toHaveTextContent(
+      'Still needed: Recipe name and 6 more'
+    )
+    // The description is optional.
+    expect(screen.getByLabelText(/^Description/)).toBeValid()
   })
 
-  it('scrolls to the first field with an error, on every failed submit', async () => {
+  it('goes to the first field with an error, on every failed submit', async () => {
     const user = userEvent.setup()
-    const scroll = vi.fn()
-    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-      scroll(this.getAttribute('aria-labelledby'))
-    } as any
     renderAddRecipe()
-    await user.click(screen.getByText('Create Recipe'))
-    expect(scroll.mock.calls).toEqual([['section-title']])
+    await user.click(publishButton())
+    expect(nameBox()).toHaveFocus()
 
-    await user.type(screen.getByPlaceholderText('Name your recipe'), 'Soup')
-    await user.click(screen.getByText('Create Recipe'))
-    expect(scroll.mock.calls).toEqual([['section-title'], ['section-image-picker']])
+    await user.type(nameBox(), 'Soup')
+    await user.click(publishButton())
+    expect(screen.getByLabelText('Servings')).toHaveFocus()
+  })
+
+  it('goes to the photo when only that is missing, in the side panel too', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe()
+    await fillAllFields(user)
+    await user.click(screen.getByTestId('clear-image'))
+    await user.click(publishButton())
+    expect(screen.getByTestId('set-image')).toHaveFocus()
+  })
+
+  it('takes the author to a field named in the list', async () => {
+    const user = userEvent.setup()
+    renderAddRecipe()
+    await user.type(nameBox(), 'Soup')
+    await user.click(publishButton())
+    await user.type(screen.getByLabelText('Servings'), '4')
+    await user.click(screen.getByRole('button', { name: 'Prep time' }))
+    expect(screen.getByLabelText('Prep time in minutes')).toHaveFocus()
   })
 
   it('numbers the steps again on submit, skipping section labels', async () => {
@@ -393,7 +383,7 @@ describe('AddRecipe form', () => {
     renderAddRecipe()
     await fillAllFields(user)
     await user.click(screen.getByTestId('add-misnumbered-instructions'))
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
 
     expect(mockAddRecipe.mock.calls[0][0].instructions).toEqual([
@@ -408,10 +398,7 @@ describe('AddRecipe form', () => {
     mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: true })
     renderAddRecipe()
     await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     // Still navigates to the (owner-visible) recipe, but the notice replaces the
     // usual success toast so the owner knows it isn't public yet.
     await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
@@ -437,10 +424,7 @@ describe('AddRecipe form', () => {
     renderAddRecipe({ initialEntries: ['/add-recipe?draftId=d1'] })
     await waitFor(() => expect(draftGet).toHaveBeenCalled())
     await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() =>
       expect(navigateFn).toHaveBeenCalledWith('/create-username', {
         replace: true,
@@ -458,11 +442,8 @@ describe('AddRecipe form', () => {
     mockAddRecipe.mockResolvedValue({ status: 'username-required' })
     renderAddRecipe({ initialEntries: ['/add-recipe'] })
     await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
     expect(draftCreate).not.toHaveBeenCalled()
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() =>
       expect(navigateFn).toHaveBeenCalledWith('/create-username', {
         replace: true,
@@ -480,10 +461,7 @@ describe('AddRecipe form', () => {
     mockAddRecipe.mockResolvedValue({ status: 'username-required' })
     renderAddRecipe({ initialEntries: ['/add-recipe'] })
     await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
         USERNAME_REQUIRED_UNSAVED_MESSAGE,
@@ -491,7 +469,7 @@ describe('AddRecipe form', () => {
       )
     )
     expect(navigateFn).not.toHaveBeenCalled()
-    expect(screen.getByText('Create Recipe').closest('button')).not.toBeDisabled()
+    expect(publishButton()).not.toBeDisabled()
     consoleError.mockRestore()
   })
 
@@ -507,10 +485,7 @@ describe('AddRecipe form', () => {
     })
     renderAddRecipe()
     await fillAllFields(user)
-    await waitFor(() =>
-      expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-    )
-    await user.click(screen.getByText('Create Recipe'))
+    await user.click(publishButton())
     await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/recipes/new-1'))
     expect(toastSuccess).toHaveBeenCalledWith('Recipe published.')
     expect(toastBase).toHaveBeenCalledWith(
@@ -558,7 +533,7 @@ describe('AddRecipe form', () => {
       recipe: { _id: 'r0', status: 'published' },
       nutritionProblem: 'failed',
     })
-    await user.click(screen.getByText('Save Changes'))
+    await user.click(screen.getByText('Save changes'))
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
     expect(toastBase).toHaveBeenCalledWith(
       "Nutrition facts couldn't be updated this time. Edit the recipe later to try again.",
@@ -604,7 +579,7 @@ describe('AddRecipe form', () => {
       recipe: { _id: 'r0', status: 'published' },
       nutritionProblem: 'failed',
     })
-    await user.click(screen.getByText('Save Changes'))
+    await user.click(screen.getByText('Save changes'))
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Recipe updated.'))
     expect(toastBase).toHaveBeenCalledWith(
       "Nutrition facts couldn't be added this time. Edit the recipe later to try again.",
@@ -620,11 +595,8 @@ describe('AddRecipe form', () => {
       mockAddRecipe.mockReturnValue(new Promise(() => {}))
       renderAddRecipe()
       await fillAllFields(user)
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
 
-      const submitBtn = screen.getByText('Create Recipe').closest('button')!
+      const submitBtn = publishButton()!
       await user.click(submitBtn)
       // The button now renders a TailSpin instead of text; click the button directly.
       await user.click(submitBtn)
@@ -640,10 +612,7 @@ describe('AddRecipe form', () => {
       mockAddRecipe.mockResolvedValue({ status: 'auth-error' })
       renderAddRecipe()
       await fillAllFields(user)
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-      await user.click(screen.getByText('Create Recipe'))
+      await user.click(publishButton())
       // Match by intent ("session" or "sign in") rather than the exact string
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/session|sign in/i))
@@ -656,10 +625,7 @@ describe('AddRecipe form', () => {
       mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Not published.', unreachable: true })
       renderAddRecipe()
       await fillAllFields(user)
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-      await user.click(screen.getByText('Create Recipe'))
+      await user.click(publishButton())
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith(
           'Not published.',
@@ -690,10 +656,7 @@ describe('AddRecipe form', () => {
       const publish = async (user: ReturnType<typeof userEvent.setup>, result: object) => {
         mockAddRecipe.mockClear()
         mockAddRecipe.mockResolvedValue(result)
-        await waitFor(() =>
-          expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-        )
-        await user.click(screen.getByText('Create Recipe'))
+        await user.click(publishButton())
         await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
         return mockAddRecipe.mock.calls[0][2]
       }
@@ -761,10 +724,7 @@ describe('AddRecipe form', () => {
       mockAddRecipe.mockResolvedValue({ status: 'error', message: 'Failed to create recipe. Please try again.' })
       renderAddRecipe()
       await fillAllFields(user)
-      await waitFor(() =>
-        expect(screen.getByText('Create Recipe').closest('button')).toHaveClass('valid')
-      )
-      await user.click(screen.getByText('Create Recipe'))
+      await user.click(publishButton())
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith('Failed to create recipe. Please try again.')
       )
@@ -810,7 +770,7 @@ describe('AddRecipe form', () => {
       })
       const editRecipe = RecipeAPI.editRecipe as ReturnType<typeof vi.fn>
       editRecipe.mockResolvedValue({ status: 'success', recipe: { _id: 'r0', status: 'published' } })
-      await user.click(screen.getByText('Save Changes'))
+      await user.click(screen.getByText('Save changes'))
       expect(screen.queryByText('Prep time is required')).toBeNull()
       // The save goes through, still with 0 minutes of prep.
       await waitFor(() => expect(editRecipe).toHaveBeenCalledTimes(1))
@@ -819,34 +779,32 @@ describe('AddRecipe form', () => {
   })
 
   describe('submit gate while ingredient enrichment is in flight (bug-hunt M3)', () => {
-    it('blocks submission while a row is loading, then clears and submits once settled', async () => {
+    it('waits for a price that is still loading, then publishes by itself', async () => {
       const user = userEvent.setup()
       mockAddRecipe.mockResolvedValue({ status: 'success', id: 'new-1', pendingReview: false })
       renderAddRecipe()
       await fillAllFields(user)
       await user.click(screen.getByTestId('ingredient-loading'))
 
-      // Submitting mid-enrichment must not persist the recipe (it would store
-      // ingredientData:null and understate the serving price forever).
-      await user.click(screen.getByText('Create Recipe'))
+      // Publishing mid-lookup would store the recipe without that price.
+      await user.click(publishButton())
       expect(mockAddRecipe).not.toHaveBeenCalled()
-      expect(
-        screen.getByText(/ingredient details are still loading/i)
-      ).toBeInTheDocument()
-      // The block is transient, so the user is told to wait (neutral toast, not
-      // an error).
-      expect(toastBase).toHaveBeenCalledTimes(1)
-      expect(toastBase.mock.calls[0][0]).toMatch(/still loading/i)
+      const busy = screen.getByRole('button', { name: 'Saving the recipe' })
+      expect(busy).toBeDisabled()
 
-      // Enrichment settles → the field error clears reactively, no resubmit.
-      await user.click(screen.getByTestId('ingredient-settled'))
-      await waitFor(() =>
-        expect(
-          screen.queryByText(/ingredient details are still loading/i)
-        ).toBeNull()
-      )
-      await user.click(screen.getByText('Create Recipe'))
+      fireEvent.click(screen.getByTestId('ingredient-settled'))
       await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
+    })
+
+    it('does not wait for prices when something else is missing', async () => {
+      const user = userEvent.setup()
+      renderAddRecipe()
+      await fillAllFields(user)
+      await user.clear(nameBox())
+      await user.click(screen.getByTestId('ingredient-loading'))
+      await user.click(publishButton())
+      expect(nameBox()).toHaveFocus()
+      expect(publishButton()).toBeEnabled()
     })
 
     it('does not block on a row that settled as errored (informed degradation)', async () => {
@@ -857,7 +815,7 @@ describe('AddRecipe form', () => {
       // The row failed enrichment: the user has been told (row error + retry
       // affordance) and may still publish without price data.
       await user.click(screen.getByTestId('ingredient-errored'))
-      await user.click(screen.getByText('Create Recipe'))
+      await user.click(publishButton())
       await waitFor(() => expect(mockAddRecipe).toHaveBeenCalledTimes(1))
     })
   })
@@ -869,7 +827,7 @@ describe('AddRecipe form', () => {
       // Substantial content, no title — previously never autosaved (the create
       // gate was title-only), so a refresh/navigation lost all of it.
       await user.type(
-        screen.getByPlaceholderText('Describe it in a sentence or two'),
+        screen.getByLabelText(/^Description/),
         'Slow-simmered tomato base'
       )
       await user.click(screen.getByTestId('add-ingredient'))
@@ -909,7 +867,7 @@ describe('AddRecipe form', () => {
 
       // The user starts typing a title before the draft comes back.
       await user.type(
-        screen.getByPlaceholderText('Name your recipe'),
+        nameBox(),
         'My own title'
       )
 
@@ -930,11 +888,11 @@ describe('AddRecipe form', () => {
       // untouched description still hydrates from the draft.
       await waitFor(() =>
         expect(
-          screen.getByPlaceholderText('Describe it in a sentence or two')
+          screen.getByLabelText(/^Description/)
         ).toHaveValue('Draft description')
       )
       expect(
-        screen.getByPlaceholderText('Name your recipe')
+        nameBox()
       ).toHaveValue('My own title')
     })
   })
@@ -960,17 +918,17 @@ describe('AddRecipe form', () => {
 
       await tryAgain(user)
       await waitFor(() => expect(draftGet).toHaveBeenCalledTimes(2))
-      const title = screen.getByPlaceholderText('Name your recipe')
+      const title = nameBox()
       expect(title).not.toBeVisible()
       expect(
-        screen.queryByRole('button', { name: 'Create Recipe' })
+        screen.queryByRole('button', { name: 'Publish' })
       ).toBeNull()
 
       await tryAgain(user)
       await waitFor(() => expect(title).toBeVisible())
       expect(title).toHaveValue('Recovered draft')
       expect(
-        screen.getByPlaceholderText('Describe it in a sentence or two')
+        screen.getByLabelText(/^Description/)
       ).toHaveValue('from the server')
     })
 
@@ -991,7 +949,7 @@ describe('AddRecipe form', () => {
         )
       )
       expect(
-        screen.getByPlaceholderText('Name your recipe')
+        nameBox()
       ).toHaveValue('')
     })
   })

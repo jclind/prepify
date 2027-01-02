@@ -195,7 +195,7 @@ $max-width: 1400px;
 // Out of scope, kept bespoke (NOT on this ramp) — directional or multi-layer
 // shadows where the ramp geometry would be wrong: the two-layer add-ingredient
 // bar (index.scss), the horizontal off-canvas drawer (Recipes.scss), and the two
-// upward sticky-bar shadows (AccountStatusBanner / AddRecipeSummaryBar). The
+// upward sticky-bar shadows (AccountStatusBanner / AddRecipe). The
 // coloured field-focus glows (`box-shadow: 0 0 0 3px …`) are their own concern —
 // they live in the `@mixin focus-glow()` below, not on this neutral ramp.
 $elevation-1: 0 1px 3px rgba($primary-text, 0.14); //   hairline — toggle knobs, faint insets

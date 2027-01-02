@@ -1,156 +1,639 @@
 @use '../../helpers.scss' as s;
 
-// The footer carries a global top margin ($footer-margin) for breathing room
-// after page content. On the create/edit-recipe page the sticky summary bar now
-// sits flush at the bottom of the form, so that margin renders as an empty gap
-// between the bar and the footer. Cancel it for this page only (the bar provides
-// the visual separation) — scoped via :has so no global footer style is touched.
-.app-shell:has(.add-recipe-page) .site-footer {
+$hairline: #ececec;
+// Dark enough to see the box against the card (3.4:1 on white).
+$box-border: #8a8f96;
+// How much of the top of the window the fixed nav bar covers, once scrolled.
+$nav-cover: 5.5rem;
+// What stays clear above a field that's scrolled to: the nav bar and its label.
+$scroll-room: $nav-cover + 2.5rem;
+// The height of the "Still needed" line in the phone's bottom bar.
+$needed-line: 32px;
+
+// The phone's bottom bar sits against the footer, so its usual gap would show as
+// an empty strip between them.
+.app-shell:has(.add-recipe-page .cr-bar) .site-footer {
   margin-top: 0;
 }
 
 .add-recipe-page {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 2rem;
-  width: 100% !important;
-  max-width: 100% !important;
-  // Match the body / home / account background instead of overriding to the
-  // darker gray; the inner form card becomes white so it still reads as a
-  // distinct surface. Keep the global .page's top padding so the h1 sits at
-  // the same height as headers on other pages (e.g. Recipes).
-  background: s.$primary-background;
-  // The summary bar is now a sticky in-flow child (see AddRecipeSummaryBar.scss),
-  // so it reserves its own space at the end of the page — no bottom padding hack
-  // needed to clear a fixed overlay, and the footer below it stays reachable.
+  width: 100%;
+  max-width: 1160px;
+  padding-inline: 20px;
+  padding-bottom: 60px;
+  font-size: s.$text-base;
+  font-weight: 500;
+  line-height: 1.5;
 
-  .add-recipe-heading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
+  // The site's wide letter spacing makes a long list of short lines hard to scan.
+  * {
+    letter-spacing: 0.02em;
   }
 
-  h1 {
-    font-size: s.$text-3xl;
+  // :where() keeps these weaker than any class below.
+  :where(input, textarea, select, button:not(.btn)) {
+    font-size: inherit;
+    font-weight: inherit;
+    color: inherit;
+  }
+
+  :where(button:not(.btn)) {
+    border: 0;
+    background: none;
+  }
+
+  ul,
+  ol {
+    list-style: none;
+  }
+
+  p {
+    line-height: 1.5;
+  }
+
+  ::placeholder {
+    color: s.$tertiary-text;
+    opacity: 1;
+  }
+
+  .optional {
+    font-weight: 500;
+    color: s.$tertiary-text;
+  }
+
+  .cr-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    margin-bottom: 10px;
+
+    h1 {
+      font-size: s.$text-lg;
+      font-weight: 600;
+      color: s.$secondary-text;
+    }
+  }
+
+  .draft-resume-banner {
+    margin-bottom: 16px;
+  }
+
+  .cr-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 24px;
+  }
+
+  // minmax(0, …) here and below: a long word with no spaces would otherwise
+  // stretch the column, and the page with it.
+  .cr-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .cr-side {
+    position: sticky;
+    top: $nav-cover;
+    display: grid;
+    gap: 16px;
+
+    .cr-card {
+      padding: 18px 20px;
+    }
+
+    // A short window, or a zoomed-in one, can't fit the whole panel, and the
+    // photo's buttons would never scroll into view.
+    @media (max-height: 700px) {
+      position: static;
+    }
+  }
+
+  .cr-card {
+    min-width: 0;
+    padding: 24px 32px;
+    background: s.$white;
+    border-radius: s.$radius-3xl;
+    box-shadow: s.$elevation-2;
+
+    &.invalid h2 {
+      color: s.$error-red;
+    }
+
+    h2 svg {
+      width: 16px;
+      height: 16px;
+      margin-left: 6px;
+      vertical-align: -2px;
+    }
+  }
+
+  // The bottom has room for the message under a list.
+  :is(input, textarea, select, button) {
+    scroll-margin-block: $scroll-room 7rem;
+  }
+
+  .cr-photo {
+    scroll-margin-block: $scroll-room 1rem;
+  }
+
+  // Fields
+  .cr-field + .cr-field,
+  .cr-field + .cr-numbers {
+    margin-top: 16px;
+  }
+
+  .cr-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: s.$text-sm;
+    font-weight: 600;
+    color: s.$secondary-text;
+
+    label {
+      white-space: nowrap;
+    }
+
+    svg {
+      width: 14px;
+      height: 14px;
+      margin-left: 4px;
+      vertical-align: -2px;
+    }
+
+    .note {
+      font-weight: 500;
+      color: s.$tertiary-text;
+    }
+  }
+
+  .cr-box {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 11px 14px;
+    line-height: 1.5;
+    background-color: s.$white;
+    border: 1px solid $box-border;
+    border-radius: s.$border-radius;
+
+    &:focus {
+      outline: 0;
+      border-color: s.$secondary;
+      @include s.focus-glow;
+    }
+  }
+
+  textarea {
+    display: block;
+    resize: none;
+    field-sizing: content;
+  }
+
+  .cr-name {
+    min-height: 56px;
+    padding-block: 12px;
+    font-size: s.$text-xl;
     font-weight: 700;
-    text-align: center;
   }
 
-  // A failed submit scrolls to the first field with an error. Stop short of the
-  // desktop nav bar, which stays fixed over the top of the page.
-  .input-field {
-    scroll-margin-top: calc(#{s.$nav-height} + 1rem);
+  select.cr-box {
+    @include s.select-chevron;
   }
 
-  // Reminder shown on a resumed draft: the image isn't persisted in drafts, so
-  // prompt the user to re-add it before publishing.
-  .draft-image-hint {
+  .invalid {
+    .cr-label,
+    .cr-label label {
+      color: s.$error-red;
+    }
+
+    .cr-box {
+      border-color: s.$error-red;
+    }
+  }
+
+  .cr-problem {
+    margin-top: 6px;
+    font-size: s.$text-sm;
+    font-weight: 600;
+    color: s.$error-red;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .cr-numbers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+
+    .cr-field + .cr-field {
+      margin-top: 0;
+    }
+
+    .cr-box {
+      font-weight: 600;
+    }
+  }
+
+  .cr-unit {
+    position: relative;
+    display: block;
+
+    .unit {
+      position: absolute;
+      top: 0;
+      right: 13px;
+      line-height: 48px;
+      font-size: s.$text-sm;
+      color: s.$tertiary-text;
+      pointer-events: none;
+    }
+
+    &:has(.unit) .cr-box {
+      padding-right: 44px;
+    }
+  }
+
+  .cr-chips {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    button {
+      min-height: 38px;
+      padding: 0 14px;
+      font-size: s.$text-sm;
+      font-weight: 600;
+      color: s.$secondary-text;
+      background: s.$white;
+      border: 1px solid s.$gray-400;
+      border-radius: s.$radius-pill;
+      transition: border-color s.$hover-timing;
+
+      &:hover {
+        border-color: s.$secondary-text;
+      }
+
+      &[aria-pressed='true'] {
+        color: s.$white;
+        background: s.$primary-text;
+        border-color: s.$primary-text;
+      }
+    }
+  }
+
+  #meal-types {
+    margin-top: 8px;
+  }
+
+  .cr-fold {
+    margin: 24px 0 -12px;
+    border-top: 1px solid $hairline;
+
+    summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 60px;
+      padding: 10px 0;
+      font-weight: 600;
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &:focus-visible {
+        @include s.outline;
+      }
+
+      .chosen {
+        display: block;
+        font-size: s.$text-sm;
+        font-weight: 500;
+        color: s.$secondary-text;
+      }
+
+      svg {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        color: s.$secondary-text;
+      }
+    }
+
+    &[open] {
+      padding-bottom: 16px;
+
+      summary svg {
+        transform: rotate(180deg);
+      }
+
+      .chosen {
+        display: none;
+      }
+    }
+  }
+
+  // Cost, nutrition and publishing
+  .cr-cost {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    margin: 0 0 0.65rem;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 42px;
+
+    .amount {
+      font-weight: 600;
+      color: s.$secondary-text;
+      white-space: nowrap;
+    }
+
+    strong {
+      font-size: 1.625rem;
+      font-weight: 700;
+      color: s.$primary-accessible;
+      letter-spacing: 0;
+
+      &.none {
+        color: s.$tertiary-text;
+      }
+    }
+  }
+
+  .cr-chip-warning {
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: s.$text-fine;
+    font-weight: 700;
+    color: s.$chip-warning-amber-text;
+    white-space: nowrap;
+    background: s.$chip-warning-amber;
+    border: 1px solid s.$chip-warning-amber-border;
+    border-radius: s.$radius-md;
+
+    &:hover {
+      border-color: s.$chip-warning-amber-text;
+    }
+  }
+
+  .cr-nutrition {
+    dl {
+      display: grid;
+      grid-template-columns: repeat(4, auto);
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    // The number reads first, and a <dt> has to come before its <dd>.
+    dl > div {
+      display: flex;
+      flex-direction: column-reverse;
+    }
+
+    dt {
+      font-size: s.$text-fine;
+      color: s.$secondary-text;
+    }
+
+    dd {
+      font-size: 1.0625rem;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin-top: 10px;
+      font-size: s.$text-fine;
+      color: s.$secondary-text;
+    }
+  }
+
+  .cr-side .cr-nutrition {
+    margin-top: 10px;
+    padding-top: 14px;
+    border-top: 1px solid $hairline;
+  }
+
+  .cr-nutrition-inline {
+    margin-top: 6px;
+    padding-top: 14px;
+    border-top: 1px solid $hairline;
+
+    h3 {
+      margin-bottom: 8px;
+      font-size: s.$text-sm;
+      font-weight: 600;
+      color: s.$secondary-text;
+    }
+  }
+
+  .cr-needed {
+    font-size: s.$text-sm;
+    font-weight: 600;
+    color: s.$error-red;
+
+    button {
+      min-height: 28px;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+  }
+
+  // Kept even when there's nothing to say, so Publish never moves.
+  .cr-side .cr-needed {
+    min-height: 28px;
+    margin-block: 8px;
+    line-height: 28px;
+  }
+
+  .cr-publish {
+    display: grid;
+    gap: 6px;
+
+    .btn {
+      min-height: 50px;
+      font-size: s.$text-md;
+      font-weight: 700;
+    }
+
+    .btn--primary {
+      color: s.$white;
+    }
+
+    .btn--ghost {
+      min-height: 40px;
+      font-size: s.$text-base;
+      font-weight: 600;
+    }
+  }
+
+  .cr-photo-hint {
+    margin-top: 10px;
     font-size: s.$text-sm;
     color: s.$secondary-text;
 
-    .icon {
-      flex-shrink: 0;
-      font-size: s.$text-md;
+    svg {
+      width: 15px;
+      height: 15px;
+      vertical-align: -2px;
       color: s.$primary;
     }
   }
 
-  .container {
-    display: flex;
-    justify-content: center;
-    max-width: 800px;
-    width: 95%;
-    background: s.$white;
-    border-radius: s.$border-radius;
-    // f02: generous, airy vertical rhythm.
-    padding: 64px 0 48px;
+  @include s.below(s.$bp-3xl) {
+    padding-inline: 0;
+    padding-bottom: 0;
 
-    .container-inner {
-      max-width: 540px;
-      width: 100%;
-      padding: 0 1.5rem;
+    .cr-heading {
+      padding: 0 16px;
 
-      // Each section gets generous breathing room from the next.
-      .input-field {
-        position: relative;
+      .btn {
+        min-height: 44px;
+        padding-inline: 0;
+      }
+    }
 
-        &:not(:last-child) {
-          margin-bottom: 2.75rem;
+    .draft-resume-banner {
+      width: auto;
+      margin-inline: 16px;
+    }
+
+    .cr-columns {
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: 24px;
+    }
+
+    .cr-main {
+      gap: 10px;
+    }
+
+    .cr-card {
+      padding: 16px;
+      border-radius: 0;
+      box-shadow: none;
+
+      &:last-child {
+        padding-bottom: $needed-line + 8px;
+      }
+    }
+
+    .cr-photo-field {
+      margin-top: 18px;
+    }
+
+    .cr-numbers {
+      // "Cook (optional)" is the longest label.
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+      gap: 10px;
+
+      .cr-label * {
+        letter-spacing: 0;
+      }
+    }
+
+    .cr-box,
+    .cr-add textarea,
+    .cr-step,
+    .cr-row-edit {
+      font-size: s.$text-md;
+    }
+
+    .cr-name {
+      font-size: s.$text-xl;
+    }
+
+    .cr-chips button {
+      min-height: 44px;
+    }
+
+    // Everything stays clear of the bar when it's scrolled to.
+    :is(input, textarea, select, button, .cr-photo) {
+      scroll-margin-block: $scroll-room 13rem;
+    }
+
+    .cr-bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 15;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 4px 16px;
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+      background: s.$white;
+      // Upward, like the site's other bottom bars.
+      box-shadow: 0 -1px 8px rgba(s.$primary-text, 0.14);
+
+      // At the end of the page the bar no longer floats. Its extra line goes
+      // over the room below the last card, so Publish stays where it is.
+      &:has(.cr-needed:not(:empty)) {
+        margin-top: -$needed-line;
+      }
+
+      .cr-cost {
+        grid-area: 2 / 1;
+        justify-content: start;
+        gap: 4px 10px;
+
+        strong {
+          font-size: 1.375rem;
         }
       }
 
-      // Section label styled like the recipe page: orange uppercase label
-      // followed by a divider rule (+ optional "Required" tag).
-      .section-header {
-        display: flex;
-        align-items: center;
-        gap: 0.7rem;
-        margin-bottom: 1rem;
+      .cr-needed {
+        grid-area: 1 / 1 / 2 / 3;
 
-        .text {
-          color: s.$primary-accessible;
-          font-weight: 700;
-          font-size: s.$text-md;
-          text-transform: uppercase;
-          letter-spacing: 0.08em;
-          white-space: nowrap;
+        &:empty {
+          display: none;
         }
-        .divider {
-          flex: 1;
-          height: 1px;
-          background: s.$gray-400;
-        }
-        .optional {
-          font-size: s.$text-caption;
-          font-weight: 600;
-          text-transform: uppercase;
-          letter-spacing: 0.06em;
-          color: s.$tertiary-text;
+
+        line-height: $needed-line;
+
+        button {
+          min-height: $needed-line;
         }
       }
 
-      // f02: slightly larger, airier inputs. Scoped to this page so the shared
-      // FormInput / RecipeFormTextArea stay unchanged elsewhere.
-      .form-input .input-container {
-        height: 48px;
-      }
-      .form-input,
-      .recipe-form-textarea {
-        .input-container {
-          input,
-          textarea {
-            font-size: s.$text-md;
-            border-radius: s.$border-radius;
-          }
-          textarea {
-            min-height: 8ch;
-          }
+      .cr-publish {
+        grid-area: 2 / 2;
+
+        .btn {
+          min-height: 44px;
+          padding-inline: 22px;
         }
       }
     }
   }
 
-  .form-error {
-    margin-bottom: 0.5rem;
-  }
+  @include s.below(360px) {
+    .cr-numbers {
+      // "16h 39m" needs more room than "1000".
+      grid-template-columns: minmax(0, 0.75fr) minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 8px;
 
-  @include s.below(s.$bp-lg) {
-    .container {
-      padding: 40px 0 32px;
+      .cr-box {
+        padding-inline: 8px;
+        letter-spacing: 0;
+      }
 
-      .container-inner {
-        padding: 0 1rem;
+      .cr-unit .unit {
+        right: 8px;
+      }
 
-        .input-field:not(:last-child) {
-          margin-bottom: 2rem;
-        }
+      .cr-unit:has(.unit) .cr-box {
+        padding-right: 36px;
       }
     }
   }

@@ -68,7 +68,7 @@ const UserRecipes = lazyRoute(
 )
 const Drafts = lazyRoute(() => import('src/pages/Account/Drafts/Drafts'))
 
-// Recipe editor — the heaviest split (drag-and-drop + react-select live here).
+// Recipe editor. It brings in the ingredient parser.
 const loadAddRecipe = () => import('src/pages/AddRecipe/AddRecipe')
 const AddRecipe = lazyRoute(loadAddRecipe)
 const EditRecipe = lazyRoute(() => import('src/pages/EditRecipe/EditRecipe'))

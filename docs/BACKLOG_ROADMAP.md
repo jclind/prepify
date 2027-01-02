@@ -3180,4 +3180,9 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   fixes typing and keyboard bugs on the create recipe page. Codex reviewed both nutrition PRs. Released in
   [#580](https://github.com/jclind/prepify/pull/580); `/version` showed `4a94b82`.
 - **2027-01-01** — 1.2.35 on `development`: [#584](https://github.com/jclind/prepify/pull/584) moves to ingredient parser 2.5.1, which prices common
-  vegetables and gochujang by the cup or spoon. Not released yet.
+  vegetables and gochujang by the cup or spoon. Released in [#585](https://github.com/jclind/prepify/pull/585); `/version` showed `71fd802`.
+- **2027-01-01** — 1.2.36 on `development`: [#586](https://github.com/jclind/prepify/pull/586) rebuilds the create recipe page, which also edits recipes. The sections are
+  separate cards with the cost, nutrition, photo and Publish beside them, a pasted list becomes one line per row, and photos can
+  be moved and zoomed in their 4:3 frame. `react-select` and `@hello-pangea/dnd` are gone. The recipe and draft fields didn't
+  change. Codex reviewed it twice. [#588](https://github.com/jclind/prepify/pull/588) redraws every recipe and profile photo before upload, so
+  the GPS position a phone adds doesn't go with it. Not released yet.

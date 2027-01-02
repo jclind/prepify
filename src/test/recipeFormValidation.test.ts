@@ -67,12 +67,12 @@ describe('validateRecipeForm', () => {
       instructions: [],
       mealTypes: [],
     })
-    expect(errors.title).toBe('Title is required')
-    expect(errors.image).toBe('Image is required')
-    expect(errors.description).toBe('Description is required')
-    expect(errors.servings).toBe('Servings amount is required')
+    expect(errors.title).toBe('Recipe name is required')
+    expect(errors.image).toBe('Photo is required')
+    expect(errors.description).toBeUndefined()
+    expect(errors.servings).toBe('Servings are required')
     expect(errors.prepTime).toBe('Prep time is required')
-    expect(errors.ingredients).toBe('Recipe must contain ingredients')
+    expect(errors.ingredients).toBe('Ingredients are required')
     expect(errors.instructions).toBe('Instructions are required')
     expect(errors.mealType).toBe('Meal type is required')
     expect(isRecipeFormValid(errors)).toBe(false)
@@ -91,17 +91,10 @@ describe('validateRecipeForm', () => {
     // Regression: `!form.title` let an all-spaces title through (truthy string),
     // publishing a recipe with a blank <h1>. The check now trims first.
     const errors = validateRecipeForm({ ...validForm(), title: '     ' })
-    expect(errors.title).toBe('Title is required')
+    expect(errors.title).toBe('Recipe name is required')
     expect(isRecipeFormValid(errors)).toBe(false)
     // Surrounding whitespace on an otherwise-valid title is fine (trimmed on submit).
     expect(validateRecipeForm({ ...validForm(), title: '  Soup  ' }).title).toBeUndefined()
-  })
-
-  it('treats a whitespace-only description as missing', () => {
-    // Mirrors the whitespace-title rule: `!form.description` let '   ' through.
-    const errors = validateRecipeForm({ ...validForm(), description: '   ' })
-    expect(errors.description).toBe('Description is required')
-    expect(isRecipeFormValid(errors)).toBe(false)
   })
 
   it('caps the title length', () => {
@@ -111,7 +104,7 @@ describe('validateRecipeForm', () => {
       ...validForm(),
       title: 'A'.repeat(TITLE_MAX_LENGTH + 1),
     })
-    expect(tooLong.title).toBe(`Title cannot exceed ${TITLE_MAX_LENGTH} characters`)
+    expect(tooLong.title).toBe(`Recipe name cannot exceed ${TITLE_MAX_LENGTH} characters`)
   })
 
   it('caps the description length', () => {
@@ -168,10 +161,10 @@ describe('validateRecipeForm', () => {
 
   it('treats an empty servings string as missing, and "0" as an invalid whole number', () => {
     expect(validateRecipeForm({ ...validForm(), servings: '' }).servings).toBe(
-      'Servings amount is required'
+      'Servings are required'
     )
     expect(validateRecipeForm({ ...validForm(), servings: '0' }).servings).toBe(
-      'Servings must be a whole number of at least 1'
+      'Use a whole number, 1 to 1,000'
     )
   })
 
@@ -181,10 +174,10 @@ describe('validateRecipeForm', () => {
     // servings must be a positive integer (>= 1).
     expect(
       validateRecipeForm({ ...validForm(), servings: '-2' }).servings
-    ).toBe('Servings must be a whole number of at least 1')
+    ).toBe('Use a whole number, 1 to 1,000')
     expect(
       validateRecipeForm({ ...validForm(), servings: '1.5' }).servings
-    ).toBe('Servings must be a whole number of at least 1')
+    ).toBe('Use a whole number, 1 to 1,000')
     expect(
       validateRecipeForm({ ...validForm(), servings: '1' }).servings
     ).toBeUndefined()
@@ -199,32 +192,10 @@ describe('validateRecipeForm', () => {
     ).toBeUndefined()
   })
 
-  it('blocks submission while ingredient enrichment is still in flight', () => {
-    const errors = validateRecipeForm({
-      ...validForm(),
-      ingredientsPending: true,
-    })
-    expect(errors.ingredients).toMatch(/still loading/i)
-    expect(isRecipeFormValid(errors)).toBe(false)
-  })
-
-  it('does not block once enrichment settled (flag false or omitted)', () => {
-    expect(
-      validateRecipeForm({ ...validForm(), ingredientsPending: false })
-        .ingredients
-    ).toBeUndefined()
-    expect(validateRecipeForm(validForm()).ingredients).toBeUndefined()
-  })
-
-  it('an empty ingredient list wins over the pending flag', () => {
-    // Pending implies an optimistic row exists, but if the list is empty the
-    // required-field message is the actionable one.
-    const errors = validateRecipeForm({
-      ...validForm(),
-      ingredients: [],
-      ingredientsPending: true,
-    })
-    expect(errors.ingredients).toBe('Recipe must contain ingredients')
+  it('stops on a time box left holding something else, even the optional one', () => {
+    const errors = validateRecipeForm({ ...validForm(), prepTime: null, unreadablePrep: true, unreadableCook: true })
+    expect(errors.prepTime).toMatch(/Try 90/)
+    expect(errors.cookTime).toMatch(/Try 90/)
   })
 })
 
@@ -234,6 +205,14 @@ it("doesn't count section names as ingredients or steps", () => {
     ingredients: [{ label: 'For the sauce', id: 'a' }],
     instructions: [{ label: 'The night before', id: 'b' }],
   })
-  expect(errors.ingredients).toBe('Recipe must contain ingredients')
+  expect(errors.ingredients).toBe('Ingredients are required')
+  expect(errors.instructions).toBe('Instructions are required')
+})
+
+it("doesn't count blank steps", () => {
+  const errors = validateRecipeForm({
+    ...validForm(),
+    instructions: [{ id: 'a', content: '  ', index: 1 }],
+  })
   expect(errors.instructions).toBe('Instructions are required')
 })
