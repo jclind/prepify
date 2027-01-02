@@ -175,9 +175,10 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
               <DraftSaveStatus status={form.draftStatus} />
               <DraftsMenu
                 currentId={form.draftId}
-                currentTitle={form.title}
-                disabled={form.addRecipeLoading}
-                onOpen={form.openDraft}
+                currentTitle={form.isDraftLoaded ? form.title : undefined}
+                // Text typed while a draft loads isn't saved until it has.
+                disabled={form.addRecipeLoading || (!form.isDraftLoaded && !form.draftLoadError)}
+                onGo={form.saveAndGoTo}
               />
             </>
           )}

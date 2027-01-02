@@ -25,17 +25,18 @@ const editedOn = (updatedAt: string) => {
 }
 
 type DraftsMenuProps = {
-  // The draft on screen, if there is one yet, and its name as typed so far.
+  // The draft on screen, if there is one yet, and its name as typed so far. No name
+  // until it has loaded.
   currentId: string | null
-  currentTitle: string
+  currentTitle?: string
   disabled: boolean
-  onOpen: (id: string) => void
+  onGo: (path: string) => void
 }
 
 // The button beside the create page's heading that lists the user's drafts.
 // Nothing shows until there's a draft to switch to. It's a button with a panel of
 // links, not an ARIA menu, for the same reasons as DesktopAccountMenu.
-const DraftsMenu: FC<DraftsMenuProps> = ({ currentId, currentTitle, disabled, onOpen }) => {
+const DraftsMenu: FC<DraftsMenuProps> = ({ currentId, currentTitle, disabled, onGo }) => {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -68,10 +69,20 @@ const DraftsMenu: FC<DraftsMenuProps> = ({ currentId, currentTitle, disabled, on
   const others = drafts.filter(draft => draft._id !== currentId)
   if (others.length === 0) return null
 
-  // The typed name is empty while the draft loads.
-  const currentName = currentTitle || drafts.find(draft => draft._id === currentId)?.title
+  const currentName = currentTitle ?? drafts.find(draft => draft._id === currentId)?.title
   const count = others.length + (currentId ? 1 : 0)
   const isOpen = open && !disabled
+
+  const linkTo = (path: string) => ({
+    to: path,
+    onClick: (e: React.MouseEvent) => {
+      // A new tab leaves this page as it is.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      setOpen(false)
+      onGo(path)
+    },
+  })
 
   return (
     <div
@@ -104,23 +115,14 @@ const DraftsMenu: FC<DraftsMenuProps> = ({ currentId, currentTitle, disabled, on
           )}
           {others.slice(0, currentId ? MAX_ROWS - 1 : MAX_ROWS).map(draft => (
             <li key={draft._id}>
-              <Link
-                to={`/add-recipe?draftId=${draft._id}`}
-                onClick={e => {
-                  // A new tab leaves this page as it is.
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                  e.preventDefault()
-                  setOpen(false)
-                  onOpen(draft._id)
-                }}
-              >
+              <Link {...linkTo(`/add-recipe?draftId=${draft._id}`)}>
                 <span className='name'>{draftName(draft.title)}</span>{' '}
                 <span className='when'>{editedOn(draft.updatedAt)}</span>
               </Link>
             </li>
           ))}
         </ul>
-        <Link to={ACCOUNT_DRAFTS_PATH} className='all'>
+        <Link {...linkTo(ACCOUNT_DRAFTS_PATH)} className='all'>
           All drafts
         </Link>
       </div>
