@@ -66,18 +66,33 @@ $needed-line: 32px;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: 32px;
+    min-height: 36px;
     margin-bottom: 10px;
 
     h1 {
+      margin-right: auto;
       font-size: s.$text-lg;
       font-weight: 600;
       color: s.$secondary-text;
     }
   }
 
-  .draft-resume-banner {
-    margin-bottom: 16px;
+  // No room for the save status between the heading and the drafts button, so it
+  // gets a line of its own, kept free while it's empty.
+  @include s.below(s.$bp-md) {
+    .cr-heading:has(.draft-save-status) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 36px 20px;
+      margin-top: -16px;
+      margin-bottom: 6px;
+    }
+
+    .draft-save-status {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      justify-content: flex-start;
+    }
   }
 
   .cr-columns {
@@ -503,11 +518,6 @@ $needed-line: 32px;
         min-height: 44px;
         padding-inline: 0;
       }
-    }
-
-    .draft-resume-banner {
-      width: auto;
-      margin-inline: 16px;
     }
 
     .cr-columns {

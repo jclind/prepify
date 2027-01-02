@@ -1,0 +1,110 @@
+@use '../../helpers.scss' as s;
+
+.add-recipe-page .cr-drafts {
+  position: relative;
+  flex-shrink: 0;
+
+  .cr-drafts-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid s.$gray-500;
+    border-radius: s.$radius-lg;
+    background: s.$white;
+    color: s.$primary-text;
+    font-family: inherit;
+    font-size: s.$text-sm;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color s.$hover-timing;
+
+    // A 44px tap target in the same 36px row.
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -5px;
+    }
+
+    &:hover,
+    &[aria-expanded='true'] {
+      border-color: s.$primary-text;
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+
+    svg {
+      font-size: s.$text-md;
+    }
+  }
+
+  .cr-drafts-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    box-sizing: border-box;
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    padding: 6px;
+    border: 1px solid s.$gray-300;
+    border-radius: s.$radius-xl;
+    background: s.$white;
+    box-shadow: s.$elevation-4;
+    font-size: s.$text-sm;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  li > a,
+  .current,
+  .all {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: s.$radius-md;
+    color: s.$primary-text;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  li > a:hover,
+  .all:hover {
+    background: s.$gray-200;
+  }
+
+  .name {
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .when {
+    flex-shrink: 0;
+    color: s.$tertiary-text;
+  }
+
+  .all {
+    position: relative;
+    margin-top: 13px;
+    color: s.$secondary-text;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -7px 0 auto;
+      border-top: 1px solid s.$gray-300;
+    }
+  }
+}

@@ -26,7 +26,7 @@ import TimeField from 'src/pages/AddRecipe/fields/TimeField'
 import GrowingTextarea from 'src/pages/AddRecipe/lists/GrowingTextarea'
 import { Cost, Nutrition, Publish, StillNeeded } from 'src/pages/AddRecipe/RecipeSummary'
 import DraftSaveStatus from 'src/pages/AddRecipe/DraftSaveStatus'
-import DraftResumeBanner from 'src/pages/AddRecipe/DraftResumeBanner'
+import DraftsMenu from 'src/pages/AddRecipe/DraftsMenu'
 import UnpricedIngredientsModal from 'src/pages/AddRecipe/UnpricedIngredientsModal'
 import { useLiveNutrition } from 'src/pages/AddRecipe/useLiveNutrition'
 import { useRecipeForm } from 'src/pages/AddRecipe/useRecipeForm'
@@ -170,7 +170,18 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
         />
         <div className='cr-heading'>
           <h1>{isEditMode ? 'Edit recipe' : 'Create recipe'}</h1>
-          {!isEditMode && <DraftSaveStatus status={form.draftStatus} />}
+          {!isEditMode && (
+            <>
+              <DraftSaveStatus status={form.draftStatus} />
+              <DraftsMenu
+                currentId={form.draftId}
+                currentTitle={form.isDraftLoaded ? form.title : undefined}
+                // Text typed while a draft loads isn't saved until it has.
+                disabled={form.addRecipeLoading || (!form.isDraftLoaded && !form.draftLoadError)}
+                onGo={form.saveAndGoTo}
+              />
+            </>
+          )}
           {/* The bottom bar has no room for it. */}
           {isOneColumn && cancel && (
             <button
@@ -183,7 +194,6 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
             </button>
           )}
         </div>
-        {!isEditMode && !form.draftId && <DraftResumeBanner />}
         {form.draftLoadError && (
           <EmptyState
             icon={<AlertCircleIcon />}
@@ -407,7 +417,11 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
 
 const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
   const [formKey, setFormKey] = useState(0)
-  const startOver = useCallback(() => setFormKey(n => n + 1), [])
+  const startOver = useCallback(() => {
+    setFormKey(n => n + 1)
+    // ScrollToTop only sees a new path, and this is the same one.
+    document.body.scrollTop = 0
+  }, [])
   return (
     <RecipeForm
       key={formKey}

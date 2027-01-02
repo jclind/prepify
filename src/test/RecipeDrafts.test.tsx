@@ -133,9 +133,284 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('drafts menu on the create page', () => {
+  const daysAgo = (n: number) => String(Date.now() - n * 86_400_000)
+  const stew = makeDraft({ _id: 'd-stew', title: 'Stew', updatedAt: daysAgo(0) })
+  const chili = makeDraft({ _id: 'd-chili', title: ' ', updatedAt: daysAgo(400) })
+  const openMenu = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name }))
+  }
+
+  it('shows nothing without drafts, or when the only one is already open', async () => {
+    const { unmount } = renderAt(<AddRecipe />)
+    await waitFor(() => expect(mockedDraftAPI.listDrafts).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: /draft/ })).toBeNull()
+    unmount()
+
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew])
+    mockedDraftAPI.getDraft.mockResolvedValue(stew)
+    renderAt(<AddRecipe />, '/add-recipe?draftId=d-stew')
+    await waitFor(() => expect(titleField()).toHaveValue('Stew'))
+    expect(screen.queryByRole('button', { name: /draft/ })).toBeNull()
+  })
+
+  it('lists drafts by name and day, and opens one at once from a blank form', async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew, chili])
+    renderAt(<AddRecipe />)
+    await openMenu('2 drafts')
+    expect(screen.getByRole('link', { name: 'Stew Today' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'All drafts' })).toHaveAttribute(
+      'href',
+      '/account/drafts'
+    )
+    fireEvent.click(screen.getByRole('link', { name: /^Untitled draft \w+ \d+, \d{4}$/ }))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/add-recipe?draftId=d-chili'))
+    expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
+  })
+
+  it('shows five at most, with the open one first and not a link', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => makeDraft({ _id: `d${i}`, title: `Soup ${i}` }))
+    mockedDraftAPI.listDrafts.mockResolvedValue(many)
+    mockedDraftAPI.getDraft.mockResolvedValue(many[3])
+    renderAt(<AddRecipe />, '/add-recipe?draftId=d3')
+    await waitFor(() => expect(titleField()).toHaveValue('Soup 3'))
+    await openMenu('8 drafts')
+    const rows = screen.getAllByRole('listitem').map(row => row.textContent)
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toBe('Soup 3 Open now')
+    expect(screen.queryByRole('link', { name: /Soup 3/ })).toBeNull()
+    fireEvent.change(titleField(), { target: { value: '' } })
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Untitled draft')
+  })
+
+  it('closes on Escape and puts focus back on the button', async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew])
+    renderAt(<AddRecipe />)
+    await openMenu('1 draft')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('link', { name: /Stew/ })).toBeNull()
+    expect(screen.getByRole('button', { name: '1 draft' })).toHaveFocus()
+  })
+
+  it('saves what was just typed before it opens another draft', async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew])
+    let finishSave = (_: RecipeDraftType) => {}
+    mockedDraftAPI.createDraft.mockReturnValue(
+      new Promise(resolve => {
+        finishSave = resolve
+      })
+    )
+    renderAt(<AddRecipe />)
+    fireEvent.change(titleField(), { target: { value: 'Half typed' } })
+    await openMenu('1 draft')
+    fireEvent.click(screen.getByRole('link', { name: /Stew/ }))
+    await waitFor(() =>
+      expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Half typed' })
+      )
+    )
+    expect(navigateFn).not.toHaveBeenCalled()
+    await act(async () => finishSave(makeDraft({ _id: 'd-new', title: 'Half typed' })))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/add-recipe?draftId=d-stew'))
+  })
+
+  it("keeps the recipe open when it can't be saved", async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew])
+    mockedDraftAPI.createDraft.mockRejectedValue(new Error('down'))
+    renderAt(<AddRecipe />)
+    fireEvent.change(titleField(), { target: { value: 'Half typed' } })
+    await openMenu('1 draft')
+    fireEvent.click(screen.getByRole('link', { name: /Stew/ }))
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/still open/)))
+    await openMenu('1 draft')
+    fireEvent.click(screen.getByRole('link', { name: 'All drafts' }))
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2))
+    expect(navigateFn).not.toHaveBeenCalled()
+    expect(titleField()).toHaveValue('Half typed')
+    consoleError.mockRestore()
+  })
+
+  it("can't switch while the open draft is still loading", async () => {
+    let load = (_: RecipeDraftType) => {}
+    mockedDraftAPI.getDraft.mockReturnValue(
+      new Promise(resolve => {
+        load = resolve
+      })
+    )
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew, chili])
+    renderAt(<AddRecipe />, '/add-recipe?draftId=d-stew')
+    expect(await screen.findByRole('button', { name: '2 drafts' })).toBeDisabled()
+    await act(async () => load(stew))
+    expect(screen.getByRole('button', { name: '2 drafts' })).toBeEnabled()
+  })
+
+  it("doesn't pull the author back if they left while it saved", async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([stew])
+    let finishSave = (_: RecipeDraftType) => {}
+    mockedDraftAPI.createDraft.mockReturnValue(
+      new Promise(resolve => {
+        finishSave = resolve
+      })
+    )
+    const { unmount } = renderAt(<AddRecipe />)
+    fireEvent.change(titleField(), { target: { value: 'Half typed' } })
+    await openMenu('1 draft')
+    fireEvent.click(screen.getByRole('link', { name: /Stew/ }))
+    await waitFor(() => expect(mockedDraftAPI.createDraft).toHaveBeenCalled())
+    unmount()
+    await act(async () => {
+      finishSave(makeDraft({ _id: 'd-new' }))
+      await new Promise(resolve => setTimeout(resolve, 300))
+    })
+    expect(navigateFn).not.toHaveBeenCalled()
+  })
+})
+
+describe('a new recipe while a draft is open', () => {
+  // What "Create Recipe" in the nav does, and Back to a blank create page.
+  const Harness: React.FC = () => {
+    const [searchParams, setSearchParams] = useSearchParams()
+    return (
+      <>
+        <button onClick={() => setSearchParams({})}>Create Recipe</button>
+        <output>{searchParams.get('draftId')}</output>
+        <AddRecipe />
+      </>
+    )
+  }
+
+  it('starts blank, with the open draft saved first and left alone after', async () => {
+    renderAt(<Harness />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: 'Old, edited' } })
+    fireEvent.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(titleField()).toHaveValue(''))
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1))
+    expect(mockedDraftAPI.updateDraft.mock.calls[0][1]).toMatchObject({ title: 'Old, edited' })
+
+    fireEvent.change(titleField(), { target: { value: 'Brand new' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Brand new' })
+        ),
+      { timeout: 3000 }
+    )
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
+    expect(mockedDraftAPI.deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it('starts blank from a draft first saved on this visit too', async () => {
+    mockedDraftAPI.createDraft.mockResolvedValue(makeDraft({ _id: 'd-new', title: 'First' }))
+    renderAt(<Harness />)
+    fireEvent.change(titleField(), { target: { value: 'First' } })
+    await screen.findByText('d-new', {}, { timeout: 3000 })
+    expect(titleField()).toHaveValue('First')
+    fireEvent.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(titleField()).toHaveValue(''))
+  })
+})
+
+describe('a draft with everything cleared', () => {
+  const clearTitle = async () => {
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: '' } })
+  }
+  const SAVED = { timeout: 3000 }
+
+  it('is deleted, and typing again starts a new one', async () => {
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'), SAVED)
+    // Saved first: the server refuses that if another tab has changed the draft.
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Draft saved')).toBeNull()
+    fireEvent.change(titleField(), { target: { value: 'Second try' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Second try' })
+        ),
+      SAVED
+    )
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the same title typed again after it was cleared mid-save', async () => {
+    let finishSave = (_: RecipeDraftType) => {}
+    mockedDraftAPI.updateDraft.mockReturnValueOnce(
+      new Promise(resolve => {
+        finishSave = resolve
+      })
+    )
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: 'Soup' } })
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1), SAVED)
+    fireEvent.change(titleField(), { target: { value: '' } })
+    await act(async () => finishSave(makeDraft({ title: 'Soup' })))
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'), SAVED)
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(2)
+    fireEvent.change(titleField(), { target: { value: 'Soup' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Soup' })
+        ),
+      SAVED
+    )
+  })
+
+  it('is kept when another tab has changed it', async () => {
+    mockedDraftAPI.updateDraft.mockRejectedValue(
+      new AxiosError('conflict', '409', undefined, undefined, {
+        status: 409,
+        data: { code: 'DRAFT_CONFLICT', error: 'Changed elsewhere' },
+      } as AxiosResponse)
+    )
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Changed elsewhere'), SAVED)
+    expect(mockedDraftAPI.deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it('is kept while anything else is in it', async () => {
+    mockedDraftAPI.getDraft.mockResolvedValue(makeDraft({ servings: 4 }))
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalled(), SAVED)
+    await screen.findByText('Draft saved')
+    expect(mockedDraftAPI.deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it("is deleted when the author leaves at once, and doesn't count as saved", async () => {
+    const { unmount } = renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    unmount()
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'))
+    await act(async () => {})
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("doesn't stop the author opening another draft", async () => {
+    mockedDraftAPI.listDrafts.mockResolvedValue([
+      makeDraft(),
+      makeDraft({ _id: 'd-stew', title: 'Stew' }),
+    ])
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await clearTitle()
+    fireEvent.click(screen.getByRole('button', { name: '2 drafts' }))
+    fireEvent.click(screen.getByRole('link', { name: /Stew/ }))
+    await waitFor(() => expect(navigateFn).toHaveBeenCalledWith('/add-recipe?draftId=d-stew'))
+    expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+})
+
 describe('AddRecipe draft autosave', () => {
-  it('re-hydrates when the draft id changes in-place (banner resume, no remount)', async () => {
-    // The resume banner navigates to /add-recipe?draftId=… while AddRecipe is
+  it('re-hydrates when the draft id changes in-place (drafts menu, no remount)', async () => {
+    // The drafts menu navigates to /add-recipe?draftId=… while AddRecipe is
     // already mounted — the route doesn't change, so only the query updates.
     // A harness that flips the query via useSearchParams reproduces that path.
     mockedDraftAPI.getDraft.mockResolvedValue(

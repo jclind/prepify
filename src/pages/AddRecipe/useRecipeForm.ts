@@ -388,18 +388,19 @@ export function useRecipeForm(
     setHydrationRetry(n => n + 1)
   }
 
-  // Load the draft named in the URL. The resume banner and Back change it on the
+  // Load the draft named in the URL. The drafts menu and Back change it on the
   // same route, with no remount. If it now names another draft, or this form's
   // own never loaded, start over: what's on screen would be saved over the wrong
-  // draft, or not at all.
+  // draft, or not at all. The same when it names none while a draft is on screen:
+  // that's "Create Recipe" in the nav, or Back, and the next recipe typed would
+  // replace this one.
   const firstUrlDraftId = useRef(urlDraftId)
   useEffect(() => {
     if (isEditMode) return
     const owned = !!urlDraftId && ownedDraftsRef.current.has(urlDraftId)
     if (
-      urlDraftId !== firstUrlDraftId.current &&
-      !owned &&
-      (urlDraftId || !hydrated)
+      (!urlDraftId && draftId) ||
+      (urlDraftId !== firstUrlDraftId.current && !owned && (urlDraftId || !hydrated))
     ) {
       startOver?.()
       return
@@ -532,7 +533,17 @@ export function useRecipeForm(
   // an existing draft is unaffected.
   const canCreateDraft = hasDraftableContent(draftContent)
 
-  const { status: draftStatus, clearDraft, saveAndGetId } = useDraftAutosave({
+  // True once the form has unmounted. Before the autosave hook, so it's set by the
+  // time that saves on the way out.
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
+    }
+  }, [])
+
+  const { status: draftStatus, clearDraft, saveAndGetId, saveAll } = useDraftAutosave({
     content: draftContent,
     enabled: !isEditMode && hydrated,
     startsUnsaved: addedWhileLoading,
@@ -551,6 +562,8 @@ export function useRecipeForm(
     onLimitReached: (message: string) => toast.error(message),
     onConflict: (message: string) => toast.error(message),
     onDeletedElsewhere: (message: string) => {
+      // The URL belongs to another page by now.
+      if (goneRef.current) return
       // The draft we were autosaving into was deleted elsewhere (another tab's
       // Drafts list, or the per-user cap trim evicting the oldest). Drop the dead
       // id + URL param — mirroring the hydration-404 recovery above — so the next
@@ -564,6 +577,22 @@ export function useRecipeForm(
       next.delete('draftId')
       setSearchParams(next, { replace: true })
       toast.error(message)
+    },
+    onEmptied: (id: string) => {
+      queryClient.setQueryData<RecipeDraftType[]>(['drafts'], drafts =>
+        drafts?.filter(draft => draft._id !== id)
+      )
+      queryClient.invalidateQueries({ queryKey: ['drafts'] })
+      // The URL belongs to another page by now.
+      if (goneRef.current) return
+      submitIdRef.current = null
+      setDraftId(null)
+      setDraftUpdatedAt(null)
+      // The form is blank again, so there's no photo to add back.
+      setResumedFromDraft(false)
+      const next = new URLSearchParams(searchParams)
+      next.delete('draftId')
+      setSearchParams(next, { replace: true })
     },
     onSavedOnLeave: () => {
       // On the way to pick a username, that message already covers it.
@@ -585,6 +614,24 @@ export function useRecipeForm(
     setSearchParams(next, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId])
+
+  // Leaves for another draft, or the list of them, once everything here is saved. A
+  // save that failed after leaving would lose what was typed.
+  const isPublishingRef = useRef(false)
+  isPublishingRef.current = addRecipeLoading || publishOnce !== null
+  const saveAndGoTo = async (path: string) => {
+    const hasWork = hydrated && (!!draftId || canCreateDraft)
+    const isSaved = !hasWork || (await saveAll())
+    // Publish, or another way out, was clicked while this saved.
+    if (isPublishingRef.current || leavingRef.current || goneRef.current) return
+    if (!isSaved) {
+      toast.error("This recipe couldn't be saved as a draft, so it's still open.")
+      return
+    }
+    leavingRef.current = true
+    queryClient.invalidateQueries({ queryKey: ['drafts'] })
+    navigate(path)
+  }
 
   const [unreadablePrep, setUnreadablePrep] = useState(false)
   const [unreadableCook, setUnreadableCook] = useState(false)
@@ -862,6 +909,8 @@ export function useRecipeForm(
     draftId,
     draftLoadError,
     retryDraftLoad,
+    isDraftLoaded: hydrated,
+    saveAndGoTo,
     resumedFromDraft,
     addRecipeFormRef,
     // handlers

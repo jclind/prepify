@@ -711,7 +711,7 @@ All routes live in `server/routes/reviews.js`, mounted at `/api` (server/app.js)
 - **Middleware:** `verifyToken`
 - **Request:** none.
 - **Response:** `200` — array of the caller's full draft docs, sorted `updatedAt` descending. `401` per middleware.
-- **Client:** `src/api/drafts.ts` → `listDrafts()` — used by `src/pages/AddRecipe/DraftResumeBanner.tsx:19`, `src/pages/Account/Drafts/Drafts.tsx:17`.
+- **Client:** `src/api/drafts.ts` → `listDrafts()` — used by `src/pages/AddRecipe/DraftsMenu.tsx`, `src/pages/Account/Drafts/Drafts.tsx:17`.
 
 ### GET /api/drafts/:id
 - **Handler:** `server/routes/drafts.js:97`

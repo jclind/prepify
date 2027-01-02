@@ -3185,4 +3185,10 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   separate cards with the cost, nutrition, photo and Publish beside them, a pasted list becomes one line per row, and photos can
   be moved and zoomed in their 4:3 frame. `react-select` and `@hello-pangea/dnd` are gone. The recipe and draft fields didn't
   change. Codex reviewed it twice. [#588](https://github.com/jclind/prepify/pull/588) redraws every recipe and profile photo before upload, so
-  the GPS position a phone adds doesn't go with it. Not released yet.
+  the GPS position a phone adds doesn't go with it. [#589](https://github.com/jclind/prepify/pull/589) keeps the form still when Publish
+  is refused. Released 2027-01-02 in [#587](https://github.com/jclind/prepify/pull/587); `/version` showed `618eb43`.
+- **2027-01-02** — 1.2.37 on `development`: a drafts button in the create page's heading replaces the "You have 2 saved drafts"
+  banner, which pushed the form down when it loaded and back up at the first autosave. It opens any recent draft, and saves
+  what's on screen first ([#590](https://github.com/jclind/prepify/pull/590)). A draft is deleted once everything in it is cleared
+  ([#592](https://github.com/jclind/prepify/pull/592)). "Create Recipe" in the nav starts a new recipe while a draft is open; before, the
+  next recipe typed replaced the draft. Not released yet.
