@@ -43,6 +43,12 @@ vi.mock('src/api/recipes', () => ({
   ADD_RECIPE_AUTH_ERROR: 'AUTH_ERROR',
 }))
 
+// jsdom can't decode or draw a photo.
+vi.mock('src/util/preparePhoto', async importOriginal => ({
+  ...(await importOriginal<typeof import('src/util/preparePhoto')>()),
+  preparePhoto: async (file: File) => file,
+}))
+
 vi.mock('src/api/auth', () => ({
   default: { getUID: vi.fn().mockReturnValue(null) },
 }))

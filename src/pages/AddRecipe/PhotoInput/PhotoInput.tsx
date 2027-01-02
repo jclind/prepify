@@ -5,7 +5,7 @@ import {
   ACCEPTED_PHOTOS,
   MAX_PHOTO_BYTES,
   PhotoCrop,
-} from 'src/pages/AddRecipe/PhotoInput/preparePhoto'
+} from 'src/util/preparePhoto'
 import './PhotoInput.scss'
 
 const CENTERED: PhotoCrop = { x: 50, y: 50, zoom: 1 }

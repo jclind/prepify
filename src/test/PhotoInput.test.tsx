@@ -3,7 +3,7 @@ import { vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import PhotoInput from 'src/pages/AddRecipe/PhotoInput/PhotoInput'
-import { cropArea, PhotoCrop, preparePhoto } from 'src/pages/AddRecipe/PhotoInput/preparePhoto'
+import { cropArea, PhotoCrop, preparePhoto } from 'src/util/preparePhoto'
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }))
 
@@ -75,8 +75,27 @@ describe('PhotoInput', () => {
 })
 
 describe('the photo that gets uploaded', () => {
-  it('is the original when nothing was changed', async () => {
-    expect(await preparePhoto(good, null)).toBe(good)
+  it('is never the original file, which can say where it was taken', async () => {
+    const draw = { drawImage: vi.fn(), fillRect: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(draw as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type) =>
+      done(new Blob(['drawn'], { type }))
+    )
+    vi.stubGlobal('Image', class {
+      naturalWidth = 4800
+      naturalHeight = 3600
+      onload = () => {}
+      set src(_: string) { setTimeout(() => this.onload()) }
+    })
+
+    const jpeg = await preparePhoto(good, null)
+    expect(jpeg).not.toBe(good)
+    expect([jpeg.name, jpeg.type, jpeg.size]).toEqual(['dinner.jpg', 'image/jpeg', 5])
+    expect(draw.drawImage.mock.calls[0].slice(1)).toEqual([0, 0, 4800, 3600, 0, 0, 2400, 1800])
+    expect((await preparePhoto(file('logo.png', 'image/png'), null)).type).toBe('image/png')
+
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it('is the part that showed in the 4:3 frame', () => {
