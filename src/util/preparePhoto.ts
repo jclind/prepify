@@ -36,13 +36,17 @@ const encode = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
 // Chrome refuses a 48-megapixel photo there, but draws it fine.
 const openPhoto = (file: File) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
+    const url = URL.createObjectURL(file)
     const photo = new Image()
-    photo.onload = () => resolve(photo)
+    photo.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(photo)
+    }
     photo.onerror = () => {
-      URL.revokeObjectURL(photo.src)
+      URL.revokeObjectURL(url)
       reject(new Error("That photo couldn't be opened. Please try another one."))
     }
-    photo.src = URL.createObjectURL(file)
+    photo.src = url
   })
 
 // Always makes a new file, even when nothing was adjusted. Uploads are public,
@@ -64,7 +68,6 @@ export const preparePhoto = async (file: File, crop: PhotoCrop | null): Promise<
     from.left, from.top, from.width, from.height,
     0, 0, canvas.width, canvas.height
   )
-  URL.revokeObjectURL(photo.src)
   const named = (blob: Blob, ending: string) =>
     new File([blob], file.name.replace(/\.\w+$/, '') + ending, { type: blob.type })
 
