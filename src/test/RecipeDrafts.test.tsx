@@ -27,7 +27,7 @@ vi.mock('react-hot-toast', () => {
 })
 
 vi.mock('src/api/recipes', () => ({
-  default: { addRecipe: vi.fn() },
+  default: { addRecipe: vi.fn(), buildNutritionIngredients: () => [] },
   ADD_RECIPE_AUTH_ERROR: 'AUTH_ERROR',
 }))
 
@@ -58,44 +58,24 @@ vi.mock('src/api/drafts', () => ({
 
 vi.mock('react-top-loading-bar', () => ({ default: () => null }))
 
-vi.mock('src/Components/Form/FormInput', () => ({
-  default: ({ val, setVal, placeholder, inputRef }: any) => (
-    <input
-      ref={inputRef}
-      placeholder={placeholder}
-      value={val ?? ''}
-      onChange={e => setVal(e.target.value)}
-    />
-  ),
-}))
-
-vi.mock('src/pages/AddRecipe/ImagePicker/ImagePicker', () => ({
-  default: () => null,
-}))
-vi.mock('src/pages/AddRecipe/MealTypeSelector/MealTypeSelector', () => ({
-  default: () => null,
-}))
-vi.mock('src/pages/AddRecipe/CuisineSelector/CuisineSelector', () => ({
-  default: () => null,
-}))
 vi.mock(
   'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer',
   () => ({
-    default: ({ setIngredients }: any) => (
-      <button
-        onClick={() =>
-          setIngredients((prev: any[]) => [...prev, { label: 'Typed early', id: 'typed' }])
-        }
-      >
-        Add a row
-      </button>
+    default: ({ setIngredients, setText }: any) => (
+      <>
+        <button
+          onClick={() =>
+            setIngredients((prev: any[]) => [...prev, { label: 'Typed early', id: 'typed' }])
+          }
+        >
+          Add a row
+        </button>
+        <button onClick={() => setText('1 egg')}>Type in the add box</button>
+      </>
     ),
   })
 )
 vi.mock('src/pages/AddRecipe/Instructions/InstructionsContainer', () => ({
-  default: () => null,
-}))
-vi.mock('src/pages/AddRecipe/TimeInput/TimeInput', () => ({
   default: () => null,
 }))
 
@@ -134,7 +114,7 @@ const renderAt = (ui: React.ReactNode, initialEntry = '/add-recipe') => {
 }
 
 const titleField = () =>
-  screen.getByPlaceholderText('Name your recipe')
+  screen.getByLabelText('Recipe name')
 
 beforeAll(() => {
   HTMLElement.prototype.scrollTo = vi.fn() as any
@@ -182,7 +162,7 @@ describe('AddRecipe draft autosave', () => {
     )
     await waitFor(() =>
       expect(
-        screen.getByPlaceholderText('Name your recipe')
+        screen.getByLabelText('Recipe name')
       ).toHaveValue('Resumed In Place')
     )
   })
@@ -195,14 +175,14 @@ describe('AddRecipe draft autosave', () => {
     expect(mockedDraftAPI.getDraft).toHaveBeenCalledWith('draft-9')
     await waitFor(() =>
       expect(
-        screen.getByPlaceholderText('Name your recipe')
+        screen.getByLabelText('Recipe name')
       ).toHaveValue('Leftover Stew')
     )
     // Resuming alone must not create a brand-new draft.
     expect(mockedDraftAPI.createDraft).not.toHaveBeenCalled()
     // Drafts don't persist the image, so resuming prompts the user to re-add it.
     expect(
-      screen.getByText(/Drafts don't save your image/i)
+      screen.getByText(/Drafts don't keep the photo/i)
     ).toBeInTheDocument()
   })
 
@@ -240,6 +220,29 @@ describe('AddRecipe draft autosave', () => {
     )
   })
 
+  it('saves text typed in an add box while the draft was loading', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let answer!: (draft: RecipeDraftType) => void
+    mockedDraftAPI.getDraft.mockReturnValue(new Promise(resolve => (answer = resolve)))
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    fireEvent.click(screen.getByText('Type in the add box'))
+    await act(async () => answer(makeDraft()))
+    await act(async () => {
+      vi.advanceTimersByTime(1600)
+    })
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledWith(
+      'draft-1',
+      expect.objectContaining({
+        ingredients: [
+          expect.objectContaining({
+            parsedIngredient: expect.objectContaining({ originalIngredientString: '1 egg' }),
+          }),
+        ],
+      }),
+      '2000'
+    )
+  })
+
   it('on a transient load error keeps the draftId and does NOT start a duplicate (finding #3)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     // A 500 (vs a 404/403) means the draft probably still exists.
@@ -254,7 +257,7 @@ describe('AddRecipe draft autosave', () => {
     // No form to type in, so nothing can be saved over draft-7.
     expect(await screen.findByText('Couldn’t load your draft')).toBeInTheDocument()
     expect(
-      screen.getByPlaceholderText('Name your recipe')
+      screen.getByLabelText('Recipe name')
     ).not.toBeVisible()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1700)
@@ -349,7 +352,7 @@ describe('AddRecipe draft autosave', () => {
     )
     // The stale id is dropped, so typing starts a brand-new draft.
     await user.type(
-      screen.getByPlaceholderText('Name your recipe'),
+      screen.getByLabelText('Recipe name'),
       'Soup'
     )
     await act(async () => {

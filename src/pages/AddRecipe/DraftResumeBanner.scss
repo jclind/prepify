@@ -7,10 +7,6 @@
   justify-content: space-between;
   gap: 1rem;
   box-sizing: border-box;
-  // Match the form card's footprint (width 95%, max 800) so it lines up with
-  // the card edges below it.
-  width: 95%;
-  max-width: 800px;
   background: s.$white;
   border: 1px solid s.$gray-300;
   border-left: 3px solid s.$primary;

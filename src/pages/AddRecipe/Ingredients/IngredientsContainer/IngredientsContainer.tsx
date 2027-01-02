@@ -1,35 +1,42 @@
-import React, { FC, Ref, useCallback, useRef } from 'react'
+import React, { FC, Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { parseIngredientString } from '@jclind/ingredient-parser'
 import { v4 as uuidv4 } from 'uuid'
-import { toast } from 'react-hot-toast'
-import { IngredientsType, LabelType } from 'types'
-import RecipeAPI, {
-  INGREDIENT_DAILY_LIMIT_CODE,
-  INGREDIENT_RATE_LIMIT_CODE,
-} from 'src/api/recipes'
-import AddLabel from 'src/pages/AddRecipe/AddLabel/AddLabel'
-import IngredientList from 'src/pages/AddRecipe/Ingredients/IngredientList/IngredientList'
-import IngredientsInput from 'src/pages/AddRecipe/Ingredients/IngredientsInput'
-import { AddBoxHandle } from 'src/pages/AddRecipe/leftoverText'
-import { carryAuthorPrice } from 'src/util/authorPrice'
-import { ingredientPriceCents } from 'src/util/ingredientPrice'
+import { IngredientsType } from 'types'
+import { PlusIcon } from 'src/Components/icons'
+import { carryAuthorPrice, withAuthorPrice, withoutAuthorPrice } from 'src/util/authorPrice'
 import { isUnpricedIngredient } from 'src/util/unpricedIngredients'
-import {
-  IngredientEnrichTimeoutError,
-  IngredientStatus,
-  withTimeout,
-} from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
-import './IngredientsContainer.scss'
+import { INGREDIENT_MAX_LENGTH, MAX_INGREDIENTS } from 'src/util/recipeLimits'
+import { IngredientStatus } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
+import IngredientItem, { ingredientName } from 'src/pages/AddRecipe/Ingredients/IngredientItem'
+import { useIngredientLookups } from 'src/pages/AddRecipe/Ingredients/useIngredientLookups'
+import AddBox, { AddBoxHandle } from 'src/pages/AddRecipe/lists/AddBox'
+import NewSection from 'src/pages/AddRecipe/lists/NewSection'
+import { DragHandle, MoveButtons, RemoveButton } from 'src/pages/AddRecipe/lists/RowControls'
+import { readLines } from 'src/pages/AddRecipe/lists/splitLines'
+import UndoNotice from 'src/pages/AddRecipe/lists/UndoNotice'
+import { useReorder } from 'src/pages/AddRecipe/lists/useReorder'
+import { useRowUndo } from 'src/pages/AddRecipe/lists/useRowUndo'
+import '../../lists/lists.scss'
+
+export type IngredientListHandle = AddBoxHandle & {
+  // Opens the price box of the first row without a price.
+  priceNext: () => void
+}
 
 type IngredientsContainerProps = {
   ingredients: IngredientsType[]
   setIngredients: React.Dispatch<React.SetStateAction<IngredientsType[]>>
-  // Per-row enrichment state, owned by useRecipeForm (see IngredientStatus in
-  // ingredientEnrichment.ts) so the form can gate submission while any row's
-  // lookup is still in flight.
+  // Per-row lookup state, owned by useRecipeForm so publishing can wait for it.
   statusById: Record<string, IngredientStatus>
   setItemStatus: (id: string, status: IngredientStatus | null) => void
-  addBoxRef?: Ref<AddBoxHandle>
+  // What's typed in the add box. The form owns it, so it's part of the draft.
+  text: string
+  setText: (text: string) => void
+  // A draft was loaded into the list. Its rows without a price get looked up.
+  resumed?: boolean
+  invalid?: boolean
+  describedBy?: string
+  handleRef?: Ref<IngredientListHandle>
 }
 
 const IngredientsContainer: FC<IngredientsContainerProps> = ({
@@ -37,188 +44,245 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   setIngredients,
   statusById,
   setItemStatus,
-  addBoxRef,
+  text,
+  setText,
+  resumed = false,
+  invalid,
+  describedBy,
+  handleRef,
 }) => {
-  // Current list mirrored into a ref so the async settle paths below can check
-  // whether their row still exists without going stale (enrichInPlace's
-  // callback identity mustn't churn per keystroke).
+  // The list as of the last render, for callbacks that mustn't change with it.
   const ingredientsRef = useRef(ingredients)
   ingredientsRef.current = ingredients
+  const statusRef = useRef(statusById)
+  statusRef.current = statusById
+  const addBoxRef = useRef<AddBoxHandle>(null)
+  const [pricingId, setPricingId] = useState<string | null>(null)
+  const [namingSection, setNamingSection] = useState(false)
+  const [restoredId, setRestoredId] = useState<string | null>(null)
 
-  // Each row's newest lookup. The user can edit or remove a row while its lookup
-  // is in flight, and only the newest lookup for a row that's still there may
-  // write to it. A late one must not overwrite the edit, bring back a removed
-  // row's status, or toast about either.
-  const newestLookupRef = useRef(new Map<string, number>())
-  const startLookup = useCallback((id: string) => {
-    const lookup = (newestLookupRef.current.get(id) ?? 0) + 1
-    newestLookupRef.current.set(id, lookup)
-    return () =>
-      newestLookupRef.current.get(id) === lookup &&
-      ingredientsRef.current.some(ingr => ingr.id === id)
-  }, [])
+  const lookUp = useIngredientLookups(ingredientsRef, setIngredients, setItemStatus)
+  const { undo, noteRemoved, noteAdded, takeBack } = useRowUndo(
+    ingredients,
+    setIngredients,
+    MAX_INGREDIENTS
+  )
+  const reorder = useReorder(ingredients, setIngredients, ingredientName)
+  const { listRef, sorting, setSorting, draggingId, handleProps, rowProps, moveBy } = reorder
 
-  // Enrich a parsed ingredient already in the list (by id) and reconcile it in
-  // place. Shared by the optimistic add path and the per-row retry. The id is
-  // preserved across reconciliation so the row's React/DnD key — and its
-  // position if the user reordered while it loaded — stay stable.
-  const enrichInPlace = useCallback(
-    async (id: string, rawValue: string, displayName: string) => {
-      setItemStatus(id, 'loading')
-      const isCurrent = startLookup(id)
-      try {
-        const looked = await withTimeout(RecipeAPI.getIngredientData(rawValue))
-        if (!isCurrent()) return
-        // Retrying a row whose edit timed out must not drop its typed price.
-        const enriched = carryAuthorPrice(
-          ingredientsRef.current.find(ingr => ingr.id === id),
-          looked
-        )
-        setIngredients(prev =>
-          prev.map(ingr => (ingr.id === id ? { ...enriched, id } : ingr))
-        )
-        // getIngredientData is soft-fail: it resolves with an `error` variant
-        // (parsed-only, no nutrition/price) rather than throwing. Surface that as
-        // an errored-but-usable row so the user can retry, edit, or proceed.
-        if ('error' in enriched && enriched.error) {
-          setItemStatus(id, 'error')
-          // A rate-limited lookup is a distinct, expected condition — not a
-          // one-off miss — so it gets its own honest toast (an immediate Retry
-          // would just re-429; the retry button disables itself until retryAt).
-          if (enriched.error.code === INGREDIENT_RATE_LIMIT_CODE) {
-            toast.error(
-              `"${displayName}" hit the ingredient lookup limit — wait a moment before retrying.`
-            )
-          } else if (enriched.error.code === INGREDIENT_DAILY_LIMIT_CODE) {
-            // One toast however many rows hit it, hence the fixed id.
-            toast.error(enriched.error.message, { id: INGREDIENT_DAILY_LIMIT_CODE })
-          }
-        } else {
-          setItemStatus(id, null)
-        }
-      } catch (err: unknown) {
-        // The only rejection here is our own timeout (getIngredientData itself
-        // never rejects). The request is abandoned; keep the parsed-only row so
-        // the user doesn't lose their entry, mark it errored, and let them retry.
-        if (!isCurrent()) return
-        const timedOut = err instanceof IngredientEnrichTimeoutError
-        setItemStatus(id, 'error')
-        toast.error(
-          timedOut
-            ? `"${displayName}" is taking too long to look up — added without nutrition data. Retry or edit it.`
-            : `Couldn't fetch data for "${displayName}" — added without it. Retry or edit it.`
-        )
-      }
+  // The row shows at once with its text, and the price comes in after.
+  const addLines = (lines: string[]) => {
+    const rows = readLines(lines).map(
+      ({ text, label }): IngredientsType =>
+        label
+          ? { id: uuidv4(), label }
+          : { id: uuidv4(), parsedIngredient: parseIngredientString(text), ingredientData: null }
+    )
+    setIngredients(prev => [...prev, ...rows])
+    // Before the lookups start, so they find their rows.
+    ingredientsRef.current = [...ingredientsRef.current, ...rows]
+    rows.forEach(row => {
+      if (!('label' in row)) lookUp(row.id, ingredientName(row))
+    })
+    noteAdded(rows, 'ingredient')
+  }
+
+  const editRow = useCallback(
+    (id: string, value: string) => {
+      const row = ingredientsRef.current.find(ingr => ingr.id === id)
+      if (!row) return
+      const edited: IngredientsType =
+        'label' in row
+          ? { id, label: value }
+          : carryAuthorPrice(row, {
+              id,
+              parsedIngredient: parseIngredientString(value),
+              ingredientData: null,
+            })
+      setIngredients(prev => prev.map(ingr => (ingr.id === id ? edited : ingr)))
+      if (!('label' in edited)) lookUp(id, value)
     },
-    [setIngredients, setItemStatus, startLookup]
+    [lookUp, setIngredients]
   )
 
-  // Optimistic add: parse locally (synchronous) and show the ingredient in the
-  // list immediately, then fill in nutrition/price/image when enrichment
-  // returns. The slow part is the network enrichment, never the parse.
-  const addIngredient = useCallback(
-    (rawValue: string) => {
-      const trimmed = rawValue.trim()
-      if (!trimmed) return
-
-      const id = uuidv4()
-      const parsedIngredient = parseIngredientString(trimmed)
-      const optimistic: IngredientsType = {
-        parsedIngredient,
-        ingredientData: null,
-        id,
-      }
-      setIngredients(prev => [...prev, optimistic])
-      // Fire-and-forget: the row is already on screen; reconciliation/failure is
-      // handled inside enrichInPlace via state, so callers needn't await.
-      void enrichInPlace(id, trimmed, parsedIngredient.ingredient || trimmed)
-    },
-    [enrichInPlace, setIngredients]
-  )
-
-  const retryIngredient = useCallback(
+  const retryRow = useCallback(
     (id: string) => {
-      const ingr = ingredients.find(i => i.id === id)
-      if (!ingr || !('parsedIngredient' in ingr)) return
-      // Still cooling down from a rate-limited lookup: the button that
-      // triggers this is disabled in that state too, but guard here as well
-      // since a retry could otherwise be wired up some other way.
-      if (
-        'error' in ingr &&
-        ingr.error?.code === INGREDIENT_RATE_LIMIT_CODE &&
-        ingr.error.retryAt &&
-        ingr.error.retryAt > Date.now()
-      ) {
-        return
-      }
-      const raw = ingr.parsedIngredient.originalIngredientString
-      void enrichInPlace(id, raw, ingr.parsedIngredient.ingredient || raw)
+      const row = ingredientsRef.current.find(ingr => ingr.id === id)
+      if (row && !('label' in row)) lookUp(id, ingredientName(row))
     },
-    [ingredients, enrichInPlace]
+    [lookUp]
   )
 
-  // Labels carry no nutrition data, so they're added directly with no enrichment
-  // round-trip. Also used as the reconcile target for AddLabel.
-  const addLabelToList = useCallback(
-    (data: LabelType) => {
-      setIngredients(prev => [...prev, data])
-    },
-    [setIngredients]
-  )
-
-  const removeIngredient = useCallback(
-    (removeId: string) => {
-      setIngredients(prev => prev.filter(ingr => ingr.id !== removeId))
-      setItemStatus(removeId, null)
+  const priceRow = useCallback(
+    (id: string, cents: number | null) => {
+      const settle = (row: IngredientsType) =>
+        'label' in row
+          ? row
+          : cents === null
+            ? withoutAuthorPrice(row)
+            : withAuthorPrice(row, cents)
+      setIngredients(prev => prev.map(ingr => (ingr.id === id ? settle(ingr) : ingr)))
+      const row = ingredientsRef.current.find(ingr => ingr.id === id)
+      const settled = row && settle(row)
+      const hasData = !!settled && 'ingredientData' in settled && !!settled.ingredientData
+      setItemStatus(id, hasData ? null : 'error')
     },
     [setIngredients, setItemStatus]
   )
 
-  // Sum of the enriched per-ingredient prices (cents). Shown as a subtotal so
-  // the cook sees the total grocery cost; the page's summary bar handles the
-  // per-serving figure separately.
-  const subtotalCents = ingredients.reduce(
-    (sum, ingr) => sum + (ingredientPriceCents(ingr) ?? 0),
-    0
+  const removeRow = (row: IngredientsType) => {
+    noteRemoved(ingredients, row.id, ingredientName(row))
+    setIngredients(prev => prev.filter(ingr => ingr.id !== row.id))
+    setItemStatus(row.id, null)
+  }
+
+  const undoLast = () => {
+    takeBack()
+    // Its lookup was dropped with the row.
+    if (undo?.kind === 'removed' && 'parsedIngredient' in undo.row && !undo.row.ingredientData) {
+      ingredientsRef.current = [...ingredientsRef.current, undo.row]
+      lookUp(undo.row.id, ingredientName(undo.row))
+    }
+    setRestoredId(undo?.kind === 'removed' ? undo.row.id : null)
+    if (undo?.kind === 'added') addBoxRef.current?.focus()
+  }
+  // The Undo button goes away when it's used, so the row it restored takes focus.
+  useEffect(() => {
+    if (!restoredId) return
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-row="${restoredId}"] .cr-row-text`)
+      ?.focus({ preventScroll: true })
+    setRestoredId(null)
+  }, [restoredId, listRef])
+
+  const addSection = () => {
+    // Typed text belongs above the new section, not below it.
+    if (addBoxRef.current?.add() !== 'kept') setNamingSection(true)
+  }
+
+  // A draft saved while a price was loading, or with text still in the add box,
+  // has rows that never got one.
+  useEffect(() => {
+    if (!resumed) return
+    ingredientsRef.current.forEach(row => {
+      if (!('parsedIngredient' in row) || row.ingredientData) return
+      // Added while the draft loaded, so its lookup is already running.
+      if (statusRef.current[row.id] === 'loading') return
+      const retryAt = 'error' in row ? row.error?.retryAt : undefined
+      if (!retryAt || retryAt <= Date.now()) lookUp(row.id, ingredientName(row))
+    })
+  }, [resumed, lookUp])
+
+  useImperativeHandle(handleRef, () => ({
+    add: () => addBoxRef.current?.add() ?? 'empty',
+    focus: () => addBoxRef.current?.focus(),
+    priceNext: () => {
+      const row = ingredients.find(
+        ingr => isUnpricedIngredient(ingr) && statusById[ingr.id] !== 'loading'
+      )
+      if (!row) return
+      // The price boxes are hidden while rows are being sorted.
+      setSorting(false)
+      setPricingId(row.id)
+      listRef.current
+        ?.querySelector(`[data-row="${row.id}"]`)
+        ?.scrollIntoView({ block: 'center' })
+    },
+  }))
+
+  const isFull = ingredients.length >= MAX_INGREDIENTS
+  // The notice sits where the row was: after the row it followed, or at the end
+  // when that one is gone too.
+  const undoAfter =
+    undo?.kind === 'removed' && undo.afterId !== null
+      ? (ingredients.find(row => row.id === undo.afterId) ?? ingredients[ingredients.length - 1])?.id
+      : undefined
+  const removedNotice = undo?.kind === 'removed' && (
+    <li key='undo'>
+      <UndoNotice text={undo.text} onUndo={undoLast} />
+    </li>
   )
 
-  // True when at least one ingredient row contributes nothing to that sum, so
-  // the subtotal is a floor rather than a total. Until the price-confidence work
-  // every enriched row carried *some* number, so an unmarked total was at least
-  // internally consistent; now the parser declines to price a measure it can't
-  // price honestly, and an unmarked total would understate the recipe silently —
-  // the same defect this whole change exists to remove, one level up. Covers a
-  // failed lookup too, which was always excluded from the sum.
-  const hasUnpricedRow = ingredients.some(isUnpricedIngredient)
-
   return (
-    <div className='ingredients-container'>
-      <IngredientsInput onAdd={addIngredient} addBoxRef={addBoxRef} />
-      <IngredientList
-        ingredients={ingredients}
-        setIngredients={setIngredients}
-        statusById={statusById}
-        setItemStatus={setItemStatus}
-        removeIngredient={removeIngredient}
-        retryIngredient={retryIngredient}
-        startLookup={startLookup}
-      />
-      <div className='ingredients-footer'>
-        <AddLabel addToList={addLabelToList} />
-        {subtotalCents > 0 && (
-          <span className='ingredients-subtotal'>
-            Subtotal <b>${(subtotalCents / 100).toFixed(2)}</b>
-            {hasUnpricedRow && (
-              <span
-                className='partial'
-                title="Some ingredients have no price yet, so this is less than the recipe's full cost."
-              >
-                partial
-              </span>
-            )}
-          </span>
+    <div data-list>
+      <div className='cr-section-head'>
+        <h2 id='section-ingredients'>Ingredients</h2>
+        {ingredients.length > 1 && (
+          <button type='button' className='cr-sort' aria-pressed={sorting} onClick={() => setSorting(!sorting)}>
+            {sorting ? 'Done' : 'Reorder'}
+          </button>
         )}
       </div>
+      <ul className={`cr-rows ${sorting ? 'sorting' : ''}`} ref={listRef} {...reorder.dropProps}>
+        {undo?.kind === 'removed' && !undoAfter && removedNotice}
+        {ingredients.map((row, i) => (
+          <React.Fragment key={row.id}>
+            <li
+              className={`cr-row ${'label' in row ? 'is-section' : ''} ${draggingId === row.id ? 'dragging' : ''}`}
+              {...rowProps(row.id)}
+            >
+              <DragHandle name={ingredientName(row)} {...handleProps(row.id)} />
+              <IngredientItem
+                ingredient={row}
+                status={statusById[row.id]}
+                isPricing={pricingId === row.id}
+                setPricing={setPricingId}
+                onEdit={editRow}
+                onPrice={priceRow}
+                onRetry={retryRow}
+              />
+              {sorting && (
+                <MoveButtons
+                  name={ingredientName(row)}
+                  isFirst={i === 0}
+                  isLast={i === ingredients.length - 1}
+                  onMove={(by, control) => moveBy(row.id, by, control)}
+                />
+              )}
+              <RemoveButton name={ingredientName(row)} onRemove={() => removeRow(row)} />
+            </li>
+            {undoAfter === row.id && removedNotice}
+          </React.Fragment>
+        ))}
+      </ul>
+      {namingSection && (
+        <NewSection
+          onAdd={label =>
+            setIngredients(prev =>
+              prev.length < MAX_INGREDIENTS ? [...prev, { id: uuidv4(), label }] : prev
+            )
+          }
+          onClose={byKey => {
+            setNamingSection(false)
+            if (byKey) addBoxRef.current?.focus()
+          }}
+        />
+      )}
+      <AddBox
+        handleRef={addBoxRef}
+        label='Add ingredients'
+        placeholder='Type or paste ingredients'
+        noun='ingredient'
+        text={text}
+        setText={setText}
+        room={MAX_INGREDIENTS - ingredients.length}
+        limit={MAX_INGREDIENTS}
+        maxLength={INGREDIENT_MAX_LENGTH}
+        invalid={invalid}
+        describedBy={describedBy}
+        onAdd={addLines}
+      />
+      <div className='cr-list-foot'>
+        {!isFull && (
+          <button type='button' className='cr-add-section' onClick={addSection}>
+            <PlusIcon /> Add section
+          </button>
+        )}
+        {undo?.kind === 'added' && <UndoNotice text={undo.text} onUndo={undoLast} />}
+      </div>
+      <p className='sr-only' role='status'>
+        {reorder.moved}
+      </p>
     </div>
   )
 }

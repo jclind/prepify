@@ -32,8 +32,9 @@ const content: Record<
 // so transitions between states never shift the form below it.
 const DraftSaveStatus: FC<DraftSaveStatusProps> = ({ status }) => {
   const current = status === 'idle' ? null : content[status]
+  // "is-", because a plain `error` class is the site's boxed alert, margin and all.
   return (
-    <span className={`draft-save-status ${status}`} aria-live='polite'>
+    <span className={`draft-save-status is-${status}`} aria-live='polite'>
       {current && (
         <>
           {current.icon}

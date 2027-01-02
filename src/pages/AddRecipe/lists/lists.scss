@@ -1,0 +1,492 @@
+@use '../../../helpers.scss' as s;
+
+$hairline: #ececec;
+$box-border: #8a8f96;
+$touch: '(pointer: coarse), (max-width: #{s.$bp-nav})';
+
+// The ingredient and step lists.
+.add-recipe-page {
+  .cr-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+
+    h2 {
+      font-size: 1.3125rem;
+    }
+  }
+
+  // Up and down buttons, for a touch screen. A mouse has the handles.
+  .cr-sort {
+    display: none;
+    min-height: 44px;
+    font-weight: 600;
+    color: s.$secondary-accessible;
+  }
+
+  .cr-row,
+  .cr-step-row {
+    display: flex;
+    gap: 10px;
+
+    &.dragging {
+      background: s.$gray-50;
+      opacity: 0.6;
+    }
+  }
+
+  .cr-row {
+    align-items: center;
+    min-height: 52px;
+    border-bottom: 1px solid $hairline;
+  }
+
+  .cr-step-row {
+    align-items: flex-start;
+    padding: 6px 0;
+  }
+
+  .cr-grip,
+  .cr-remove,
+  .cr-move,
+  .cr-retry {
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: 44px;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .cr-grip {
+    width: 28px;
+    margin-left: -8px;
+    color: #83888e;
+    cursor: grab;
+
+    &:hover {
+      color: s.$primary-text;
+    }
+  }
+
+  .cr-remove {
+    width: 40px;
+    margin-right: -10px;
+    color: #83888e;
+
+    &:hover {
+      color: s.$error-red;
+    }
+  }
+
+  .cr-move {
+    width: 44px;
+    color: s.$secondary-text;
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    &.up svg {
+      transform: rotate(180deg);
+    }
+
+    &:disabled {
+      opacity: 0.25;
+    }
+  }
+
+  // Moving rows is all there is to do while sorting.
+  .sorting :is(.cr-price, .cr-price-cell, .cr-price-edit, .cr-remove) {
+    display: none;
+  }
+
+  .cr-pic {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    color: s.$gray-600;
+
+    img,
+    .img {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+    }
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  // The text and the box that edits it share their size and padding, so a row
+  // keeps its height when it's clicked.
+  .cr-row-text,
+  .cr-row-edit {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 9px 8px;
+    line-height: 1.55;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border: 1px solid transparent;
+    border-radius: s.$radius-md;
+
+    &.section {
+      font-size: s.$text-md;
+      font-weight: 700;
+    }
+  }
+
+  button.cr-row-text {
+    border: 1px solid transparent;
+    cursor: text;
+
+    &:hover {
+      border-color: s.$gray-400;
+    }
+
+    p {
+      line-height: inherit;
+    }
+
+    strong {
+      font-weight: 700;
+    }
+  }
+
+  .cr-row-edit,
+  .cr-step {
+    background: none;
+
+    &:focus {
+      outline: 0;
+      background: s.$white;
+      border-color: s.$secondary;
+      @include s.focus-glow;
+    }
+  }
+
+  .cr-price-cell {
+    display: flex;
+    align-items: center;
+  }
+
+  .cr-price {
+    min-width: 60px;
+    min-height: 44px;
+    font-weight: 600;
+    color: s.$secondary-text;
+    text-align: right;
+    white-space: nowrap;
+
+    &:hover {
+      color: s.$primary-text;
+      text-decoration: underline;
+    }
+
+    &.none span {
+      padding: 4px 10px;
+      font-size: s.$text-fine;
+      font-weight: 700;
+      color: s.$chip-warning-amber-text;
+      background: s.$chip-warning-amber;
+      border: 1px solid s.$chip-warning-amber-border;
+      border-radius: s.$radius-md;
+    }
+
+    &.none:hover {
+      text-decoration: none;
+
+      span {
+        border-color: s.$chip-warning-amber-text;
+      }
+    }
+
+    &.loading {
+      display: block;
+      min-height: 0;
+    }
+  }
+
+  .cr-retry {
+    width: 36px;
+    color: s.$secondary-text;
+
+    &:hover:not(:disabled) {
+      color: s.$primary-text;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+
+  .cr-price-edit {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+
+    .amount {
+      margin-right: 4px;
+      font-size: s.$text-fine;
+      font-weight: 500;
+      color: s.$secondary-text;
+    }
+
+    input {
+      width: 76px;
+      height: 42px;
+      box-sizing: border-box;
+      padding: 0 10px;
+      text-align: right;
+      border: 1px solid $box-border;
+      border-radius: s.$border-radius;
+
+      &:focus {
+        outline: 0;
+        border-color: s.$secondary;
+        @include s.focus-glow;
+      }
+    }
+  }
+
+  .cr-num {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-top: 6px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: s.$white;
+    background: s.$primary-accessible;
+    border-radius: s.$radius-circle;
+
+    &.next {
+      margin: 10px 0 0 30px;
+      color: s.$tertiary-text;
+      background: s.$gray-200;
+    }
+  }
+
+  .cr-step {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 9px 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    border: 1px solid transparent;
+    border-radius: s.$border-radius;
+
+    &:hover:not(:focus) {
+      border-color: s.$gray-400;
+    }
+  }
+
+  .cr-next-step {
+    display: flex;
+    gap: 14px;
+
+    .cr-add-wrap {
+      flex: 1;
+      min-width: 0;
+      margin-top: 0;
+    }
+  }
+
+  .cr-steps + .cr-next-step {
+    margin-top: 6px;
+  }
+
+  .cr-add-wrap {
+    margin-top: 12px;
+  }
+
+  .cr-add {
+    display: flex;
+    align-items: flex-end;
+    padding: 4px;
+    background: s.$white;
+    border: 1px solid $box-border;
+    border-radius: s.$border-radius;
+
+    &:focus-within {
+      border-color: s.$secondary;
+      @include s.focus-glow;
+    }
+
+    &.invalid {
+      border-color: s.$error-red;
+    }
+
+    textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 42px;
+      // A pasted list that doesn't fit scrolls, so Add stays in reach.
+      max-height: 40vh;
+      box-sizing: border-box;
+      padding: 9px 10px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      background: none;
+      border: 0;
+      outline: 0;
+    }
+
+    button {
+      min-height: 42px;
+      padding: 0 18px;
+      font-weight: 700;
+      color: s.$white;
+      background: s.$primary-text;
+      border-radius: 7px;
+
+      &:hover {
+        background: #1f252b;
+      }
+    }
+  }
+
+  .cr-new-section {
+    width: 100%;
+    min-height: 52px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    margin-top: 12px;
+    font-weight: 700;
+    border: 1px solid $box-border;
+    border-radius: s.$border-radius;
+
+    &:focus {
+      outline: 0;
+      border-color: s.$secondary;
+      @include s.focus-glow;
+    }
+  }
+
+  .cr-list-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    min-height: 48px;
+    margin-top: 4px;
+  }
+
+  .cr-add-section {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    font-weight: 600;
+    color: s.$secondary-text;
+
+    &:hover {
+      color: s.$primary-text;
+    }
+
+    svg {
+      width: 18px;
+      height: 18px;
+      margin-left: -3px;
+      color: s.$primary;
+    }
+  }
+
+  .cr-undo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    font-size: s.$text-sm;
+    color: s.$secondary-text;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    button {
+      min-height: 44px;
+      padding: 0 8px;
+      font-weight: 700;
+      color: s.$secondary-accessible;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  // In a removed row's place, at its height.
+  li > .cr-undo {
+    min-height: 52px;
+    padding-left: 12px;
+    background: #f7f7f7;
+    border-radius: s.$radius-md;
+  }
+
+  @media #{$touch} {
+    .cr-sort {
+      display: block;
+    }
+
+    .cr-grip {
+      display: none;
+    }
+
+    .cr-num.next {
+      margin-left: 0;
+    }
+
+    .cr-remove {
+      width: 44px;
+      margin-right: -12px;
+    }
+
+    .cr-chip-warning {
+      min-height: 36px;
+    }
+  }
+
+  @include s.below(s.$bp-nav) {
+    .cr-row {
+      gap: 6px;
+    }
+
+    // A narrow screen needs the width for the text.
+    .cr-pic,
+    .cr-price-edit .amount {
+      display: none;
+    }
+
+    .cr-row-text,
+    .cr-row-edit {
+      margin-left: -8px;
+    }
+
+    .cr-step {
+      padding-inline: 8px;
+    }
+  }
+}
