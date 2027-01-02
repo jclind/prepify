@@ -302,6 +302,7 @@ export function useDraftAutosave({
     )
       return
     const snapshot = JSON.stringify(contentRef.current)
+    const isEmptyVersion = !canCreateRef.current
     if (snapshot === lastSavedRef.current) return
     const id = draftIdRef.current
     // Creating a new draft requires draftable content (canCreate) and that
@@ -348,8 +349,10 @@ export function useDraftAutosave({
       if (persisted) {
         lastSavedRef.current = snapshot
         savedThisVisitRef.current = true
-        const isEmpty = !!id && !canCreateRef.current && !disabledRef.current
-        setStatus(isEmpty && (await deleteEmptyDraft(id)) ? 'idle' : 'saved')
+        // Cleared while an earlier version was saving? Then the save that follows
+        // this one deletes it.
+        const isEmpty = isEmptyVersion && !canCreateRef.current && !disabledRef.current
+        setStatus(id && isEmpty && (await deleteEmptyDraft(id)) ? 'idle' : 'saved')
       } else {
         // A null result means the request never went out (e.g. no auth), so the
         // draft was NOT saved. Surface it rather than falsely showing "saved",

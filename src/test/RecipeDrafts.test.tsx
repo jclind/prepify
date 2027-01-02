@@ -292,6 +292,31 @@ describe('a draft with everything cleared', () => {
     expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
   })
 
+  it('saves the same title typed again after it was cleared mid-save', async () => {
+    let finishSave = (_: RecipeDraftType) => {}
+    mockedDraftAPI.updateDraft.mockReturnValueOnce(
+      new Promise(resolve => {
+        finishSave = resolve
+      })
+    )
+    renderAt(<AddRecipe />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: 'Soup' } })
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1), SAVED)
+    fireEvent.change(titleField(), { target: { value: '' } })
+    await act(async () => finishSave(makeDraft({ title: 'Soup' })))
+    await waitFor(() => expect(mockedDraftAPI.deleteDraft).toHaveBeenCalledWith('draft-1'), SAVED)
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(2)
+    fireEvent.change(titleField(), { target: { value: 'Soup' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Soup' })
+        ),
+      SAVED
+    )
+  })
+
   it('is kept when another tab has changed it', async () => {
     mockedDraftAPI.updateDraft.mockRejectedValue(
       new AxiosError('conflict', '409', undefined, undefined, {
