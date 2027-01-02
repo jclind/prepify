@@ -3189,5 +3189,6 @@ Append-only; newest at the bottom. Mirror each merge into the item's box in [`BA
   is refused. Released 2027-01-02 in [#587](https://github.com/jclind/prepify/pull/587); `/version` showed `618eb43`.
 - **2027-01-02** — 1.2.37 on `development`: a drafts button in the create page's heading replaces the "You have 2 saved drafts"
   banner, which pushed the form down when it loaded and back up at the first autosave. It opens any recent draft, and saves
-  what's on screen first ([#590](https://github.com/jclind/prepify/pull/590)). A draft is deleted once everything in it is cleared.
-  Not released yet.
+  what's on screen first ([#590](https://github.com/jclind/prepify/pull/590)). A draft is deleted once everything in it is cleared
+  ([#592](https://github.com/jclind/prepify/pull/592)). "Create Recipe" in the nav starts a new recipe while a draft is open; before, the
+  next recipe typed replaced the draft. Not released yet.

@@ -267,6 +267,51 @@ describe('drafts menu on the create page', () => {
   })
 })
 
+describe('a new recipe while a draft is open', () => {
+  // What "Create Recipe" in the nav does, and Back to a blank create page.
+  const Harness: React.FC = () => {
+    const [searchParams, setSearchParams] = useSearchParams()
+    return (
+      <>
+        <button onClick={() => setSearchParams({})}>Create Recipe</button>
+        <output>{searchParams.get('draftId')}</output>
+        <AddRecipe />
+      </>
+    )
+  }
+
+  it('starts blank, with the open draft saved first and left alone after', async () => {
+    renderAt(<Harness />, '/add-recipe?draftId=draft-1')
+    await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
+    fireEvent.change(titleField(), { target: { value: 'Old, edited' } })
+    fireEvent.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(titleField()).toHaveValue(''))
+    await waitFor(() => expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1))
+    expect(mockedDraftAPI.updateDraft.mock.calls[0][1]).toMatchObject({ title: 'Old, edited' })
+
+    fireEvent.change(titleField(), { target: { value: 'Brand new' } })
+    await waitFor(
+      () =>
+        expect(mockedDraftAPI.createDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Brand new' })
+        ),
+      { timeout: 3000 }
+    )
+    expect(mockedDraftAPI.updateDraft).toHaveBeenCalledTimes(1)
+    expect(mockedDraftAPI.deleteDraft).not.toHaveBeenCalled()
+  })
+
+  it('starts blank from a draft first saved on this visit too', async () => {
+    mockedDraftAPI.createDraft.mockResolvedValue(makeDraft({ _id: 'd-new', title: 'First' }))
+    renderAt(<Harness />)
+    fireEvent.change(titleField(), { target: { value: 'First' } })
+    await screen.findByText('d-new', {}, { timeout: 3000 })
+    expect(titleField()).toHaveValue('First')
+    fireEvent.click(screen.getByText('Create Recipe'))
+    await waitFor(() => expect(titleField()).toHaveValue(''))
+  })
+})
+
 describe('a draft with everything cleared', () => {
   const clearTitle = async () => {
     await waitFor(() => expect(titleField()).toHaveValue('Resumed Recipe'))
