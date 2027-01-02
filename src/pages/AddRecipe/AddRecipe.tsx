@@ -417,7 +417,11 @@ const RecipeForm: FC<AddRecipeProps & { startOver: () => void }> = ({
 
 const AddRecipe: FC<AddRecipeProps> = ({ initialRecipe }) => {
   const [formKey, setFormKey] = useState(0)
-  const startOver = useCallback(() => setFormKey(n => n + 1), [])
+  const startOver = useCallback(() => {
+    setFormKey(n => n + 1)
+    // ScrollToTop only sees a new path, and this is the same one.
+    document.body.scrollTop = 0
+  }, [])
   return (
     <RecipeForm
       key={formKey}

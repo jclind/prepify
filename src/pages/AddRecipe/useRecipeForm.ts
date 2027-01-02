@@ -391,15 +391,16 @@ export function useRecipeForm(
   // Load the draft named in the URL. The drafts menu and Back change it on the
   // same route, with no remount. If it now names another draft, or this form's
   // own never loaded, start over: what's on screen would be saved over the wrong
-  // draft, or not at all.
+  // draft, or not at all. The same when it names none while a draft is on screen:
+  // that's "Create Recipe" in the nav, or Back, and the next recipe typed would
+  // replace this one.
   const firstUrlDraftId = useRef(urlDraftId)
   useEffect(() => {
     if (isEditMode) return
     const owned = !!urlDraftId && ownedDraftsRef.current.has(urlDraftId)
     if (
-      urlDraftId !== firstUrlDraftId.current &&
-      !owned &&
-      (urlDraftId || !hydrated)
+      (!urlDraftId && draftId) ||
+      (urlDraftId !== firstUrlDraftId.current && !owned && (urlDraftId || !hydrated))
     ) {
       startOver?.()
       return
@@ -561,6 +562,8 @@ export function useRecipeForm(
     onLimitReached: (message: string) => toast.error(message),
     onConflict: (message: string) => toast.error(message),
     onDeletedElsewhere: (message: string) => {
+      // The URL belongs to another page by now.
+      if (goneRef.current) return
       // The draft we were autosaving into was deleted elsewhere (another tab's
       // Drafts list, or the per-user cap trim evicting the oldest). Drop the dead
       // id + URL param — mirroring the hydration-404 recovery above — so the next
