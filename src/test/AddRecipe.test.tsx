@@ -341,7 +341,7 @@ describe('AddRecipe form', () => {
     expect(nameBox()).toBeInvalid()
     expect(nameBox()).toHaveAccessibleDescription('Recipe name is required')
     expect(screen.getByText(/Still needed/)).toHaveTextContent(
-      'Still needed: Recipe name, Servings, Prep time and 4 more'
+      'Still needed: Recipe name and 6 more'
     )
     // The description is optional.
     expect(screen.getByLabelText(/^Description/)).toBeValid()
@@ -370,7 +370,9 @@ describe('AddRecipe form', () => {
   it('takes the author to a field named in the list', async () => {
     const user = userEvent.setup()
     renderAddRecipe()
+    await user.type(nameBox(), 'Soup')
     await user.click(publishButton())
+    await user.type(screen.getByLabelText('Servings'), '4')
     await user.click(screen.getByRole('button', { name: 'Prep time' }))
     expect(screen.getByLabelText('Prep time in minutes')).toHaveFocus()
   })

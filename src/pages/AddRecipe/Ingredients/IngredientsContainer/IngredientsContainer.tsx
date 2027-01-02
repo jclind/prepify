@@ -2,7 +2,7 @@ import React, { FC, Ref, useCallback, useEffect, useImperativeHandle, useRef, us
 import { parseIngredientString } from '@jclind/ingredient-parser'
 import { v4 as uuidv4 } from 'uuid'
 import { IngredientsType } from 'types'
-import { PlusIcon } from 'src/Components/icons'
+import { AlertCircleIcon, PlusIcon } from 'src/Components/icons'
 import { carryAuthorPrice, withAuthorPrice, withoutAuthorPrice } from 'src/util/authorPrice'
 import { isUnpricedIngredient } from 'src/util/unpricedIngredients'
 import { INGREDIENT_MAX_LENGTH, MAX_INGREDIENTS } from 'src/util/recipeLimits'
@@ -206,7 +206,9 @@ const IngredientsContainer: FC<IngredientsContainerProps> = ({
   return (
     <div data-list>
       <div className='cr-section-head'>
-        <h2 id='section-ingredients'>Ingredients</h2>
+        <h2 id='section-ingredients'>
+          Ingredients{invalid && <AlertCircleIcon aria-hidden='true' />}
+        </h2>
         {ingredients.length > 1 && (
           <button type='button' className='cr-sort' aria-pressed={sorting} onClick={() => setSorting(!sorting)}>
             {sorting ? 'Done' : 'Reorder'}

@@ -78,7 +78,7 @@ export function validateRecipeForm(
 
   // Section names aren't food or steps, so they don't count as either.
   if (!form.ingredients.some(ingr => 'parsedIngredient' in ingr)) {
-    errors.ingredients = 'Recipe must contain ingredients'
+    errors.ingredients = 'Ingredients are required'
   } else if (form.ingredients.length > MAX_INGREDIENTS) {
     errors.ingredients = `A recipe cannot have more than ${MAX_INGREDIENTS} ingredients`
   } else if (

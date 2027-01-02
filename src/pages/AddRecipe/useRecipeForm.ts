@@ -44,6 +44,7 @@ import {
   missingDataStatuses,
   withIngredientStatus,
 } from 'src/pages/AddRecipe/Ingredients/ingredientEnrichment'
+import { goTo } from 'src/pages/AddRecipe/goTo'
 import type { IngredientListHandle } from 'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer'
 import type { AddBoxHandle } from 'src/pages/AddRecipe/lists/AddBox'
 import { withRowIds, withTypedText } from 'src/pages/AddRecipe/typedText'
@@ -629,10 +630,7 @@ export function useRecipeForm(
   // into view once it has rendered.
   useEffect(() => {
     if (!failedSubmits) return
-    const field = addRecipeFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
-    // Focus first: it would cut a smooth scroll short.
-    field?.focus({ preventScroll: true })
-    field?.scrollIntoView({ block: 'center' })
+    goTo(addRecipeFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
   }, [failedSubmits])
 
   // Each skip is the author answering that warning with "go on anyway". Every

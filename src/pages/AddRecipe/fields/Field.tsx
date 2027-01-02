@@ -15,28 +15,27 @@ type FieldProps = {
 // The id of a field's error message, for the control's aria-describedby.
 export const errorId = (id: string) => `${id}-error`
 
-// A label over its control. A field that's only missing turns red with an icon,
-// and the list by Publish names it, so its message is left to screen readers.
-// Any other problem says what's wrong under the box.
+// What's wrong with a field, under it. One that's only missing already turned red,
+// and a line here would push the page down, so that's left to screen readers.
+export const Problem: FC<{ id: string; error?: string }> = ({ id, error }) =>
+  error ? (
+    <p id={errorId(id)} className={/(is|are) required$/.test(error) ? 'sr-only' : 'cr-problem'}>
+      {error}
+    </p>
+  ) : null
+
 const Field: FC<FieldProps> = ({ label, htmlFor, optional, error, note, children }) => (
   <div className={`cr-field ${error ? 'invalid' : ''}`}>
     <div className='cr-label'>
       <label htmlFor={htmlFor}>
-        {error && <AlertCircleIcon aria-hidden='true' />}
         {label}
         {optional && <span className='optional'> (optional)</span>}
+        {error && <AlertCircleIcon aria-hidden='true' />}
       </label>
       {note && <span className='note'>{note}</span>}
     </div>
     {children}
-    {error && (
-      <p
-        id={errorId(htmlFor)}
-        className={/(is|are) required$/.test(error) ? 'sr-only' : 'cr-problem'}
-      >
-        {error}
-      </p>
-    )}
+    <Problem id={htmlFor} error={error} />
   </div>
 )
 

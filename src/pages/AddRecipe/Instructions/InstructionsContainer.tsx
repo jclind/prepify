@@ -2,7 +2,7 @@ import React, { FC, Ref, useCallback, useEffect, useImperativeHandle, useRef, us
 import { toast } from 'react-hot-toast'
 import { v4 as uuidv4 } from 'uuid'
 import { InstructionsType } from 'types'
-import { PlusIcon } from 'src/Components/icons'
+import { AlertCircleIcon, PlusIcon } from 'src/Components/icons'
 import { isStep, numberSteps } from 'src/util/numberSteps'
 import {
   INSTRUCTION_MAX_LENGTH,
@@ -203,7 +203,9 @@ const InstructionsContainer: FC<InstructionsContainerProps> = ({
   return (
     <div data-list>
       <div className='cr-section-head'>
-        <h2 id='section-instructions'>Instructions</h2>
+        <h2 id='section-instructions'>
+          Instructions{invalid && <AlertCircleIcon aria-hidden='true' />}
+        </h2>
         {instructions.length > 1 && (
           <button type='button' className='cr-sort' aria-pressed={sorting} onClick={() => setSorting(!sorting)}>
             {sorting ? 'Done' : 'Reorder'}

@@ -1,5 +1,6 @@
 import React, { FC } from 'react'
 import { TailSpin } from 'src/Components/TailSpin/TailSpin'
+import { goTo } from 'src/pages/AddRecipe/goTo'
 import { LiveNutrition } from 'src/pages/AddRecipe/useLiveNutrition'
 import { RecipeFormErrors } from 'src/pages/AddRecipe/recipeFormValidation'
 
@@ -68,19 +69,13 @@ const FIELDS: { key: keyof RecipeFormErrors; name: string; control: string }[] =
   { key: 'instructions', name: 'Instructions', control: '[aria-label="Add steps"]' },
   { key: 'mealType', name: 'Meal type', control: '#meal-types button' },
 ]
-const NAMED_AT_ONCE = 3
 
-const goTo = (control: string) => {
-  const target = document.querySelector<HTMLElement>(`.add-recipe-page ${control}`)
-  target?.focus({ preventScroll: true })
-  // The file box is invisible, so center the frame around it.
-  ;(target?.closest('.cr-photo') ?? target)?.scrollIntoView({ block: 'center' })
-}
-
+// One line at most, in room the side panel always keeps for it, so Publish never
+// moves as it's clicked. The fields themselves turn red too.
 export const StillNeeded: FC<{ errors: RecipeFormErrors }> = ({ errors }) => {
   const needed = FIELDS.filter(({ key }) => errors[key])
   // "and 1 more" takes as much room as the name it hides.
-  const named = needed.length > NAMED_AT_ONCE + 1 ? needed.slice(0, NAMED_AT_ONCE) : needed
+  const named = needed.length > 2 ? needed.slice(0, 1) : needed
   return (
     <p className='cr-needed' role='status'>
       {needed.length > 0 && (
@@ -89,7 +84,7 @@ export const StillNeeded: FC<{ errors: RecipeFormErrors }> = ({ errors }) => {
           {named.map(({ key, name, control }, i) => (
             <React.Fragment key={key}>
               {i > 0 && ', '}
-              <button type='button' onClick={() => goTo(control)}>
+              <button type='button' onClick={() => goTo(document.querySelector<HTMLElement>(`.add-recipe-page ${control}`))}>
                 {name}
               </button>
             </React.Fragment>
