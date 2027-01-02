@@ -12,6 +12,10 @@ import { useAuth } from 'src/context/AuthContext'
 // stores and must be written independently, so editing one never touches the
 // other. These tests pin that routing down.
 
+// jsdom can't decode or draw a photo.
+const cleaned = new File(['cleaned'], 'me.jpg', { type: 'image/jpeg' })
+vi.mock('src/util/preparePhoto', () => ({ preparePhoto: async () => cleaned }))
+
 vi.mock('src/api/auth', () => ({
   default: {
     getUID: vi.fn().mockReturnValue('u1'),
@@ -244,7 +248,7 @@ describe('Profile settings — save failures', () => {
     fireEvent.click(screen.getByText('Save changes'))
     await waitFor(() => expect(mockUpdateProfileData).toHaveBeenCalledTimes(3))
     expect(mockUpdateProfileData.mock.calls).toEqual([
-      [{ imgFile: photo }],
+      [{ imgFile: cleaned }],
       [{ displayName: 'Jane' }],
       [{ displayName: 'Jane' }],
     ])

@@ -23,8 +23,9 @@ interlock (re-run the I1 backfill after moving originals).
 
 ## What it does
 
-Recipe photos upload full-resolution to Firebase Storage, keyed by owner uid at
-`recipeImages/{uid}/{uuid}` (BACKLOG I2). The `generateRecipeImageVariants` Cloud
+The browser redraws every photo before uploading it (`src/util/preparePhoto.ts`), at most 2400px on the
+long side and under 5 MB. That drops the EXIF data, which can hold the GPS position where a phone took it.
+Recipe photos go to Firebase Storage, keyed by owner uid at `recipeImages/{uid}/{uuid}` (BACKLOG I2). The `generateRecipeImageVariants` Cloud
 Function in `functions/` generates three WebP width variants next to each original
 on upload, in the same `{uid}/` directory, so they inherit the owner prefix:
 

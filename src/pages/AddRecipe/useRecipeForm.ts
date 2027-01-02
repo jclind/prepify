@@ -47,7 +47,7 @@ import {
 import type { IngredientListHandle } from 'src/pages/AddRecipe/Ingredients/IngredientsContainer/IngredientsContainer'
 import type { AddBoxHandle } from 'src/pages/AddRecipe/lists/AddBox'
 import { withRowIds, withTypedText } from 'src/pages/AddRecipe/typedText'
-import { PhotoCrop, preparePhoto } from 'src/pages/AddRecipe/PhotoInput/preparePhoto'
+import { PhotoCrop, preparePhoto } from 'src/util/preparePhoto'
 import {
   validateRecipeForm,
   isRecipeFormValid,

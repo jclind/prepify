@@ -7,6 +7,7 @@ import { usePreloadSaveCode } from 'src/util/saveCode'
 import AuthAPI, { type UserProfile } from 'src/api/auth'
 import { toastSaveError } from 'src/api/http-common'
 import { getApiErrorMessage } from 'src/util/getApiErrorMessage'
+import { preparePhoto } from 'src/util/preparePhoto'
 import {
   EMAIL_IN_USE,
   IMAGE_TOO_LARGE,
@@ -209,7 +210,9 @@ const ProfileForm: FC = () => {
     const runSave = async () => {
       if (avatarChanged) {
         // A File uploads, null clears (see updateProfileData).
-        await authRes?.updateProfileData({ imgFile })
+        await authRes?.updateProfileData({
+          imgFile: imgFile && (await preparePhoto(imgFile, null)),
+        })
         // Unless another photo was picked while this one was uploading.
         setImgFile(current => (current === imgFile ? null : current))
         setAvatarRemoved(current => (imgFile ? current : false))
